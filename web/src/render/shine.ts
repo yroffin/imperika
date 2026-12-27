@@ -18,8 +18,6 @@ export const METAL: Finish = [0.38, 0.85, 0]
 export const RUBBER: Finish = [0.85, 0, 0]
 export const GLASS: Finish = [0.12, 0.6, 0]
 export const LIGHT: Finish = [0.4, 0, 1]
-export const CLOTH: Finish = [0.7, 0, 0]
-export const SKIN: Finish = [0.55, 0, 0]
 
 export function part(geometry: BufferGeometry, { r, g, b }: Color, finish: Finish): BufferGeometry {
   const { count } = geometry.getAttribute('position')
@@ -34,63 +32,9 @@ export function merge(parts: BufferGeometry[]): BufferGeometry {
   return whole
 }
 
-/** Whose colour a point of a person takes: its own, that of their suit, skin or hair (ADR 0018). */
-export const TINT = { own: 0, suit: 1, skin: 2, hair: 3 } as const
-/** The limb a point of a person moves with. On the side of -x, the number is negative. */
-export const LIMB = { none: 0, leg: 1, foot: 2, arm: 3 } as const
-
-// What a person has more than a robot. Role is the tint, the haircut and the limb of a point. Stride is where they are
-// in their two steps, as an angle, and how much they walk, from 0 to 1.
-const PERSON = `
-attribute vec3 role;
-attribute vec3 skinTone;
-attribute vec3 hairTone;
-attribute float haircut;
-attribute vec2 stride;
-
-// Turns what is under a joint, at this height and depth: forwards when the angle is over 0.
-void bend(inout vec3 at, inout vec3 facing, vec2 joint, float angle) {
-  mat2 turn = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-  at.yz = joint + turn * (at.yz - joint);
-  facing.yz = turn * facing.yz;
-}
-
-void walk(inout vec3 at, inout vec3 facing) {
-  if (stride.y == 0.0) return;
-  float limb = abs(role.z);
-  float side = sign(role.z);
-  float height = at.y;
-  // From 1 to -1 at an even pace, or the feet on the floor would slip.
-  float way = asin(0.85 * cos(stride.x)) / 1.016 * stride.y;
-  float hip = 0.42 * way;
-  if (limb > 2.5) {
-    // An arm goes with the leg of the other side.
-    float forward = side * way;
-    bend(at, facing, vec2(0.5, 0.0), (0.28 + 0.18 * forward) * stride.y * (1.0 - smoothstep(0.47, 0.53, height)));
-    bend(at, facing, vec2(0.6, -0.004), 0.42 * forward);
-  } else if (limb > 0.5) {
-    // The knee bends while the foot is in the air, and the foot stays flat on the floor.
-    float knee = 0.95 * max(0.0, side * sin(stride.x)) * stride.y;
-    float thigh = 0.4 * knee - side * hip;
-    if (limb > 1.5) bend(at, facing, vec2(0.05, 0.0), 0.7 * knee - thigh);
-    bend(at, facing, vec2(0.245, 0.0), -knee * (1.0 - smoothstep(0.215, 0.275, height)));
-    bend(at, facing, vec2(0.4, 0.0), thigh);
-  }
-  // Legs apart are less high: the body goes down with them.
-  at.y -= 0.35 * (1.0 - cos(hip));
-}
-`
-// The colour of the suit is the one of the instance.
-const OWN_COLOURS = 'if (role.x != 1.0) vColor.rgb = role.x < 0.5 ? color : color * (role.x < 2.5 ? skinTone : hairTone);'
-const OWN_STEPS = 'vec3 walked = position;\nwalk(walked, objectNormal);'
-// A haircut not worn has all its points at the same place: it is not drawn.
-const OWN_SHAPE = 'transformed = role.y > 0.5 && abs(role.y - haircut) > 0.5 ? vec3(0.0, 0.7, 0.0) : walked;'
-
-/** The material of who lives aboard: each point says how it shines. A person also has their own colours and haircut, and walks. */
-export function shining(around: Texture, person = false): MeshStandardMaterial {
+/** A material whose points say how each shines. */
+export function shining(around: Texture): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, envMap: around, envMapIntensity: 0.65 })
-  // Without it, Three.js compares the text of the function below, which is the same for all, and may mix them up.
-  material.customProgramCacheKey = () => (person ? 'person' : 'machine')
   material.onBeforeCompile = (shader) => {
     const replace = (code: string, chunk: string, by: string) => {
       const line = `#include <${chunk}>`
@@ -98,10 +42,6 @@ export function shining(around: Texture, person = false): MeshStandardMaterial {
       return code.replace(line, `${line}\n${by}`)
     }
     shader.vertexShader = `attribute vec3 finish;\nvarying vec3 vFinish;\n${replace(shader.vertexShader, 'color_vertex', 'vFinish = finish;')}`
-    if (person) {
-      const coloured = replace(shader.vertexShader, 'color_vertex', OWN_COLOURS)
-      shader.vertexShader = `${PERSON}${replace(replace(coloured, 'beginnormal_vertex', OWN_STEPS), 'begin_vertex', OWN_SHAPE)}`
-    }
     let fragment = replace(shader.fragmentShader, 'roughnessmap_fragment', 'roughnessFactor = vFinish.x;')
     fragment = replace(fragment, 'metalnessmap_fragment', 'metalnessFactor = vFinish.y;')
     // What gives its own light takes none: it is the same in the shade.

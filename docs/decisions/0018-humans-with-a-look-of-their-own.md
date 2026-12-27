@@ -1,6 +1,6 @@
 # ADR 0018: Humans with a look of their own
 
-Status: accepted (2026-12-27). Completes ADR 0017.
+Status: superseded by ADR 0021 (2026-12-27)
 
 ## Context
 Beside the robots of ADR 0017, humans in flat colours looked unfinished. And twelve of them with the same face and the

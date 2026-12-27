@@ -66,17 +66,6 @@ it('faces the way it goes, turns smoothly by the shortest side, and keeps facing
   expect(walk.facing).toBeCloseTo(Math.PI / 2)
   expect(walk.heading).toBeLessThan(-Math.PI) // still by the shortest side
 })
-it('leans to both sides on the way, and stands straight once there', () => {
-  const walk = new Walk(person(cell(0, 0)))
-  walk.advance(1)
-  expect(walk.lean).toBe(0)
-  walk.follow(person(cell(4, 0), [cell(1, 0), cell(2, 0), cell(3, 0), cell(4, 0)]))
-  const leans = Array.from({ length: 60 }, () => (walk.advance(1 / 60), walk.lean))
-  expect(Math.max(...leans)).toBeGreaterThan(0.03)
-  expect(Math.min(...leans)).toBeLessThan(-0.03)
-  for (let image = 0; image < 60; image++) walk.advance(1 / 60)
-  expect(walk.lean).toBeCloseTo(0, 10)
-})
 it('makes two steps every 1.40 m, and none when standing', () => {
   const walk = new Walk(person(cell(0, 0)))
   walk.advance(1)
@@ -90,7 +79,7 @@ it('makes two steps every 1.40 m, and none when standing', () => {
   expect(walk.pace).toBe(0)
 })
 
-it('waits in place at its moment, without swaying nor turning', () => {
+it('waits in place at its moment, without turning', () => {
   const walk = new Walk(person(cell(0, 0)))
   walk.follow(person(cell(2, 0), [cell(1, 0), cell(1, 0), cell(1, 0), cell(2, 0)]))
   walk.advance(0.25)
@@ -100,7 +89,6 @@ it('waits in place at its moment, without swaying nor turning', () => {
   }
   expect([walk.x, walk.z]).toEqual([1, 0])
   expect(walk.facing).toBeCloseTo(Math.PI / 2)
-  expect(walk.lean).toBe(0)
   walk.advance(0.25)
   expect([walk.x, walk.z]).toEqual([2, 0])
 })

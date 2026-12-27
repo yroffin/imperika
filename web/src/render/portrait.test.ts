@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { SeenPerson } from '../api/contract'
 import { keyOf } from '../api/crew'
 import { CrewMesh } from './crew-mesh'
-import { HUMAN } from './human'
+import { HUMAN } from './people'
 import { distanceFor, HIGHEST, OPENING, Portrait, turn } from './portrait'
 import { ROBOT } from './robot'
 
@@ -38,22 +38,16 @@ function studio() {
   const show = (chosen: string | null) => {
     crew.show(people, chosen, true, 0.1)
     portrait.draw(renderer, chosen)
-    return portrait.scene.children.filter((one) => one.visible && 'isInstancedMesh' in one)[0] as typeof crew.humans
+    return portrait.scene.children.filter((one) => one.visible && 'isInstancedMesh' in one)[0] as typeof crew.robots
   }
-  const facing = (mesh: typeof crew.humans) => new Vector3(0, 0, 1).applyMatrix4(new (portrait.scene.matrix.constructor as new () => typeof portrait.scene.matrix)().fromArray(mesh.instanceMatrix.array))
+  const facing = (mesh: typeof crew.robots) => new Vector3(0, 0, 1).applyMatrix4(new (portrait.scene.matrix.constructor as new () => typeof portrait.scene.matrix)().fromArray(mesh.instanceMatrix.array))
   return { crew, show, listeners, render, facing }
 }
 
-it('shows each human with their own look, and a robot as a robot', () => {
+it('shows a robot as a robot, and nobody in place of a human who is not there yet', () => {
   const { crew, show } = studio()
-  people.filter(({ who }) => who.name).forEach(({ who }, index) => {
-    const mesh = show(keyOf(who))
-    for (const name of ['skinTone', 'hairTone', 'haircut'] as const)
-      expect(mesh.geometry.getAttribute(name).getX(0)).toBe(crew.humans.geometry.getAttribute(name).getX(index))
-    expect(mesh.instanceColor?.getX(0)).toBe(crew.humans.instanceColor?.getX(index))
-    expect(mesh.geometry.getAttribute('position')).toBe(crew.humans.geometry.getAttribute('position')) // not loaded twice
-  })
-  expect(show(keyOf({ name: '', robot: 2 })).geometry.getAttribute('position')).toBe(crew.robots.geometry.getAttribute('position'))
+  expect(show(keyOf({ name: '', robot: 2 })).geometry.getAttribute('position')).toBe(crew.robots.geometry.getAttribute('position')) // not loaded twice
+  expect(show(keyOf({ name: 'Anouk', robot: 0 }))).toBeUndefined()
 })
 it('draws nothing when nobody is chosen', () => {
   const { show, render } = studio()
@@ -62,7 +56,7 @@ it('draws nothing when nobody is chosen', () => {
 })
 it('is turned by a drag and by the arrows, and comes back for someone else', () => {
   const { show, listeners, facing } = studio()
-  const [one, other] = [keyOf({ name: 'Anouk', robot: 0 }), keyOf({ name: 'Basile', robot: 0 })]
+  const [one, other] = [keyOf({ name: '', robot: 1 }), keyOf({ name: '', robot: 2 })]
   const first = facing(show(one))
   expect(first.x).toBeCloseTo(Math.sin(OPENING.around))
   listeners.pointerdown?.({ isPrimary: true, pointerId: 1, clientX: 50, clientY: 50 })

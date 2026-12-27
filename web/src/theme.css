@@ -39,10 +39,10 @@
   --color-hair-1: #2a1d1a;
   --color-hair-2: #7a4526;
   --color-hair-3: #d9a856;
-  --color-hair-4: #8d939c;
+  --color-hair-4: #8f8373;
   --color-boots: #2b303c;
-  --color-uniform: #e4e0d6;
-  --color-human-eye: #1c1a20;
+  --color-uniform: #e4e0d6; /* the cloth of the suits */
+  --color-charcoal: #3b4048; /* the knees, sides and forearms of a suit */
   --color-robot-shell: #e4d6b9;
   --color-robot: #1fb4d2;
   --color-robot-trim: #e8701f;
@@ -62,6 +62,6 @@
   --color-suit-8: #8a5cf0;
   --color-suit-9: #e056c8;
   --color-suit-10: #ffb3d1;
-  --color-suit-11: #f4efe6;
+  --color-suit-11: #23c4c9;
   --color-suit-12: #7b4b33;
 }

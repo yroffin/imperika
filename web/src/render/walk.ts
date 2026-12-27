@@ -4,9 +4,8 @@ import type { Cell, SeenPerson } from '../api/contract'
 const STEPS_PER_SECOND = 4
 /** How fast they turn, and start or stop their steps: a share per second of what is left. */
 const EASE = 12
-/** The most a body leans, in radians, and the cells walked from one side to the same: two steps of 70 cm. */
-const LEAN = 0.05
-const TWO_STEPS = 2.8
+/** The cells walked in two steps of 70 cm. assets/crew/walk.py makes them as long. */
+export const TWO_STEPS = 2.8
 
 /** Someone going smoothly through the cells the server says they walked. It looks for no way by itself. */
 export class Walk {
@@ -18,8 +17,6 @@ export class Walk {
   /** The way they go or came, as an angle from +z, and the one shown, on its way there. */
   facing = 0
   heading = 0
-  /** How much they lean to a side, in radians. */
-  lean = 0
   /** Where they are in their two steps, as an angle, and how much they walk: from 0, standing, to 1. */
   stride = 0
   pace = 0
@@ -71,7 +68,6 @@ export class Walk {
     this.pace += ((moving ? 1 : 0) - this.pace) * eased
     if (!moving && this.pace < 0.01) this.pace = 0
     this.stride = ((this.#walked / TWO_STEPS) % 1) * 2 * Math.PI
-    this.lean = this.pace * LEAN * Math.sin(this.stride)
   }
 
   #move(seconds: number): void {

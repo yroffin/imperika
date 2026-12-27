@@ -1,7 +1,7 @@
 import { AmbientLight, BufferGeometry, Color, DirectionalLight, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, PerspectiveCamera, Scene, type WebGLRenderer } from 'three'
 import type { CrewMesh, Shown } from './crew-mesh'
-import { HUMAN } from './human'
 import { themeColour } from './palette'
+import { HUMAN } from './people'
 import { ROBOT } from './robot'
 
 /** How the one looked at is turned, in radians: around, 0 when they face us, and over, from the floor up. */
@@ -38,7 +38,8 @@ const WIDE = 0.25
 export class Portrait {
   readonly scene = new Scene()
   readonly #camera = new PerspectiveCamera(FIELD, 1, 0.1, 10)
-  readonly #human: InstancedMesh
+  /** The same meshes as on the deck, for one: by the mesh there. */
+  readonly #people = new Map<InstancedMesh, InstancedMesh>()
   readonly #robot: InstancedMesh
   readonly #crew: CrewMesh
   readonly #canvas: HTMLCanvasElement
@@ -62,12 +63,20 @@ export class Portrait {
     this.#canvas = canvas
     this.#crew = crew
     this.#redraw = redraw
-    this.#human = alone(crew.humans)
     this.#robot = alone(crew.robots)
     const sun = new DirectionalLight(themeColour('sunlight'), 2.2)
     sun.position.set(3, 6, 7)
     this.scene.background = themeColour('portrait')
-    this.scene.add(this.#human, this.#robot, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    this.scene.add(this.#robot, sun, new AmbientLight(themeColour('ambient'), 1.6))
+  }
+
+  /** Shows the humans as the people who came. */
+  wear(people: readonly InstancedMesh[]): void {
+    for (const mesh of people) {
+      const mine = alone(mesh)
+      this.#people.set(mesh, mine)
+      this.scene.add(mine)
+    }
   }
 
   /** Takes the window to be seen through, null when there is none. */
@@ -117,19 +126,34 @@ export class Portrait {
 
   /** The body turns, not the camera: the light stays on the side of who looks. */
   #wear({ human, index }: Shown): void {
-    this.#human.visible = human
+    const worn = human ? this.#crew.worn(index) : []
     this.#robot.visible = !human
-    const mesh = human ? this.#human : this.#robot
-    mesh.setMatrixAt(0, this.#matrix.makeRotationY(this.#turn.around))
+    for (const mesh of this.#people.values()) mesh.visible = false
+    this.#matrix.makeRotationY(this.#turn.around)
+    if (!human) return this.#place(this.#robot)
+    for (const { mesh, slot } of worn) {
+      const mine = this.#people.get(mesh)
+      if (!mine) continue
+      mine.visible = true
+      this.#own(mine, mesh, slot)
+    }
+  }
+
+  #place(mesh: InstancedMesh): void {
+    mesh.setMatrixAt(0, this.#matrix)
     mesh.instanceMatrix.needsUpdate = true
-    if (!human) return
-    const all = this.#crew.humans
+  }
+
+  /** Gives a body what belongs to this human. */
+  #own(mesh: InstancedMesh, all: InstancedMesh, index: number): void {
+    this.#place(mesh)
     if (all.instanceColor && mesh.instanceColor) {
       mesh.instanceColor.copyAt(0, all.instanceColor, index)
       mesh.instanceColor.needsUpdate = true
     }
     for (const name of OWN) {
-      const mine = mesh.geometry.getAttribute(name) as InstancedBufferAttribute
+      const mine = mesh.geometry.getAttribute(name) as InstancedBufferAttribute | undefined
+      if (!mine) continue
       mine.copyAt(0, all.geometry.getAttribute(name) as InstancedBufferAttribute, index)
       mine.needsUpdate = true
     }
@@ -172,13 +196,14 @@ export class Portrait {
 }
 
 /** What each human has of their own, besides the colour of their suit. */
-const OWN = ['skinTone', 'hairTone', 'haircut', 'stride'] as const
+const OWN = ['skinTone', 'hairTone', 'stride'] as const
 
 /** One body of the crew: the points, the faces and the material are those of all, already on the graphics card. */
 function alone(all: InstancedMesh): InstancedMesh {
   const geometry = new BufferGeometry().setIndex(all.geometry.index)
   for (const [name, attribute] of Object.entries(all.geometry.attributes))
     geometry.setAttribute(name, attribute instanceof InstancedBufferAttribute ? new InstancedBufferAttribute(new Float32Array(attribute.itemSize), attribute.itemSize) : attribute)
+  if ('near' in all.geometry.userData) geometry.setDrawRange(0, all.geometry.userData.near as number) // in full detail, however far they are on the deck
   const mesh = new InstancedMesh(geometry, all.material as Material, 1)
   if (all.instanceColor) mesh.setColorAt(0, new Color())
   mesh.frustumCulled = false

@@ -18,13 +18,14 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     return () => removeEventListener('keydown', onKey)
   }, [])
   const [broken, setBroken] = useState(false)
+  const [crewShown, setCrewShown] = useState(true)
 
   const { deck, seen, connected } = live
   useEffect(() => {
     if (!deck || !canvas.current) return
     let view: View
     try {
-      view = new View(canvas.current, deck, setChosen)
+      view = new View(canvas.current, deck, setChosen, setCrewShown)
     } catch (error) {
       console.error(error)
       setBroken(true)
@@ -56,7 +57,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
         <div className="panel">
           {seen && <span className="figures">{t.time(seen.time)}</span>}
           {seen && connected && <span className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</span>}
-          <span role="status" className="quiet">{connected ? '' : seen ? t.lost : t.connecting}</span>
+          <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
         {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{t.help}</p>}

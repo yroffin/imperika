@@ -1,4 +1,5 @@
 import { AmbientLight, BufferGeometry, DirectionalLight, Float32BufferAttribute, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, PointsMaterial, Scene, WebGLRenderer, type WebGLRenderTarget } from 'three'
+import crewFile from './crew.glb?url'
 import { CELLS_PER_TILE, type Deck, type SeenPerson, type SeenVigil } from '../api/contract'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
@@ -7,6 +8,7 @@ import { Dust } from './dust'
 import { drag, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
 import { hullGeometry } from './hull'
 import { themeColour } from './palette'
+import { bringPeople, type Clothed, insist } from './people'
 import { nearest } from './pick'
 import { Portrait } from './portrait'
 import { reflections, shining } from './shine'
@@ -32,7 +34,8 @@ function sky(): { scene: Scene; camera: PerspectiveCamera } {
   return { scene, camera: new PerspectiveCamera() }
 }
 
-/** The 3D view: shows the world, never changes it. Throws when the browser has no WebGL. */
+/** The 3D view: shows the world, never changes it. Throws when the browser has no WebGL. Says when the crew cannot be
+ * shown yet, and when it is there. */
 export class View {
   readonly #canvas: HTMLCanvasElement
   readonly #renderer: WebGLRenderer
@@ -43,10 +46,12 @@ export class View {
   readonly #dust: Dust
   readonly #crew: CrewMesh
   readonly #portrait: Portrait
+  #clothed: Clothed | null = null
   /** Who was chosen in the last image. */
   #chosen: string | null = null
   readonly #reflections: WebGLRenderTarget
   readonly #onChoose: (key: string | null) => void
+  readonly #onCrew: (there: boolean) => void
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   /** The size of the deck, in tiles. */
   readonly #width: number
@@ -56,9 +61,10 @@ export class View {
   #azimuthShown: number
   readonly #gone = new AbortController()
 
-  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void) {
+  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void, onCrew: (there: boolean) => void) {
     this.#canvas = canvas
     this.#onChoose = onChoose
+    this.#onCrew = onCrew
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
     this.#reflections = reflections(this.#renderer, themeColour)
@@ -74,8 +80,25 @@ export class View {
     this.#vigil = new VigilMesh(this.#width, this.#depth)
     this.#dust = new Dust(this.#width, this.#depth)
     const hull = new Mesh(hullGeometry(deck, themeColour), shining(this.#reflections.texture))
-    this.#scene.add(this.#dust.mesh, hull, deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.humans, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    this.#scene.add(this.#dust.mesh, hull, deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#listen()
+    void this.#bring()
+  }
+
+  /** The people come after the deck: they are heavy. Until then, the marks and the clicks already work. */
+  async #bring(): Promise<void> {
+    const { signal } = this.#gone
+    const clothed = await insist(() => bringPeople(crewFile, this.#reflections.texture, themeColour, signal), (error) => {
+      console.error(error)
+      this.#onCrew(false)
+    }, signal)
+    if (!clothed) return
+    if (signal.aborted) return clothed.dispose()
+    this.#clothed = clothed
+    const people = this.#crew.wear(clothed)
+    this.#scene.add(...people)
+    this.#portrait.wear(people)
+    this.#onCrew(true)
   }
 
   #aspect(): number {
@@ -109,6 +132,7 @@ export class View {
     if (underWay && !this.#reducedMotion.matches) this.#dust.advance(seconds)
     this.#vigil.show(vigil, seconds)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
+    this.#crew.detail(this.#camera, height)
     this.#draw()
   }
 
@@ -199,6 +223,7 @@ export class View {
         object.material.dispose()
         if (object instanceof InstancedMesh) object.dispose()
       })
+    this.#clothed?.dispose()
     this.#reflections.dispose()
     this.#renderer.dispose()
   }

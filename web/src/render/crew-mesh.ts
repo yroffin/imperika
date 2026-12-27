@@ -2,8 +2,8 @@ import { type BufferGeometry, DynamicDrawUsage, Euler, InstancedBufferAttribute,
 import { CELLS_PER_TILE, type SeenPerson } from '../api/contract'
 import { keyOf, SUITS } from '../api/crew'
 import { HALF } from './framing'
-import { HUMAN, humanBody, lookOf } from './human'
 import { themeColour } from './palette'
+import { type Clothed, type Look, HUMAN, type Part, seenAs, seenFrom } from './people'
 import type { Body } from './pick'
 import { ROBOT, robotBody } from './robot'
 import { shining } from './shine'
@@ -17,6 +17,12 @@ const MARK_LIFT = 0.03
 /** Room for the largest crew of ADR 0007. */
 const MOST = 60
 
+/** The seconds of a rest: two breaths, and their weight from a leg to the other. */
+const REST = 9
+/** How tall a human is on the screen, in pixels, when they lose their details, and when they have them back. */
+const AFAR = 160
+const UP_CLOSE = 185
+
 const middle = (cell: number) => (cell + 0.5) / CELLS_PER_TILE
 
 /** Which body is someone's: their place among the humans, or among the robots. */
@@ -25,17 +31,26 @@ export interface Shown {
   index: number
 }
 
-/** Everyone aboard: one draw call for the humans, one for the robots, one for the mark of who is chosen. */
+/** A mesh someone is part of, and which of its instances they are. */
+export interface Worn {
+  readonly mesh: InstancedMesh
+  readonly slot: number
+}
+
+/** Everyone aboard: a draw call for each body and each haircut, one for the robots, one for the mark of who is chosen. */
 export class CrewMesh {
-  readonly humans: InstancedMesh
+  /** The people, once they came: one mesh for each body and each haircut, whoever wears them. */
+  people: readonly InstancedMesh[] = []
   readonly robots: InstancedMesh
   readonly mark: Mesh
   /** The one chosen, as last shown. Null when there is none. */
   chosen: Shown | null = null
+  readonly #worn: Worn[][] = []
   readonly #shown: Shown = { human: false, index: 0 }
-  /** The steps of the humans, for the shader. */
-  readonly #strides = new InstancedBufferAttribute(new Float32Array(2 * MOST), 2).setUsage(DynamicDrawUsage)
+  /** The seconds shown, for who rests. */
+  #time = 0
   readonly #matrix = new Matrix4()
+  readonly #point = new Vector3()
   readonly #turned = new Euler(0, 0, 0, 'YXZ')
   readonly #walks = new Map<string, Walk>()
   #crew: readonly SeenPerson[] = []
@@ -45,27 +60,46 @@ export class CrewMesh {
   /** Around is what they reflect. */
   constructor(around: Texture) {
     this.robots = instances(robotBody(themeColour), shining(around))
-    // The place of a human in the crew never changes, so neither do their suit and their look.
-    const body = humanBody(themeColour)
-    const looks = Array.from({ length: MOST }, (_, i) => lookOf(i))
-    const each = (size: number, values: number[]) => new InstancedBufferAttribute(new Float32Array(values), size)
-    body.setAttribute('skinTone', each(3, looks.flatMap(({ skin }) => themeColour(`skin-${skin}`).toArray())))
-    body.setAttribute('hairTone', each(3, looks.flatMap(({ hair }) => themeColour(`hair-${hair}`).toArray())))
-    body.setAttribute('haircut', each(1, looks.map(({ haircut }) => haircut)))
-    body.setAttribute('stride', this.#strides)
-    this.humans = instances(body, shining(around, true))
-    for (let i = 0; i < MOST; i++) this.humans.setColorAt(i, themeColour(`suit-${(i % SUITS) + 1}`))
     const ring = new RingGeometry(0.17, 0.24, 24).rotateX(-Math.PI / 2)
     this.mark = new Mesh(ring, new MeshBasicMaterial({ color: themeColour('chosen'), depthTest: false, transparent: true }))
     this.mark.visible = false
   }
 
+  /** Shows the humans as the people who came: each as one of them, with their haircut. */
+  wear({ bodies, hairs }: Clothed): readonly InstancedMesh[] {
+    const looks = Array.from({ length: MOST }, (_, place) => seenAs(place))
+    const made = (parts: readonly Part[], of: (look: Look) => number) => parts.map(({ geometry, material }, which) => {
+      const mesh = instances(geometry, material)
+      const places = looks.flatMap((look, place) => (of(look) === which ? [place] : []))
+      const each = (values: number[]) => new InstancedBufferAttribute(new Float32Array(values), 3)
+      const own = (name: (look: Look) => string) => each(places.flatMap((place) => themeColour(name(looks[place] ?? seenAs(place))).toArray()))
+      geometry.setAttribute('skinTone', own(({ skin }) => `skin-${skin}`))
+      geometry.setAttribute('hairTone', own(({ hair }) => `hair-${hair}`))
+      geometry.setAttribute('stride', new InstancedBufferAttribute(new Float32Array(3 * places.length), 3).setUsage(DynamicDrawUsage))
+      places.forEach((place, slot) => {
+        mesh.setColorAt(slot, themeColour(`suit-${(place % SUITS) + 1}`))
+        this.#worn[place] = [...(this.#worn[place] ?? []), { mesh, slot }]
+      })
+      return mesh
+    })
+    // Bodies have points in common: each keeps its own list of them, for what is not.
+    this.people = [...made(bodies, ({ body }) => body), ...made(hairs, ({ haircut }) => haircut)]
+    return this.people
+  }
+
+  /** What the human at this place wears: their body and their hair. */
+  worn(place: number): readonly Worn[] {
+    return this.#worn[place] ?? []
+  }
+
   show(crew: readonly SeenPerson[], chosen: string | null, sliding: boolean, seconds: number): void {
     if (crew !== this.#crew) this.#follow(crew)
+    this.#time += seconds
     let humans = 0
     let robots = 0
     this.mark.visible = false
     this.chosen = null
+    for (const mesh of this.people) mesh.count = 0
     for (let i = 0; i < crew.length; i++) {
       const key = this.#keys[i]
       const walk = key === undefined ? undefined : this.#walks.get(key)
@@ -74,11 +108,19 @@ export class CrewMesh {
       const x = middle(sliding ? walk.x : walk.cell.x)
       const z = middle(sliding ? walk.z : walk.cell.z)
       const human = Boolean(crew[i]?.who.name)
-      this.#turned.set(0, sliding ? walk.heading : walk.facing, sliding && human ? walk.lean : 0)
+      this.#turned.set(0, sliding ? walk.heading : walk.facing, 0)
       this.#matrix.makeRotationFromEuler(this.#turned).setPosition(x, 0, z)
       if (human) {
-        this.#strides.setXY(humans, walk.stride, sliding ? walk.pace : 0)
-        this.humans.setMatrixAt(humans++, this.#matrix)
+        const pace = sliding ? walk.pace : 0
+        const rest = sliding ? (this.#time / REST + humans * 0.618) % 1 : 0 // each at their own moment
+        const parts = this.#worn[humans++]
+        if (parts) for (let k = 0; k < parts.length; k++) {
+          const one = parts[k]
+          if (!one) continue
+          one.mesh.setMatrixAt(one.slot, this.#matrix)
+          ;(one.mesh.geometry.getAttribute('stride') as InstancedBufferAttribute).setXYZ(one.slot, walk.stride, pace, rest)
+          one.mesh.count = one.slot + 1 // places come in order: the last one is the highest
+        }
       } else this.robots.setMatrixAt(robots++, this.#matrix)
       if (key === chosen) {
         this.mark.visible = true
@@ -88,11 +130,30 @@ export class CrewMesh {
         this.chosen = this.#shown
       }
     }
-    this.humans.count = humans
+    for (const mesh of this.people) {
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.geometry.getAttribute('stride').needsUpdate = true
+    }
     this.robots.count = robots
-    this.#strides.needsUpdate = true
-    this.humans.instanceMatrix.needsUpdate = true
     this.robots.instanceMatrix.needsUpdate = true
+  }
+
+  /** Draws fewer faces for those who are small on a screen of this height. A mesh is as detailed as needs the nearest one in sight. */
+  detail(camera: PerspectiveCamera, height: number): void {
+    camera.updateMatrixWorld()
+    for (const { geometry, instanceMatrix: { array }, count } of this.people) {
+      let tall = 0
+      for (let i = 0; i < count; i++) {
+        this.#point.set(array[16 * i + 12] ?? 0, HUMAN / 2, array[16 * i + 14] ?? 0).applyMatrix4(camera.matrixWorldInverse)
+        const away = -this.#point.z
+        if (away <= camera.near) continue
+        const side = HALF * away
+        if (Math.abs(this.#point.x) > side * camera.aspect + HUMAN || Math.abs(this.#point.y) > side + HUMAN) continue // out of sight
+        tall = Math.max(tall, (HUMAN / (2 * side)) * height)
+      }
+      const afar = geometry.drawRange.start > 0
+      if (afar ? tall > UP_CLOSE : tall < AFAR) seenFrom(geometry, !afar)
+    }
   }
 
   #follow(crew: readonly SeenPerson[]): void {

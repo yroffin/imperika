@@ -1,6 +1,6 @@
 # ADR 0015: A free camera in perspective, in few draw calls
 
-Status: accepted (2026-12-27). Replaces ADR 0005.
+Status: accepted (2026-12-27). Replaces ADR 0005. ADR 0021 allows imported models, for people only.
 
 ## Context
 The isometric view was readable, but held the player at a distance: they want to look at the ship from where they

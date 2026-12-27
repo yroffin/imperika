@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { pb, routes, sayPresent } from './client'
 import type { Deck, News, Seen, SeenPerson } from './contract'
 import { follow as followCrew } from './crew'
+import { waitAfter } from '../retry'
 import { reader } from './stream'
 
 /** Under the 30 seconds after which the server forgets a player. */
 const PRESENCE_EVERY_MS = 10_000
-const LONGEST_WAIT_MS = 15_000
 
 export interface Live {
   /** The last world seen, null before the first welcome. */
@@ -72,7 +72,7 @@ export function useLive({ as, ...options }: Options): Live {
         if (mine.signal.aborted) return // left on purpose
         link = null
         setLive((last) => ({ ...last, connected: false }))
-        retry = setTimeout(start, Math.min(1000 * 2 ** failures++, LONGEST_WAIT_MS))
+        retry = setTimeout(start, waitAfter(++failures))
       })
     }
     function stop() {

@@ -87,6 +87,8 @@ Copilot...). CLAUDE.md only imports it.
 - Nothing is allocated per image in `render`. What repeats is an `InstancedMesh`: one mesh per tile, robot or
   person is refused. What leaves the scene is disposed of.
 - A material that shines goes through ADR 0017: how each part shines is in its points, with its cost measured.
+- Only people are imported models (ADR 0021), made by `assets/crew/`, never by hand. Every work used is in `CREDITS.md`, under CC0 or
+  CC-BY. The time per image is close to its limit of 2 ms: measure it before adding to it.
 - A path is computed when its destination or the deck changes, or when someone is in the way, never at each tick.
 
 ### Secrets (ADR 0003)
