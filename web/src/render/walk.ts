@@ -2,10 +2,10 @@ import type { Cell, SeenPerson } from '../api/contract'
 
 /** A tick is a real second (ADR 0004), in which one makes this many steps, waits included. */
 const STEPS_PER_SECOND = 4
-/** How fast they turn, and start or stop swaying: a share per second of what is left. */
+/** How fast they turn, and start or stop their steps: a share per second of what is left. */
 const EASE = 12
 /** The most a body leans, in radians, and the cells walked from one side to the same: two steps of 70 cm. */
-const LEAN = 0.07
+const LEAN = 0.05
 const TWO_STEPS = 2.8
 
 /** Someone going smoothly through the cells the server says they walked. It looks for no way by itself. */
@@ -20,8 +20,10 @@ export class Walk {
   heading = 0
   /** How much they lean to a side, in radians. */
   lean = 0
+  /** Where they are in their two steps, as an angle, and how much they walk: from 0, standing, to 1. */
+  stride = 0
+  pace = 0
   #walked = 0
-  #swaying = 0
   #last: SeenPerson
   #ahead: readonly Cell[] = []
   #next = 0
@@ -66,9 +68,10 @@ export class Walk {
     const eased = Math.min(1, seconds * EASE)
     const turn = this.facing - this.heading
     this.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * eased // by the shortest side
-    this.#swaying += ((moving ? 1 : 0) - this.#swaying) * eased
-    if (!moving && this.#swaying < 0.01) this.#swaying = 0
-    this.lean = this.#swaying * LEAN * Math.sin((this.#walked / TWO_STEPS) * 2 * Math.PI)
+    this.pace += ((moving ? 1 : 0) - this.pace) * eased
+    if (!moving && this.pace < 0.01) this.pace = 0
+    this.stride = ((this.#walked / TWO_STEPS) % 1) * 2 * Math.PI
+    this.lean = this.pace * LEAN * Math.sin(this.stride)
   }
 
   #move(seconds: number): void {

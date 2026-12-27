@@ -6,7 +6,7 @@ import { cellLines, deckMesh } from './deck-mesh'
 import { drag, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
 import { themeColour } from './palette'
 import { nearest } from './pick'
-import { reflections } from './robot'
+import { reflections } from './shine'
 import { VigilMesh } from './vigil-mesh'
 
 /** Pixels the pointer may move and still be a click. */

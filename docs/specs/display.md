@@ -3,13 +3,15 @@
 - **View**: the deck in perspective, without roof, on a sky of stars that turns with the camera. Walls are low.
   Each kind of tile has its colour. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
 - **Crew**: everyone aboard stands on their cell, humans tall, with a head, arms and legs, each with
-  a suit of their own colour, always the same. Robots are low and round, all alike: an ivory shell in one piece, a dark
+  a suit, a skin, a hair and a haircut of their own, always the same: no two humans aboard look alike. All wear light
+  shoulders, boots, gloves, a belt and a backpack. Robots are low and round, all alike: an ivory shell in one piece, a dark
   visor with one glowing eye at the front, two large wheels under cyan fenders, an orange belt and fin. Their shell and
   metal catch the light, their eye shines in the shade. Who walks slides from cell to cell, four per second, and waits when they waited
   aboard: two bodies never cross. With reduced motion, they go from
   cell to cell at once.
-  They face the way they go, and keep facing it once there. Before a first step, all face the same way. Humans sway a
-  little as they walk, robots do not, and nobody does with reduced motion. When the page opens, comes back or misses ticks, they are put where they are.
+  They face the way they go, and keep facing it once there. Before a first step, all face the same way. Humans walk with
+  their legs and arms, two steps every 1.40 m, and sway a little: their steps follow the way they make, and stop when
+  they wait. Robots roll. Nobody moves their limbs nor sways with reduced motion. When the page opens, comes back or misses ticks, they are put where they are.
 - **Who is who**: a click on someone, or right beside, marks them on the deck and opens a panel: name or number, what
   they do, where, since when, and the colour of their suit. It follows each tick. A click elsewhere or Escape closes it. Dragging changes nothing.
 - **Moving around**: dragging moves the deck, and the floor taken stays under the pointer. Dragging with the right

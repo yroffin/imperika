@@ -77,6 +77,18 @@ it('leans to both sides on the way, and stands straight once there', () => {
   for (let image = 0; image < 60; image++) walk.advance(1 / 60)
   expect(walk.lean).toBeCloseTo(0, 10)
 })
+it('makes two steps every 1.40 m, and none when standing', () => {
+  const walk = new Walk(person(cell(0, 0)))
+  walk.advance(1)
+  expect(walk.pace).toBe(0)
+  walk.follow(person(cell(4, 0), [cell(1, 0), cell(2, 0), cell(3, 0), cell(4, 0)]))
+  walk.advance(0.35) // 1.4 cells, 70 cm
+  expect(walk.stride).toBeCloseTo(Math.PI)
+  for (let image = 0; image < 30; image++) walk.advance(1 / 60)
+  expect(walk.pace).toBeGreaterThan(0.95)
+  for (let image = 0; image < 60; image++) walk.advance(1 / 60)
+  expect(walk.pace).toBe(0)
+})
 
 it('waits in place at its moment, without swaying nor turning', () => {
   const walk = new Walk(person(cell(0, 0)))
