@@ -1,0 +1,109 @@
+import type { Cause, EventKind, SeenPerson, SeenVigil, ShipTime, Tile, Told, Who } from './api/contract'
+
+// Every text on screen lives here, in French. Code stays in English.
+
+const two = (value: number) => String(value).padStart(2, '0')
+const count = new Intl.NumberFormat('fr-FR')
+/** Ticks are real seconds (ADR 0004). */
+const duration = (ticks: number) => (ticks < 60 ? `${ticks} s` : `${Math.floor(ticks / 60)} min ${two(ticks % 60)}`)
+
+const events: Record<EventKind, string> = {
+  world_born: 'Le monde s’éveille',
+  day_began: 'Un nouveau jour commence',
+  player_arrived: 'Un joueur regarde',
+  player_left: 'Plus aucun joueur ne regarde',
+  vigil_went: 'La Veille s’est effacée',
+  vigil_came: 'La Veille protège l’arche',
+  vigil_lifted: 'La Veille est levée',
+  vigil_restored: 'La Veille est rétablie',
+  room_chosen: 'Une pièce est choisie',
+}
+const causes: Record<Cause, string> = {
+  time: 'c’était l’heure',
+  presence: 'un joueur est là',
+  absence: 'personne ne regarde',
+  order: 'intervention',
+}
+
+/** Each tile alone, then as a destination. */
+const places: Record<Tile, readonly [string, string]> = {
+  void: ['Vide', 'le vide'],
+  wall: ['Mur', 'le mur'],
+  door: ['Porte', 'la porte'],
+  corridor: ['Couloir', 'le couloir'],
+  dormitory: ['Dortoir', 'le dortoir'],
+  greenhouse: ['Serre', 'la serre'],
+  infirmary: ['Infirmerie', 'l’infirmerie'],
+  engines: ['Machines', 'les machines'],
+}
+const name = ({ name, robot }: Who) => name || `Robot ${robot}`
+
+export const t = {
+  title: 'Imperika',
+  version: (version: string) => (version === 'dev' ? version : `v${version}`),
+  time: ({ day, hour, minute }: ShipTime) => `Jour ${count.format(day)}, ${two(hour)}:${two(minute)}`,
+  vigil: ({ guards, lifted, left }: SeenVigil) => {
+    if (lifted) return 'La Veille est levée'
+    if (guards) return left === null ? 'La Veille protège l’arche' : `La Veille s’efface dans ${duration(left)}`
+    return left === null ? 'L’arche est entre vos mains' : `La Veille revient dans ${duration(left)}`
+  },
+  connecting: 'Connexion à l’arche…',
+  lost: 'Liaison perdue. Nouvel essai…',
+  help: 'A et E : tourner. Molette : zoom. Glisser : se déplacer.',
+  noWebGL: 'Votre navigateur ne peut pas afficher la 3D. Activez l’accélération matérielle, puis rechargez la page.',
+  toAdmin: 'Observer',
+  toGame: 'Jouer',
+  signOut: 'Se déconnecter',
+  signIn: {
+    provider: 'Se connecter',
+    password: 'Mot de passe de la démo',
+    demo: 'Entrer',
+    failed: 'La connexion a échoué. Réessayez.',
+    refused: 'Ce compte n’a pas accès à l’arche.',
+    wrongPassword: 'Ce mot de passe n’est pas le bon. Il est affiché au démarrage du serveur.',
+    offline: 'Le serveur ne répond pas. Réessayez dans un instant.',
+  },
+  admin: {
+    title: 'Observation',
+    unseen: 'Votre regard ne compte pas : le monde continue comme si personne n’était là.',
+    now: 'Maintenant',
+    clock: 'Heure du bord',
+    tick: 'Pas de calcul',
+    tickValue: (tick: number) => count.format(tick),
+    players: 'Joueurs',
+    watched: (watched: boolean) => (watched ? 'Quelqu’un regarde' : 'Personne ne regarde'),
+    vigil: 'Veille',
+    act: 'Intervenir',
+    lift: 'Lever la Veille',
+    liftHelp: 'L’arche devient vulnérable, même sans joueur, jusqu’à ce que vous la rétablissiez.',
+    restore: 'Rétablir la Veille',
+    restoreHelp: 'Elle protège aussitôt l’arche si aucun joueur ne regarde.',
+    actFailed: 'L’intervention n’est pas passée. Réessayez.',
+    sandbox: 'Bac à sable',
+    sandboxHelp: 'Fait vivre une copie du monde en accéléré, sans toucher au vrai.',
+    days: 'Jours à simuler',
+    run: 'Simuler',
+    running: 'Simulation…',
+    forecastFailed: 'La simulation a échoué, ou une autre est en cours.',
+    forecast: (days: number, ms: number) => `${count.format(days)} jours vécus en ${count.format(ms)} ms`,
+    times: (events: number) => `${count.format(events)} fois`,
+    journal: 'Journal',
+    when: 'Quand',
+    what: 'Quoi',
+    why: 'Pourquoi',
+    older: 'Voir plus ancien',
+    journalFailed: 'Le journal n’a pas pu être lu.',
+    choices: 'Montrer aussi les choix de pièce',
+    kind: (kind: EventKind) => events[kind],
+    told: ({ kind, choice }: Pick<Told, 'kind' | 'choice'>) => (choice ? `${name(choice.who)} choisit ${places[choice.room][1]}` : events[kind]),
+    crew: 'À bord',
+    who: 'Qui',
+    doing: 'Activité',
+    where: 'Où',
+    since: 'Depuis',
+    name,
+    activity: ({ walking, room }: Pick<SeenPerson, 'walking' | 'room'>) => (walking ? `Va vers ${places[room][1]}` : 'Reste sur place'),
+    place: (tile: Tile) => places[tile][0],
+    cause: ({ why, by }: Pick<Told, 'why' | 'by'>) => (by ? `${causes[why]} de ${by}` : causes[why]),
+  },
+}

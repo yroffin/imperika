@@ -1,0 +1,15 @@
+services:
+  imperika:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev} # shown in the game (ADR 0006)
+    ports:
+      - "127.0.0.1:8090:8090" # localhost only: the reverse proxy adds HTTPS
+    env_file: .env
+    volumes:
+      - imperika-data:/data # the world, to back up
+    restart: unless-stopped
+
+volumes:
+  imperika-data:

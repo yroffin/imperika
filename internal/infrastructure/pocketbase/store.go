@@ -1,0 +1,143 @@
+// Package pocketbase keeps the world and the accounts in PocketBase, and hosts our routes.
+package pocketbase
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+
+	"github.com/yroffin/imperika/internal/domain"
+)
+
+const (
+	// format is the shape of the world saved. Raise it when domain.World changes in a way JSON does not absorb, and
+	// convert the older ones in Load, with a test.
+	//   1: nobody aboard
+	//   2: a crew
+	format = 2
+	// longestJournal is the number of events kept, the oldest go first. The choices of a room have as many for
+	// themselves, or they would push the rest out in three days (ADR 0014).
+	longestJournal = 100_000
+	// The two parts of the journal, written as in the indexes of the migration, or SQLite would not use them.
+	choices    = "kind = 'room_chosen'"
+	notChoices = "kind != 'room_chosen'"
+)
+
+// Store implements domain.Store. The world saved is a copy: changing it in the admin UI while the server runs does
+// nothing, the living one is in memory (ADR 0001).
+type Store struct{ App core.App }
+
+// Load implements domain.Store.
+func (s Store) Load(context.Context) (domain.Saved, bool, error) {
+	records, err := s.App.FindRecordsByFilter("world", "id != ''", "", 2, 0)
+	if err != nil || len(records) == 0 {
+		return domain.Saved{}, false, err
+	}
+	if len(records) > 1 {
+		return domain.Saved{}, false, fmt.Errorf("there are %d worlds: keep one", len(records))
+	}
+	record := records[0]
+	found := record.GetInt("format")
+	if found < 1 || found > format {
+		return domain.Saved{}, false, fmt.Errorf("the world has format %d, this server reads up to %d", found, format)
+	}
+	var saved domain.Saved
+	if err := record.UnmarshalJSONField("state", &saved.World); err != nil {
+		return saved, false, fmt.Errorf("read the world: %w", err)
+	}
+	if found < 2 {
+		saved.World = domain.Board(saved.World)
+	}
+	// Kept as text: a date field of PocketBase is cut to the millisecond.
+	saved.At, err = time.Parse(time.RFC3339Nano, record.GetString("reached"))
+	return saved, err == nil, err
+}
+
+// Save implements domain.Store.
+func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event) error {
+	state, err := json.Marshal(saved.World)
+	if err != nil {
+		return err
+	}
+	return s.App.RunInTransaction(func(tx core.App) error {
+		record, err := only(tx, "world")
+		if err != nil {
+			return err
+		}
+		record.Set("format", format)
+		record.Set("reached", saved.At.UTC().Format(time.RFC3339Nano))
+		record.Set("state", string(state))
+		if err := tx.Save(record); err != nil {
+			return err
+		}
+		if len(events) == 0 {
+			return nil
+		}
+		journal, err := tx.FindCollectionByNameOrId("journal")
+		if err != nil {
+			return err
+		}
+		for _, e := range events {
+			line := core.NewRecord(journal)
+			line.Set("seq", e.Seq)
+			line.Set("tick", e.Tick)
+			line.Set("kind", string(e.Kind))
+			line.Set("why", string(e.Why))
+			line.Set("author", e.By)
+			line.Set("name", e.Who.Name)
+			line.Set("robot", e.Who.Robot)
+			line.Set("room", string(e.Room))
+			if err := tx.Save(line); err != nil {
+				return fmt.Errorf("event %d: %w", e.Seq, err)
+			}
+		}
+		for _, part := range []string{choices, notChoices} {
+			_, err := tx.DB().NewQuery("DELETE FROM journal WHERE " + part + " AND seq <= " +
+				"(SELECT seq FROM journal WHERE " + part + " ORDER BY seq DESC LIMIT 1 OFFSET {:kept})").
+				Bind(dbx.Params{"kept": longestJournal}).Execute()
+			if err != nil {
+				return fmt.Errorf("shorten the journal: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// only gives the one record of a collection, new when there is none yet.
+func only(app core.App, name string) (*core.Record, error) {
+	records, err := app.FindRecordsByFilter(name, "id != ''", "", 1, 0)
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 1 {
+		return records[0], nil
+	}
+	collection, err := app.FindCollectionByNameOrId(name)
+	if err != nil {
+		return nil, err
+	}
+	return core.NewRecord(collection), nil
+}
+
+// Events implements domain.Store.
+func (s Store) Events(_ context.Context, before int64, limit int, withChoices bool) ([]domain.Event, error) {
+	query := s.App.RecordQuery("journal").AndWhere(dbx.NewExp("seq < {:before}", dbx.Params{"before": before}))
+	if !withChoices {
+		query.AndWhere(dbx.NewExp(notChoices))
+	}
+	var records []*core.Record
+	if err := query.OrderBy("seq DESC").Limit(int64(limit)).All(&records); err != nil {
+		return nil, err
+	}
+	events := make([]domain.Event, len(records))
+	for i, r := range records {
+		events[i] = domain.Event{Seq: int64(r.GetInt("seq")), Tick: int64(r.GetInt("tick")), Kind: domain.EventKind(r.GetString("kind")),
+			Why: domain.Cause(r.GetString("why")), By: r.GetString("author"),
+			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Tile(r.GetString("room"))}
+	}
+	return events, nil
+}

@@ -1,0 +1,153 @@
+package domain
+
+import (
+	"encoding/json"
+	"reflect"
+	"slices"
+	"testing"
+)
+
+// story is a script of visits and orders, long enough for everything that exists to happen.
+func story(tick int64) Input {
+	in := Input{Watched: tick%2000 < 700}
+	switch tick % 5000 {
+	case 1500:
+		in.Orders = []Order{{LiftVigil, "a@example.com"}}
+	case 1900:
+		in.Orders = []Order{{RestoreVigil, "a@example.com"}, {RestoreVigil, "a@example.com"}}
+	}
+	return in
+}
+
+func live(w World, ticks int, input func(int64) Input) (World, []Event) {
+	var events []Event
+	for range ticks {
+		var told []Event
+		w, told = Step(w, input(w.Tick+1))
+		events = append(events, told...)
+	}
+	return w, events
+}
+
+func TestTheSameSeedAndInputsGiveTheSameWorld(t *testing.T) {
+	first, born := NewWorld(42)
+	again, _ := NewWorld(42)
+	a, eventsA := live(first, 20_000, story)
+	b, eventsB := live(again, 20_000, story)
+	if !reflect.DeepEqual(a, b) || !reflect.DeepEqual(eventsA, eventsB) {
+		t.Fatal("two lives of the same world differ")
+	}
+	happened := map[EventKind]bool{born[0].Kind: true}
+	for i, e := range eventsA {
+		if e.Seq != int64(i)+2 {
+			t.Fatalf("event %d has number %d", i, e.Seq)
+		}
+		happened[e.Kind] = true
+	}
+	for _, kind := range EventKinds {
+		if !happened[kind] {
+			t.Errorf("%s never happened: complete the story", kind)
+		}
+	}
+}
+
+// What the journal says is enough to live the world again (ADR 0012).
+func TestTheJournalReplaysTheWorld(t *testing.T) {
+	first, _ := NewWorld(7)
+	want, journal := live(first, 20_000, story)
+
+	inputs, watched := map[int64]Input{}, false
+	for _, e := range journal {
+		in := inputs[e.Tick]
+		switch e.Kind {
+		case VigilLifted:
+			in.Orders = append(in.Orders, Order{LiftVigil, e.By})
+		case VigilRestored:
+			in.Orders = append(in.Orders, Order{RestoreVigil, e.By})
+		}
+		inputs[e.Tick] = in
+	}
+	arrivals := map[int64]bool{}
+	for _, e := range journal {
+		if e.Kind == PlayerArrived || e.Kind == PlayerLeft {
+			arrivals[e.Tick] = e.Kind == PlayerArrived
+		}
+	}
+	got, again := live(first, 20_000, func(tick int64) Input {
+		if now, changed := arrivals[tick]; changed {
+			watched = now
+		}
+		in := inputs[tick]
+		in.Watched = watched
+		return in
+	})
+	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(again, journal) {
+		t.Error("the world replayed from its journal differs")
+	}
+}
+
+func TestStepLeavesTheWorldGivenAsItWas(t *testing.T) {
+	world, _ := NewWorld(1)
+	world, _ = live(world, 1000, story)
+	before, _ := json.Marshal(world)
+	live(world, 5000, story)
+	if after, _ := json.Marshal(world); string(after) != string(before) {
+		t.Error("an earlier world was changed: the sandbox would change the real one")
+	}
+}
+
+func TestAWorldSurvivesJSON(t *testing.T) {
+	world, _ := NewWorld(1<<64 - 1)
+	raw, _ := json.Marshal(world)
+	var read World
+	if err := json.Unmarshal(raw, &read); err != nil || !reflect.DeepEqual(read, world) {
+		t.Errorf("got %+v, %v", read, err)
+	}
+}
+
+func TestAnAdminLiftsAndRestoresTheVigil(t *testing.T) {
+	world, _ := NewWorld(1)
+	world, told := Step(world, Input{Orders: []Order{{LiftVigil, "a@example.com"}}})
+	told = slices.DeleteFunc(told, func(e Event) bool { return e.Kind == RoomChosen })
+	if world.Vigil.Guards || len(told) != 1 || told[0].By != "a@example.com" || told[0].Why != ByOrder {
+		t.Errorf("lifted: %+v, %+v", world.Vigil, told)
+	}
+	world, _ = live(world, 1000, func(int64) Input { return Input{} })
+	world, _ = Step(world, Input{Orders: []Order{{RestoreVigil, "a@example.com"}}})
+	if !world.Vigil.Guards {
+		t.Error("restored with nobody watching, it must guard at once")
+	}
+}
+
+func TestShipTime(t *testing.T) {
+	for tick, want := range map[int64]ShipTime{0: {1, 0, 0}, 61: {1, 1, 1}, 1439: {1, 23, 59}, 1440: {2, 0, 0}} {
+		if got := TimeAt(tick); got != want {
+			t.Errorf("tick %d: got %+v, want %+v", tick, got, want)
+		}
+	}
+}
+
+func TestDrawIsSpreadEvenly(t *testing.T) {
+	var tenths [10]int
+	state := uint64(5)
+	for range 10_000 {
+		var value float64
+		value, state = Draw(state)
+		if value < 0 || value >= 1 {
+			t.Fatalf("%v is out of range", value)
+		}
+		tenths[int(value*10)]++
+	}
+	for i, count := range tenths {
+		if count < 850 || count > 1150 {
+			t.Errorf("tenth %d drawn %d times", i, count)
+		}
+	}
+}
+
+func BenchmarkStep(b *testing.B) {
+	world, _ := NewWorld(1)
+	for b.Loop() {
+		world, _ = Step(world, Input{})
+	}
+}

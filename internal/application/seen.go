@@ -1,0 +1,136 @@
+package application
+
+import "github.com/yroffin/imperika/internal/domain"
+
+// What the pages receive. web/src/api/contract.ts is generated from these types (make contract).
+
+// Seen is the world as a page may know it, ready to show: the pages compute no rule.
+type Seen struct {
+	Tick  int64           `json:"tick"`
+	Time  domain.ShipTime `json:"time"`
+	Vigil SeenVigil       `json:"vigil"`
+	// Watched is true while a player looks.
+	Watched bool `json:"watched"`
+}
+
+// SeenVigil is the Vigil, with what a page needs to tell it.
+type SeenVigil struct {
+	Guards bool `json:"guards"`
+	Lifted bool `json:"lifted"`
+	// Left is the number of ticks before it comes or goes, null when it stays as it is.
+	Left *int `json:"left"`
+	// Strength goes from 1 to 0 as it leaves.
+	Strength float64 `json:"strength"`
+}
+
+// Welcome is the first message of the live stream.
+type Welcome struct {
+	Seen Seen        `json:"seen"`
+	Deck domain.Deck `json:"deck"`
+	// Crew is everyone aboard, for the admins only: always empty for a player.
+	Crew []SeenPerson `json:"crew"`
+}
+
+// News is sent after each tick.
+type News struct {
+	Seen Seen `json:"seen"`
+	// Events is what happened, for the admins only: always empty for a player.
+	Events []Told `json:"events"`
+	// Crew is those who changed, for the admins only: always empty for a player.
+	Crew []SeenPerson `json:"crew"`
+}
+
+// SeenPerson is someone aboard, as the admins see them.
+type SeenPerson struct {
+	Who     domain.Who `json:"who"`
+	Walking bool       `json:"walking"`
+	// Room is where they stay, or where they walk to.
+	Room domain.Tile `json:"room"`
+	// Place is what they stand on.
+	Place domain.Tile     `json:"place"`
+	Since domain.ShipTime `json:"since"`
+}
+
+func seeCrew(w domain.World) []SeenPerson {
+	out := make([]SeenPerson, len(w.Crew))
+	for i, p := range w.Crew {
+		out[i] = SeenPerson{Who: p.Who, Walking: p.Walking(), Room: p.Room, Place: w.Deck.Under(p.At), Since: domain.TimeAt(p.Since)}
+	}
+	return out
+}
+
+// changed gives those who are not as they were. The order of the crew never changes.
+func changed(before, after []SeenPerson) []SeenPerson {
+	out := []SeenPerson{} // never nil: the pages expect a list
+	for i, p := range after {
+		if i >= len(before) || before[i] != p {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Told is an event of the journal, with the clock of that moment.
+type Told struct {
+	Seq  int64            `json:"seq"`
+	Time domain.ShipTime  `json:"time"`
+	Kind domain.EventKind `json:"kind"`
+	Why  domain.Cause     `json:"why"`
+	By   string           `json:"by"`
+	// Choice is null for what is not one.
+	Choice *Choice `json:"choice"`
+}
+
+// Choice is the room someone goes to.
+type Choice struct {
+	Who  domain.Who  `json:"who"`
+	Room domain.Tile `json:"room"`
+}
+
+func tell(events []domain.Event) []Told {
+	out := make([]Told, len(events)) // never nil: the pages expect a list
+	for i, e := range events {
+		out[i] = Told{Seq: e.Seq, Time: domain.TimeAt(e.Tick), Kind: e.Kind, Why: e.Why, By: e.By}
+		if e.Kind == domain.RoomChosen {
+			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
+		}
+	}
+	return out
+}
+
+// Me is who is signed in.
+type Me struct {
+	Email string `json:"email"`
+	Admin bool   `json:"admin"`
+}
+
+// Forecast is what a copy of the world became.
+type Forecast struct {
+	Days int  `json:"days"`
+	Ms   int  `json:"ms"`
+	Seen Seen `json:"seen"`
+	// Counts tells how many events of each kind happened.
+	Counts []Count `json:"counts"`
+}
+
+// Count is the number of events of a kind.
+type Count struct {
+	Kind   domain.EventKind `json:"kind"`
+	Events int              `json:"events"`
+}
+
+func see(w domain.World) Seen {
+	seen := Seen{Tick: w.Tick, Time: domain.TimeAt(w.Tick), Watched: w.Watched,
+		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}}
+	left, due := w.Vigil.Left()
+	if due {
+		seen.Vigil.Left = &left
+	}
+	if w.Vigil.Guards {
+		seen.Vigil.Strength = 1
+		if due {
+			seen.Vigil.Strength = float64(left) / domain.VigilGoing
+		}
+	}
+	return seen
+}

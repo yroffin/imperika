@@ -1,0 +1,178 @@
+package pocketbase
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"math"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tests"
+
+	"github.com/yroffin/imperika/internal/domain"
+	_ "github.com/yroffin/imperika/migrations"
+)
+
+var ctx = context.Background()
+
+func newApp(t *testing.T) core.App {
+	t.Helper()
+	app, err := tests.NewTestApp(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Cleanup)
+	return app
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheWorldAndItsJournalAreFoundAgain(t *testing.T) {
+	store := Store{App: newApp(t)}
+	if _, found, err := store.Load(ctx); found || err != nil {
+		t.Fatalf("an empty database has no world: %v, %v", found, err)
+	}
+	world, born := domain.NewWorld(math.MaxUint64) // the largest seed: no digit may be lost
+	at := time.Date(2026, 12, 27, 1, 2, 3, 456789, time.UTC)
+	must(t, store.Save(ctx, domain.Saved{World: world, At: at}, born))
+	for range 100 { // until someone has chosen, and walks
+		var some []domain.Event
+		world, some = domain.Step(world, domain.Input{})
+		born = append(born, some...)
+	}
+	must(t, store.Save(ctx, domain.Saved{World: world, At: at}, born[1:]))
+	next, told := domain.Step(world, domain.Input{Watched: true, Orders: []domain.Order{{Kind: domain.LiftVigil, By: "a@example.com"}}})
+	must(t, store.Save(ctx, domain.Saved{World: next, At: at.Add(time.Second)}, told))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	if !found || !reflect.DeepEqual(saved.World, next) || !saved.At.Equal(at.Add(time.Second)) {
+		t.Errorf("got %+v, %v", saved, found)
+	}
+	events, err := store.Events(ctx, math.MaxInt64, 100, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(born, told)) {
+		t.Errorf("got %+v", events)
+	}
+	if events, err = store.Events(ctx, 3, 1, true); err != nil || len(events) != 1 || events[0].Seq != 2 {
+		t.Errorf("before 3, one at most: %+v, %v", events, err)
+	}
+}
+
+func TestASaveIsAllOrNothing(t *testing.T) {
+	store := Store{App: newApp(t)}
+	world, born := domain.NewWorld(1)
+	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, born))
+	next, _ := domain.Step(world, domain.Input{})
+	if err := store.Save(ctx, domain.Saved{World: next, At: time.Now()}, born); err == nil {
+		t.Fatal("the same event twice must be refused")
+	}
+	if saved, _, _ := store.Load(ctx); saved.World.Tick != 0 {
+		t.Error("the world went on without its journal")
+	}
+}
+
+func TestAWorldOfAnotherFormatIsRefused(t *testing.T) {
+	store := Store{App: newApp(t)}
+	world, born := domain.NewWorld(1)
+	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, born))
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 99)
+	must(t, store.App.Save(record))
+	if _, _, err := store.Load(ctx); err == nil {
+		t.Error("it would be replaced by a new world")
+	}
+}
+
+func latestFirst(parts ...[]domain.Event) []domain.Event {
+	all := slices.Concat(parts...)
+	slices.Reverse(all)
+	return all
+}
+
+//go:embed testdata/world-format-1.json
+var worldFormat1 string
+
+func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	at := time.Date(2026, 12, 27, 1, 2, 3, 0, time.UTC)
+	record.Set("format", 1)
+	record.Set("reached", at.Format(time.RFC3339Nano))
+	record.Set("state", worldFormat1)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	if !found || len(saved.World.Crew) != 36 || !saved.At.Equal(at) {
+		t.Fatalf("found %v, %d people, at %v", found, len(saved.World.Crew), saved.At)
+	}
+	if again, _, _ := store.Load(ctx); !reflect.DeepEqual(again, saved) {
+		t.Error("read twice, it must get the same people")
+	}
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat1), &old))
+	kept := saved.World
+	kept.Crew, kept.Random = nil, old.Random // the lots drawn for the crew
+	if !reflect.DeepEqual(kept, old) {
+		t.Errorf("something was lost: %+v", kept)
+	}
+	next, told := domain.Step(saved.World, domain.Input{})
+	must(t, store.Save(ctx, domain.Saved{World: next, At: at}, told))
+	if again, _, err := store.Load(ctx); err != nil || !reflect.DeepEqual(again.World, next) {
+		t.Errorf("saved again, it differs: %v", err)
+	}
+}
+
+// The choices of a room have their own share: however many, the rest stays (ADR 0014).
+func TestTheOldestEventsGo(t *testing.T) {
+	store := Store{App: newApp(t)}
+	fill := func(kind domain.EventKind, first, last int) {
+		_, err := store.App.DB().NewQuery("WITH RECURSIVE n(seq) AS (SELECT {:first} UNION ALL SELECT seq + 1 FROM n WHERE seq < {:last}) " +
+			"INSERT INTO journal (seq, tick, kind, why) SELECT seq, seq, {:kind}, 'time' FROM n").
+			Bind(dbx.Params{"first": first, "last": last, "kind": string(kind)}).Execute()
+		must(t, err)
+	}
+	count := func(where string) (n int) {
+		must(t, store.App.DB().NewQuery("SELECT COUNT(*) FROM journal WHERE "+where).Row(&n))
+		return n
+	}
+	world, _ := domain.NewWorld(1)
+	save := func(seq int, kind domain.EventKind) {
+		must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, []domain.Event{{Seq: int64(seq), Kind: kind, Why: domain.ByTime}}))
+	}
+	fill(domain.DayBegan, 1, 10)
+	fill(domain.RoomChosen, 11, longestJournal+15)
+	save(longestJournal+16, domain.RoomChosen)
+	if days, rooms, oldest := count(notChoices), count(choices), count("seq = 17"); days != 10 || rooms != longestJournal || oldest != 1 {
+		t.Errorf("%d days, %d choices", days, rooms)
+	}
+	if events, err := store.Events(ctx, math.MaxInt64, 200, false); err != nil || len(events) != 10 || events[0].Seq != 10 {
+		t.Errorf("without the choices: %d events, %v", len(events), err)
+	}
+	fill(domain.DayBegan, longestJournal+17, 2*longestJournal+10)
+	save(2*longestJournal+11, domain.DayBegan)
+	if days, rooms := count(notChoices), count(choices); days != longestJournal || rooms != longestJournal {
+		t.Errorf("%d days, %d choices", days, rooms)
+	}
+	var plan struct {
+		Detail string `db:"detail"`
+	}
+	must(t, store.App.DB().NewQuery("EXPLAIN QUERY PLAN SELECT * FROM journal WHERE "+notChoices+" AND seq < 9 ORDER BY seq DESC").One(&plan))
+	if !strings.Contains(plan.Detail, "idx_journal_others") {
+		t.Errorf("the index is not used: %s", plan.Detail)
+	}
+}

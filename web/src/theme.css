@@ -1,0 +1,30 @@
+/* The look of the game: its font and all its colours (ADR 0008). The 3D view reads them too.
+   This is the only file to edit. */
+@import '@fontsource-variable/geist';
+
+:root {
+  --font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* The interface */
+  --color-surface: #141925;
+  --color-border: #333c50;
+  --color-text: #f3f5f9;
+  --color-text-muted: #a5afc2;
+  --color-primary: #f2b84b;
+  --color-on-primary: #1b1405;
+
+  /* Space and the ship */
+  --color-space: #070a11;
+  --color-star: #c9d6f2;
+  --color-vigil: #7fe3d4;
+  --color-sunlight: #fff1dc;
+  --color-ambient: #8fa6d8;
+  --color-wall: #8e99ae;
+  --color-grid: #0b0f18; /* between two cubes of the floor */
+  --color-door: #f2b84b;
+  --color-corridor: #59647a;
+  --color-dormitory: #5d6fb5;
+  --color-greenhouse: #4f9a63;
+  --color-infirmary: #cfd8e3;
+  --color-engines: #b5603f;
+}

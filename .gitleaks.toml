@@ -1,0 +1,14 @@
+# gitleaks configuration (ADR 0003). Syntax for gitleaks >= 8.25.
+# Keeps the default rules and only allowlists known false positives.
+# Never allowlist a whole file that may hold real values: allowlist the
+# placeholder value instead, so a real secret pasted there is still caught.
+
+title = "imperika"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Explicit dummy value used in docs and tests"
+regexes = ['''CHANGE_ME''']
+stopwords = ["CHANGE_ME"]

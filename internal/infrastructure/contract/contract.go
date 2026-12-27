@@ -1,0 +1,99 @@
+// Package contract writes the TypeScript types of what the server sends, so that the pages cannot drift from it (ADR 0001).
+package contract
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+
+	"github.com/yroffin/imperika/internal/application"
+	"github.com/yroffin/imperika/internal/domain"
+	"github.com/yroffin/imperika/internal/infrastructure/httpapi"
+)
+
+// sent lists what crosses the network. The types they hold follow by themselves.
+var sent = []any{application.Me{}, application.Welcome{}, application.News{}, application.Forecast{}, httpapi.OrderRequest{}, httpapi.ForecastRequest{}}
+
+// values gives the possible values of the types made of a few words.
+var values = map[reflect.Type][]string{
+	reflect.TypeFor[domain.Tile]():      words(domain.Tiles),
+	reflect.TypeFor[domain.EventKind](): words(domain.EventKinds),
+	reflect.TypeFor[domain.Cause]():     words(domain.Causes),
+	reflect.TypeFor[domain.OrderKind](): words(domain.OrderKinds),
+}
+
+func words[T ~string](all []T) []string {
+	out := make([]string, len(all))
+	for i, w := range all {
+		out[i] = "'" + string(w) + "'"
+	}
+	return out
+}
+
+// TypeScript gives the whole file.
+func TypeScript() (string, error) {
+	w := writer{done: map[reflect.Type]bool{}}
+	for _, s := range sent {
+		if _, err := w.name(reflect.TypeOf(s)); err != nil {
+			return "", err
+		}
+	}
+	return "// Generated from the Go types by `make contract`. Do not edit.\n\n" +
+		fmt.Sprintf("export const CELLS_PER_TILE = %d\n", domain.CellsPerTile) + strings.Join(w.out, ""), nil
+}
+
+type writer struct {
+	done map[reflect.Type]bool
+	out  []string
+}
+
+// name gives the TypeScript name of a type, after writing it if it is one of ours.
+func (w *writer) name(t reflect.Type) (string, error) {
+	switch {
+	case values[t] != nil:
+		if !w.done[t] {
+			w.done[t] = true
+			w.out = append(w.out, fmt.Sprintf("\nexport type %s = %s\n", t.Name(), strings.Join(values[t], " | ")))
+		}
+		return t.Name(), nil
+	case t.Kind() == reflect.Pointer:
+		inner, err := w.name(t.Elem())
+		return inner + " | null", err
+	case t.Kind() == reflect.Slice:
+		inner, err := w.name(t.Elem())
+		return "readonly " + inner + "[]", err
+	case t.Kind() == reflect.Struct:
+		return t.Name(), w.write(t)
+	case t.PkgPath() != "":
+		return "", fmt.Errorf("contract: list the values of %s", t)
+	case t.Kind() == reflect.String:
+		return "string", nil
+	case t.Kind() == reflect.Bool:
+		return "boolean", nil
+	case t.Kind() == reflect.Int, t.Kind() == reflect.Int64, t.Kind() == reflect.Float64:
+		return "number", nil
+	}
+	return "", fmt.Errorf("contract: %s has no TypeScript type yet", t) // uint64 does not fit in a number
+}
+
+func (w *writer) write(t reflect.Type) error {
+	if w.done[t] {
+		return nil
+	}
+	w.done[t] = true
+	body := fmt.Sprintf("\nexport interface %s {\n", t.Name())
+	for i := range t.NumField() {
+		field := t.Field(i)
+		tag := field.Tag.Get("json")
+		if tag == "" || strings.Contains(tag, ",") {
+			return fmt.Errorf("contract: %s.%s needs a plain json name", t.Name(), field.Name)
+		}
+		name, err := w.name(field.Type)
+		if err != nil {
+			return fmt.Errorf("%s.%s: %w", t.Name(), field.Name, err)
+		}
+		body += fmt.Sprintf("  readonly %s: %s\n", tag, name)
+	}
+	w.out = append(w.out, body+"}\n")
+	return nil
+}

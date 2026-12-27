@@ -1,0 +1,130 @@
+package domain
+
+import "fmt"
+
+// World is everything the rules know. It is plain data: it can be compared, saved, copied and replayed.
+type World struct {
+	Tick int64 `json:"tick"`
+	// Random is the state of the chance, see Draw.
+	Random uint64 `json:"random"`
+	// LastSeq is the number of the last event.
+	LastSeq int64 `json:"lastSeq"`
+	// Watched is true while a player looks at the world. An admin never counts.
+	Watched bool  `json:"watched"`
+	Vigil   Vigil `json:"vigil"`
+	Deck    Deck  `json:"deck"`
+	// Crew is everyone aboard, always in the same order.
+	Crew []Person `json:"crew"`
+}
+
+// Order is an intervention of an admin. It goes through the rules and leaves an event.
+type Order struct {
+	Kind OrderKind `json:"kind"`
+	By   string    `json:"by"`
+}
+
+// OrderKind names an intervention.
+type OrderKind string
+
+// Kinds of orders.
+const (
+	LiftVigil    OrderKind = "lift_vigil"
+	RestoreVigil OrderKind = "restore_vigil"
+)
+
+// OrderKinds lists them all.
+var OrderKinds = []OrderKind{LiftVigil, RestoreVigil}
+
+// Input is all that comes from outside during a tick.
+type Input struct {
+	Watched bool
+	Orders  []Order
+}
+
+// NewWorld starts a world. The Vigil guards it: the first look finds it safe.
+func NewWorld(seed uint64) (World, []Event) {
+	t := turn{World: Board(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: FirstDeck()})}
+	t.tell(WorldBorn, ByTime, "")
+	return t.World, t.events
+}
+
+// Step lives one tick, a minute aboard. The same world and the same input always give the same result. The world
+// given is left as it was: never write in its slices.
+func Step(w World, in Input) (World, []Event) {
+	t := turn{World: w}
+	t.Tick++
+	if t.Tick%TicksPerDay == 0 {
+		t.tell(DayBegan, ByTime, "")
+	}
+	for _, order := range in.Orders {
+		t.obey(order)
+	}
+	t.watch(in.Watched)
+	t.live()
+	return t.World, t.events
+}
+
+// turn is a tick being lived.
+type turn struct {
+	World
+	events []Event
+}
+
+func (t *turn) tell(kind EventKind, why Cause, by string) {
+	t.record(Event{Kind: kind, Why: why, By: by})
+}
+
+// record numbers and dates an event.
+func (t *turn) record(e Event) {
+	t.LastSeq++
+	e.Seq, e.Tick = t.LastSeq, t.Tick
+	t.events = append(t.events, e)
+}
+
+// obey applies an order. One that changes nothing leaves no event.
+func (t *turn) obey(order Order) {
+	switch order.Kind {
+	case LiftVigil:
+		if !t.Vigil.Lifted {
+			t.Vigil = Vigil{Lifted: true}
+			t.tell(VigilLifted, ByOrder, order.By)
+		}
+	case RestoreVigil:
+		if t.Vigil.Lifted {
+			// At once when nobody watches: the admin is not a player who runs away.
+			t.Vigil = Vigil{Guards: !t.Watched}
+			t.tell(VigilRestored, ByOrder, order.By)
+		}
+	default:
+		panic(fmt.Sprintf("domain: unknown order %q", order.Kind)) // refused before, see KnownOrder
+	}
+}
+
+// KnownOrder tells whether an order exists.
+func KnownOrder(kind OrderKind) bool {
+	for _, known := range OrderKinds {
+		if kind == known {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *turn) watch(watched bool) {
+	if watched != t.Watched {
+		t.Watched = watched
+		if watched {
+			t.tell(PlayerArrived, ByPresence, "")
+		} else {
+			t.tell(PlayerLeft, ByAbsence, "")
+		}
+	}
+	guarded := t.Vigil.Guards
+	t.Vigil = t.Vigil.next(watched)
+	switch {
+	case guarded && !t.Vigil.Guards:
+		t.tell(VigilWent, ByPresence, "")
+	case !guarded && t.Vigil.Guards:
+		t.tell(VigilCame, ByAbsence, "")
+	}
+}
