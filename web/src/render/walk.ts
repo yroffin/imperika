@@ -1,7 +1,7 @@
 import type { Cell, SeenPerson } from '../api/contract'
 
-/** A tick is a real second (ADR 0004): what was walked during it is shown in as long. */
-const TICK_SECONDS = 1
+/** A tick is a real second (ADR 0004), in which one makes this many steps, waits included. */
+const STEPS_PER_SECOND = 4
 /** How fast they turn, and start or stop swaying: a share per second of what is left. */
 const EASE = 12
 /** The most a body leans, in radians, and the cells walked from one side to the same: two steps of 70 cm. */
@@ -25,7 +25,9 @@ export class Walk {
   #last: SeenPerson
   #ahead: readonly Cell[] = []
   #next = 0
-  #speed = 0
+  /** The share made of the step under way. */
+  #made = 0
+  #speed = STEPS_PER_SECOND
 
   constructor(person: SeenPerson) {
     this.#last = person
@@ -39,27 +41,28 @@ export class Walk {
     if (person === this.#last) return
     this.#last = person
     const end = this.#ahead.at(-1) ?? this.cell
-    if (person.at.x === end.x && person.at.z === end.z) return
     const [first] = person.walked
-    if (!first || Math.abs(first.x - end.x) + Math.abs(first.z - end.z) !== 1) {
+    if (!first || Math.abs(first.x - end.x) + Math.abs(first.z - end.z) > 1) {
+      if (person.at.x === end.x && person.at.z === end.z) return
       this.cell = person.at
       this.x = person.at.x
       this.z = person.at.z
       this.#ahead = []
-      this.#next = 0
+      this.#next = this.#made = 0
       return
     }
-    // What was left of the tick before is walked too: news early by a little must not make them jump.
+    // What was left of the tick before is walked too: news early by a little must not make them jump. All go a little
+    // faster then, and at the same pace, so that nobody meets on the screen who did not aboard.
     this.#ahead = [...this.#ahead.slice(this.#next), ...person.walked]
     this.#next = 0
-    const start = this.#ahead[0] ?? first
-    this.#speed = (Math.abs(start.x - this.x) + Math.abs(start.z - this.z) + this.#ahead.length - 1) / TICK_SECONDS
+    this.#speed = Math.max(STEPS_PER_SECOND, this.#ahead.length - this.#made)
   }
 
   /** Lets time go by. It allocates nothing: called for each image. */
   advance(seconds: number): void {
-    const moving = this.#next < this.#ahead.length
+    const before = this.#walked
     this.#move(seconds)
+    const moving = this.#walked > before // a wait is not a walk
     const eased = Math.min(1, seconds * EASE)
     const turn = this.facing - this.heading
     this.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * eased // by the shortest side
@@ -73,21 +76,24 @@ export class Walk {
     while (left > 0) {
       const to = this.#ahead[this.#next]
       if (!to) return
-      const dx = to.x - this.x
-      const dz = to.z - this.z
-      const far = Math.abs(dx) + Math.abs(dz) // two cells that follow each other share a side: only one is not 0
+      const dx = to.x - this.cell.x
+      const dz = to.z - this.cell.z
+      const far = Math.abs(dx) + Math.abs(dz) // 1, or 0 for a wait
       if (far > 0) this.facing = Math.atan2(dx, dz)
-      this.#walked += Math.min(far, left)
-      if (far > left + 1e-9) {
-        this.x += (dx / far) * left
-        this.z += (dz / far) * left
-        return
+      const share = Math.min(left, 1 - this.#made)
+      this.#walked += share * far
+      this.#made += share
+      left -= share
+      if (this.#made > 1 - 1e-9) {
+        this.cell = to
+        this.#next++
+        this.#made = 0
+        this.x = to.x
+        this.z = to.z
+      } else {
+        this.x = this.cell.x + dx * this.#made
+        this.z = this.cell.z + dz * this.#made
       }
-      this.x = to.x
-      this.z = to.z
-      this.cell = to
-      this.#next++
-      left -= far
     }
   }
 }

@@ -309,12 +309,12 @@ func TestTheCrewFollowsTheNews(t *testing.T) {
 			few++
 		}
 		for _, p := range got.Crew {
-			if walked, moved := len(p.Walked), known[p.Who].At != p.At; moved != (walked > 0) || moved && p.Walked[walked-1] != p.At {
+			if walked, moved := len(p.Walked), known[p.Who].At != p.At; moved && walked == 0 || walked > 0 && p.Walked[walked-1] != p.At {
 				t.Fatalf("tick %d: from %+v, walked %+v to %+v", second, known[p.Who].At, p.Walked, p.At)
 			}
 			at := known[p.Who].At
 			for _, cell := range p.Walked {
-				if dx, dz := cell.X-at.X, cell.Z-at.Z; dx*dx+dz*dz != 1 {
+				if dx, dz := cell.X-at.X, cell.Z-at.Z; dx*dx+dz*dz > 1 {
 					t.Fatalf("tick %d: a step from %+v to %+v", second, at, cell)
 				}
 				at = cell

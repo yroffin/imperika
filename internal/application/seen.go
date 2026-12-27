@@ -50,8 +50,8 @@ type SeenPerson struct {
 	Place domain.Tile     `json:"place"`
 	Since domain.ShipTime `json:"since"`
 	At    domain.Cell     `json:"at"`
-	// Walked is the cells gone through during the last tick, At included, so that a page shows the way without
-	// looking for it. Empty for who did not move, in the welcome, and when several ticks were lived at once.
+	// Walked is where they were after each step of the last tick, twice the same cell for a wait, so that a page
+	// shows the way without looking for it. Empty for who was not walking, in the welcome, and when several ticks were lived at once.
 	Walked []domain.Cell `json:"walked"`
 }
 
@@ -73,12 +73,12 @@ func changed(before, after domain.World, ticks int) []SeenPerson {
 	out := []SeenPerson{} // never nil: the pages expect a list
 	for i, p := range after.Crew {
 		was := before.Crew[i]
-		if was.At == p.At && was.Since == p.Since {
+		if was.At == p.At && was.Since == p.Since && len(p.Walked) == 0 {
 			continue
 		}
 		seen := seePerson(after, p)
-		if ticks == 1 && was.Walking() {
-			seen.Walked = was.Path[:len(was.Path)-len(p.Path)]
+		if ticks == 1 && len(p.Walked) > 0 {
+			seen.Walked = p.Walked
 		}
 		out = append(out, seen)
 	}

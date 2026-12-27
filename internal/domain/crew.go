@@ -13,6 +13,8 @@ const (
 	// ShortestStay and LongestStay bound the ticks spent in a room before choosing another one.
 	ShortestStay = 30
 	LongestStay  = 120
+	// Patience is the ticks spent without a step before going through who is in the way: nobody stays blocked.
+	Patience = 5
 )
 
 // Rooms lists the tiles one chooses to go to.
@@ -32,6 +34,11 @@ type Person struct {
 	Room Tile `json:"room"`
 	// Path is the cells left to walk, nil once there. Copies of the world share it: never write in it.
 	Path []Cell `json:"path"`
+	// Walked is where they were after each step of the last tick, twice the same cell for a wait. It stops when they
+	// arrive, and is nil for who was not walking. Never write in it either.
+	Walked []Cell `json:"walked"`
+	// Blocked is the number of steps spent waiting since the last one made.
+	Blocked int `json:"blocked"`
 	// Left is the number of ticks left to stay, once there.
 	Left int `json:"left"`
 	// Since is the tick when they started to walk, or to stay.
@@ -77,14 +84,13 @@ func (t *turn) board(who Who) {
 // live makes everyone aboard walk, stay, or choose another room.
 func (t *turn) live() {
 	t.Crew = slices.Clone(t.Crew)
+	var walkers []*Person
 	for i := range t.Crew {
 		p := &t.Crew[i]
+		p.Walked = nil
 		if p.Walking() {
-			steps := min(CellsPerTick, len(p.Path))
-			p.At, p.Path = p.Path[steps-1], p.Path[steps:]
-			if !p.Walking() {
-				p.Path, p.Left, p.Since = nil, t.stay(), t.Tick
-			}
+			p.Walked = make([]Cell, 0, CellsPerTick)
+			walkers = append(walkers, p)
 			continue
 		}
 		p.Left--
@@ -92,6 +98,53 @@ func (t *turn) live() {
 			t.choose(p)
 		}
 	}
+	// One step each in turn, and not a whole tick each, or they would meet between two cells.
+	for range CellsPerTick {
+		for _, p := range walkers {
+			if p.Walking() {
+				t.step(p)
+			}
+		}
+	}
+}
+
+// step goes to the next cell of the path. A cell holds one person: when it is taken, they look for a way around, and
+// wait when there is none. Two people on the same cell, after one lost patience, may go through others until they part.
+func (t *turn) step(p *Person) {
+	if t.taken(p, p.Path[0]) && p.Blocked < Patience*CellsPerTick && !t.taken(p, p.At) {
+		around := t.Deck.Path(p.At, p.Path[len(p.Path)-1], t.others(p)...)
+		if around == nil || t.taken(p, around[0]) {
+			p.Blocked++
+			p.Walked = append(p.Walked, p.At)
+			return
+		}
+		p.Path = around
+	}
+	p.At, p.Path, p.Blocked = p.Path[0], p.Path[1:], 0
+	p.Walked = append(p.Walked, p.At)
+	if !p.Walking() {
+		p.Path, p.Left, p.Since = nil, t.stay(), t.Tick
+	}
+}
+
+// taken tells whether someone else is on a cell.
+func (t *turn) taken(p *Person, cell Cell) bool {
+	for i := range t.Crew {
+		if other := &t.Crew[i]; other != p && other.At == cell {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *turn) others(p *Person) []Cell {
+	cells := make([]Cell, 0, len(t.Crew))
+	for i := range t.Crew {
+		if other := &t.Crew[i]; other != p {
+			cells = append(cells, other.At)
+		}
+	}
+	return cells
 }
 
 // choose sends someone to another room. When there is none to go to, they stay a while more.

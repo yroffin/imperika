@@ -77,3 +77,30 @@ it('leans to both sides on the way, and stands straight once there', () => {
   for (let image = 0; image < 60; image++) walk.advance(1 / 60)
   expect(walk.lean).toBeCloseTo(0, 10)
 })
+
+it('waits in place at its moment, without swaying nor turning', () => {
+  const walk = new Walk(person(cell(0, 0)))
+  walk.follow(person(cell(2, 0), [cell(1, 0), cell(1, 0), cell(1, 0), cell(2, 0)]))
+  walk.advance(0.25)
+  for (let quarter = 0; quarter < 2; quarter++) {
+    expect([walk.x, walk.z]).toEqual([1, 0])
+    walk.advance(0.25)
+  }
+  expect([walk.x, walk.z]).toEqual([1, 0])
+  expect(walk.facing).toBeCloseTo(Math.PI / 2)
+  expect(walk.lean).toBe(0)
+  walk.advance(0.25)
+  expect([walk.x, walk.z]).toEqual([2, 0])
+})
+it('never meets on the screen someone it went around', () => {
+  const here = [cell(1, 0), cell(1, 1), cell(2, 1), cell(3, 1)]
+  const there = [cell(3, 0), cell(2, 0), cell(1, 0), cell(0, 0)]
+  const [one, other] = [new Walk(person(cell(0, 0))), new Walk(person(cell(4, 0)))]
+  one.follow(person(cell(3, 1), here))
+  other.follow(person(cell(0, 0), there))
+  for (let image = 0; image < 60; image++) {
+    one.advance(1 / 60)
+    other.advance(1 / 60)
+    expect(Math.hypot(one.x - other.x, one.z - other.z)).toBeGreaterThan(0.7)
+  }
+})

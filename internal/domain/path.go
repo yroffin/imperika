@@ -1,8 +1,9 @@
 package domain
 
 // Path gives the cells of a shortest way, the first one after from, to included. It never goes diagonally, nor
-// through what cannot be walked on. It is nil when there is no way, or nothing to walk.
-func (d Deck) Path(from, to Cell) []Cell {
+// through what cannot be walked on, nor on the cells taken, but for its two ends. It is nil when there is no way, or
+// nothing to walk.
+func (d Deck) Path(from, to Cell, taken ...Cell) []Cell {
 	if from == to || !d.Under(from).Walkable() || !d.Under(to).Walkable() {
 		return nil
 	}
@@ -23,15 +24,36 @@ func (d Deck) Path(from, to Cell) []Cell {
 			}
 		}
 	}
+	for _, cell := range taken {
+		next[number(cell)] = closed
+	}
 	start, end := number(from), number(to)
-	next[end] = end
-	todo := append(make([]int32, 0, len(next)), end)
-	for i := 0; i < len(todo) && next[start] == unknown; i++ {
-		at := todo[i]
-		for _, step := range [4]int32{1, -1, int32(row), -int32(row)} {
-			if cell := at + step; next[cell] == unknown {
-				next[cell] = at
-				todo = append(todo, cell)
+	next[start], next[end] = unknown, unknown
+	// A step towards the start makes the whole way no longer than hoped, a step away makes it 2 longer: what is hoped
+	// for is looked at first, then what is 2 longer, and so on (A*).
+	type reached struct{ cell, from int32 }
+	hoped, longer := append(make([]reached, 0, 256), reached{end, end}), make([]reached, 0, 256)
+	startX, startZ := int(start)%row, int(start)/row
+	for next[start] == unknown && len(hoped)+len(longer) > 0 {
+		if len(hoped) == 0 {
+			hoped, longer = longer, hoped
+		}
+		last := hoped[len(hoped)-1]
+		hoped = hoped[:len(hoped)-1]
+		if next[last.cell] != unknown {
+			continue
+		}
+		next[last.cell] = last.from
+		x, z := int(last.cell)%row, int(last.cell)/row
+		for side, step := range [4]int32{1, -1, int32(row), -int32(row)} {
+			cell := last.cell + step
+			if next[cell] != unknown {
+				continue
+			}
+			if closer := [4]bool{x < startX, x > startX, z < startZ, z > startZ}; closer[side] {
+				hoped = append(hoped, reached{cell, last.cell})
+			} else {
+				longer = append(longer, reached{cell, last.cell})
 			}
 		}
 	}
