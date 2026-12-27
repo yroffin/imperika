@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { aim } from './camera'
-import { CLOSEST, drag, FARTHEST, floorAt, type Framing, frameDeck, HIGHEST, LOWEST, orbit, zoom } from './framing'
+import { awayFrom, BEYOND, type Box, clearOf, CLOSEST, drag, FARTHEST, floorAt, type Framing, frameDeck, HIGHEST, hold, LOWEST, orbit, slide, zoom } from './framing'
 
 /** Where the camera of Three.js shows a point. */
 function onScreen(framing: Framing, aspect: number, x: number, y: number, z: number) {
@@ -12,6 +12,9 @@ function onScreen(framing: Framing, aspect: number, x: number, y: number, z: num
   return { right: seen.x, up: seen.y }
 }
 const opening = frameDeck(20, 12, 1.5)
+const tilted = (degrees: number, framing = opening): Framing => ({ ...framing, tilt: (degrees * Math.PI) / 180 })
+/** Around the hull of the first deck, or nearly. */
+const ship: Box = { low: [-1.2, -2.1, -0.8], high: [22.9, 1.3, 12.8] }
 
 describe('framing', () => {
   it.each([16 / 9, 1, 9 / 16, 0.4])('shows the whole deck at %f', (aspect) => {
@@ -36,12 +39,13 @@ describe('framing', () => {
     expect(far.distance).toBe(FARTHEST)
     for (const x of [-4, 24]) expect(Math.abs(onScreen(far, 0.5, x, 0, 6).right)).toBeLessThan(1)
   })
-  it('turns without limit, and tilts from above the floor to straight above', () => {
+  it('turns without limit, and tilts from straight below to straight above', () => {
     expect(orbit(opening, 20, 0).azimuth).toBeCloseTo(opening.azimuth + 20)
     expect(orbit(opening, 0, -9).tilt).toBe(LOWEST)
     expect(orbit(opening, 0, 9).tilt).toBe(HIGHEST)
+    expect([LOWEST, HIGHEST]).toEqual([-Math.PI / 2, Math.PI / 2])
   })
-  it.each([[0, 0], [1, 0.3], [4, -9], [2.5, 9]])('keeps the floor under the pointer, turned by %f and tilted by %f', (around, over) => {
+  it.each([[0, 0], [1, 0.3], [4, -0.45], [2.5, 9]])('keeps the floor under the pointer, turned by %f and tilted by %f', (around, over) => {
     const framing = orbit(opening, around, over)
     const centre = onScreen(framing, 1.5, framing.x, 0, framing.z)
     expect(centre.right).toBeCloseTo(0)
@@ -55,9 +59,91 @@ describe('framing', () => {
   })
   it('never loses the ship, and holds nothing in the sky', () => {
     const lost = drag(opening, 1.5, { x: 1e6, z: -1e6 }, { right: 0, up: 0 }, 20, 12)
-    expect([lost.x, lost.z]).toEqual([20, 0])
-    const low = orbit(opening, 0, -9)
+    expect([lost.x, lost.z]).toEqual([20 + BEYOND, -BEYOND])
+    const far = slide(slide(opening, 1e6, 0, 20, 12), 0, 1e6, 20, 12)
+    for (const [at, size] of [[far.x, 20], [far.z, 12]] as const) expect([-BEYOND, size + BEYOND]).toContain(at)
+    const low = tilted(10)
     expect(floorAt(low, 1.5, { right: 0, up: 1 })).toBeNull()
     expect(drag(low, 1.5, { x: 3, z: 3 }, { right: 0, up: 1 }, 20, 12)).toBe(low)
+  })
+  it('holds the floor from above only, not too far nor from too low', () => {
+    const middle = { right: 0, up: 0 }
+    expect(hold(opening, 1.5, middle, 20, 12)).toEqual({ x: expect.closeTo(10), z: expect.closeTo(6) })
+    expect(hold(tilted(11), 1.5, middle, 20, 12)).not.toBeNull()
+    for (const degrees of [9, 1, 0, -1, -30, -90]) expect(hold(tilted(degrees), 1.5, middle, 20, 12), `${degrees}`).toBeNull()
+    const low = tilted(20)
+    expect(floorAt(low, 1.5, { right: 0, up: 1 })).not.toBeNull() // there is floor, but beyond where one may go
+    expect(hold(low, 1.5, { right: 0, up: 1 }, 20, 12)).toBeNull()
+  })
+  it.each([-90, -60, -25, 25, 60, 90])('slides the view with the hand, tilted by %d', (degrees) => {
+    // The point looked at follows a move of a tenth of the screen, as Three.js shows it.
+    const framing = { ...tilted(degrees), azimuth: 2.2 }
+    const seen = onScreen(slide(framing, 0.1, 0.05, 20, 12), 1.5, framing.x, 0, framing.z)
+    expect(seen.right * 1.5 / 2).toBeCloseTo(0.1, 1)
+    expect(seen.up / 2).toBeCloseTo(0.05, 1)
+    const less = onScreen(slide(framing, 0.001, 0.001, 20, 12), 1.5, framing.x, 0, framing.z)
+    expect(less.right * 1.5 / 2).toBeCloseTo(0.001, 5)
+    expect(less.up / 2).toBeCloseTo(0.001, 5)
+  })
+  it.each([0, 5, -5])('brings the ship closer or farther from the side, without a rush, tilted by %d', (degrees) => {
+    const framing = tilted(degrees)
+    const moved = slide(framing, 0, 0.1, 20, 12)
+    const far = Math.hypot(moved.x - framing.x, moved.z - framing.z)
+    expect(far).toBeGreaterThan(0.1)
+    expect(far).toBeLessThan(framing.distance * 0.2)
+    expect(onScreen(slide(framing, 0.001, 0, 20, 12), 1.5, framing.x, 0, framing.z).right * 1.5 / 2).toBeCloseTo(0.001, 5)
+  })
+  it('turns from straight above to straight below without a jump', () => {
+    const camera = new PerspectiveCamera()
+    const [place, turn] = [new Vector3(), camera.quaternion.clone()]
+    for (let degrees = 90; degrees >= -90; degrees -= 0.25) {
+      const framing = { ...tilted(degrees), distance: CLOSEST }
+      aim(camera, framing, 1.5, framing.azimuth, clearOf(ship, framing, framing.azimuth))
+      if (degrees < 90) {
+        expect(camera.quaternion.angleTo(turn)).toBeLessThan(0.01)
+        expect(camera.position.distanceTo(place), `${degrees}`).toBeLessThan(0.5)
+      }
+      place.copy(camera.position)
+      turn.copy(camera.quaternion)
+    }
+    expect(camera.position.y).toBeLessThan(-2)
+  })
+  it('never enters the ship, and finds the distance chosen again', () => {
+    const inside = ([x, y, z]: readonly number[]) => [x, y, z].every((at, axis) => (at as number) > (ship.low[axis] as number) + 1e-6 && (at as number) < (ship.high[axis] as number) - 1e-6)
+    const camera = new PerspectiveCamera()
+    for (const x of [-40, -3, 0, 10, 20, 60]) for (const z of [-40, 0, 6, 52]) for (const distance of [3, 8, 20, 60])
+      for (let azimuth = 0; azimuth < 6.3; azimuth += 0.3) for (let degrees = -90; degrees <= 90; degrees += 7.5) {
+        const framing = { ...tilted(degrees), x, z, distance, azimuth }
+        const shown = clearOf(ship, framing, azimuth)
+        aim(camera, framing, 1.5, azimuth, shown)
+        if (inside(camera.position.toArray())) throw new Error(`in the ship: ${JSON.stringify(framing)}`)
+        if (shown < distance) throw new Error('it only moves back')
+        const free = new Vector3().subVectors(camera.position, new Vector3(x, 0, z)).normalize().multiplyScalar(distance).add(new Vector3(x, 0, z))
+        if (shown !== distance && !inside(free.toArray())) throw new Error('it moves back without need')
+      }
+    expect(clearOf(ship, opening, opening.azimuth)).toBe(opening.distance)
+    const close = { ...opening, distance: CLOSEST }
+    expect(clearOf(ship, { ...close, tilt: -0.1 }, close.azimuth)).toBeGreaterThan(CLOSEST)
+    expect(clearOf(ship, close, close.azimuth)).toBe(CLOSEST)
+  })
+  it('goes farther from what one sees, not from what was chosen', () => {
+    const close = { ...tilted(-5), distance: CLOSEST }
+    const shown = clearOf(ship, close, close.azimuth)
+    expect(zoom(close, 1.1, shown).distance).toBeCloseTo(shown * 1.1)
+    expect(zoom({ ...close, distance: 5 }, 0.9, shown).distance).toBeCloseTo(4.5)
+  })
+  it('never cuts the ship nor its far end', () => {
+    const camera = new PerspectiveCamera()
+    for (const x of [-40, 10, 60]) for (const distance of [CLOSEST, 20, FARTHEST]) for (const degrees of [-90, -30, -3, 0, 3, 30, 90]) for (let azimuth = 0; azimuth < 6.3; azimuth += 0.5) {
+      const framing = { ...tilted(degrees), x, distance, azimuth }
+      const shown = clearOf(ship, framing, azimuth)
+      const away = awayFrom(ship, framing, azimuth, shown)
+      aim(camera, framing, 2.4, azimuth, shown, 0.3 + away)
+      const nearest = camera.position.clone().clamp(new Vector3(...ship.low), new Vector3(...ship.high))
+      expect(nearest.distanceTo(camera.position)).toBeCloseTo(away)
+      // The corners of the near plane are the farthest from the eye: still not in the hull.
+      expect(camera.near * Math.hypot(1, 0.3153, 0.3153 * 2.4)).toBeLessThan(0.3 + away)
+      for (const corner of [ship.low, ship.high]) expect(new Vector3(...corner).distanceTo(camera.position)).toBeLessThan(camera.far)
+    }
   })
 })

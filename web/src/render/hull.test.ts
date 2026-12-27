@@ -1,4 +1,4 @@
-import { Color, Vector3 } from 'three'
+import { Color, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { expect, it } from 'vitest'
 import type { Deck } from '../api/contract'
 import { hullGeometry, outline } from './hull'
@@ -49,6 +49,20 @@ it('faces outwards everywhere, in few triangles', () => {
     if (a.y < 0.7 && a.y > -0.3) expect(face.dot(new Vector3(a.x - 10, 0, a.z - 6))).toBeGreaterThan(0)
   }
 })
+it('is closed under the deck: from below, one sees nothing of the inside', () => {
+  const mesh = new Mesh(hull, new MeshBasicMaterial()) // one side only, as it is drawn
+  const ray = new Raycaster()
+  // Straight below, on the side and from under the prow: to the floor, the heads of the crew and the top of the walls.
+  const eyes = [[10, -30, 6], [10, -4, -30], [60, -2.5, 6], [-30, -20, 40], [30, -0.5, 20]].map(([x, y, z]) => new Vector3(x, y, z))
+  for (const eye of eyes)
+    for (let x = 1; x < 20; x += 1.5) for (let z = 1; z < 12; z += 1.25) for (const y of [0, 0.85, 0.9]) {
+      if (Math.abs(x - 10) + Math.abs(z - 6) > 13) continue // the corners cut
+      const target = new Vector3(x, y, z)
+      ray.set(eye, target.clone().sub(eye).normalize())
+      const [first] = ray.intersectObject(mesh)
+      expect(first && first.distance < eye.distanceTo(target), `${eye.toArray()} to ${target.toArray()}`).toBe(true)
+    }
+}, 20_000)
 it('has metal and lights', () => {
   const [metal, glow] = [1, 2].map((axis) => points.filter((_, i) => finish.getComponent(i, axis) > 0.7).length) as [number, number]
   expect(metal).toBeGreaterThan(points.length / 3)

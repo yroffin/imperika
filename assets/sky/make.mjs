@@ -15,7 +15,7 @@ const PARSECS = 32.1585
 export const ARK = [Math.cos(DECLINATION) * Math.cos(ASCENSION), Math.cos(DECLINATION) * Math.sin(ASCENSION), Math.sin(DECLINATION)].map((one) => one * PARSECS)
 
 /** The Sun is in the plane of the orbits, which is the one of the deck. How that plane is turned around it is not known: in
- * degrees, chosen by eye. The camera only looks down, so the best of the sky is under the ship. */
+ * degrees, chosen by eye. The view of the opening looks down, so the best of the sky is under the ship. */
 const TURNED = 300
 
 /** What a naked eye sees. Magnitudes go down as stars get brighter. */

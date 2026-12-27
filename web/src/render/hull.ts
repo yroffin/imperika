@@ -53,7 +53,13 @@ const PROFILE: readonly { line: Line; below?: Look }[] = [
   { line: [0.08, -0.85, 0.6], below: 'dark' },
   { line: [0.02, -0.9, 0.58], below: 'plate' },
   { line: [-0.9, -1.4, 0.3], below: 'plate' },
-  { line: [-2.2, -1.7, 0] }, // open under the deck: the camera never goes there
+  { line: [-2.2, -1.7, 0], below: 'dark' },
+]
+/** Then the bottom, almost flat, which closes on a line along the ship: how much of the way to it is made, and how high. */
+const BOTTOM: readonly { share: number; height: number; below?: Look }[] = [
+  { share: 0.08, height: -1.72, below: 'plate' },
+  { share: 0.54, height: -1.78, below: 'plate' },
+  { share: 1, height: -1.8 },
 ]
 /** How far the prow goes, and the stern. */
 const PROW = 2.1
@@ -72,12 +78,19 @@ export function hullGeometry(deck: Deck, paint: Paint): BufferGeometry {
     const drawn = prow * (1 - aside ** 2) * (x > width / 2 ? PROW : -STERN)
     return [x + outX * out + drawn, height, z + outZ * out] as const
   }))
+  const edge = rings.at(-1) ?? []
+  for (const { share, height } of BOTTOM)
+    rings.push(edge.map(([x, , z]) => {
+      // The line in the middle stops before the ends, half the depth from them.
+      const middle = Math.min(Math.max(x, depth / 2), width - depth / 2)
+      return [x + (middle - x) * share, height, z + (depth / 2 - z) * share] as const
+    }))
 
   const positions: number[] = []
   const normals: number[] = []
   const colours: number[] = []
   const finishes: number[] = []
-  PROFILE.forEach(({ below: look }, band) => {
+  ;[...PROFILE, ...BOTTOM].forEach(({ below: look }, band) => {
     const [upper, lower] = [rings[band], rings[band + 1]]
     if (!look || !upper || !lower) return
     // Plates of one band do not end where those of the next do.
@@ -86,7 +99,11 @@ export function hullGeometry(deck: Deck, paint: Paint): BufferGeometry {
       const next = (i + 1) % count
       const plate = Math.floor(((i + shift) % count) / PLATE)
       const [colour, finish] = dress(look, plate * 31 + band * 7, i)
-      for (const [ring, at] of [[upper, i], [lower, next], [lower, i], [upper, i], [upper, next], [lower, next]] as const) {
+      // At the bottom, many plates end at the same point: they have one triangle only.
+      const [here, there] = [lower[i], lower[next]]
+      const pointed = here && there && Math.hypot(there[0] - here[0], there[2] - here[2]) < 1e-9
+      const corners = [[upper, i], [upper, next], [lower, next], [upper, i], [lower, next], [lower, i]] as const
+      for (const [ring, at] of pointed ? corners.slice(0, 3) : corners) {
         positions.push(...(ring[at] ?? [0, 0, 0]))
         normals.push(...facing(upper, lower, at))
         colours.push(colour.r, colour.g, colour.b)

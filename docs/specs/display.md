@@ -3,10 +3,12 @@
 - **View**: the deck in perspective, without roof, on a sky of real stars. Walls are low.
   Each kind of tile has its colour. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
 - **Hull**: a smooth hull of metal plates goes around the ship, whatever its plan: a rounded rim on the outer walls, a belt
-  with a line of lit portholes, a belly that narrows under the deck. The bow is drawn out to a prow, the stern is almost
-  flat. The metal catches the light. It never hides the inside, and one cannot walk on it.
+  with a line of lit portholes, a belly that narrows under the deck, a flat bottom that closes it. The bow is drawn out to a
+  prow, the stern is almost flat. The metal catches the light. From above, it never hides the inside. From below, it hides
+  all of it: the rooms, the crew, and the mark of the one chosen. One cannot walk on it.
 - **Under way**: streaks of dust go by around and under the ship, from its bow, at the end of the larger x, to its stern,
-  always at the same speed. They never cross the ship nor the Vigil. They only go by during a voyage: beside a planet, they
+  always at the same speed. They never cross the ship nor the Vigil. They also go by above the ship, but one only sees those from under
+  the floor: none passes between the eye and the deck. They only go by during a voyage: beside a planet, they
   are still. It is only shown: the world knows no speed. Nothing goes by with reduced motion, nor while the link is lost.
 - **Sky**: the real stars that a naked eye would see from the star HD 110067, 105 light-years from the Sun. The Sun is
   too faint to be among them. The brighter a star, the larger and brighter it is drawn, from blue to orange, white when its
@@ -41,14 +43,22 @@
 - **Who is who**: a click on someone, or right beside, marks them on the deck and opens a panel: their portrait
   in 3D, their name with the colour of their suit, or their number, whether they are a human or a robot, what they do
   (stay, walk, eat or sleep), where, where to when they walk, since when, and the hunger, fatigue and morale of a human, out of 100. It follows each tick. A click elsewhere on the deck or Escape closes it.
+  From under the floor, a click chooses nobody and closes nothing; Escape still does.
   Dragging the deck changes nothing.
 - **Portrait**: the one chosen, alone and whole, as they look on the deck, three quarters from the front. Dragging it, or
   the left and right arrows, turns it without limit; dragging up and down tilts it, up to 60 degrees above. It walks on the
   spot when they walk, and stands with reduced motion. It comes back to the opening for someone else. Nothing done in the
   panel moves the deck. On a small screen, the portrait gets smaller first.
-- **Moving around**: dragging moves the deck, and the floor taken stays under the pointer. Dragging with the right
-  button turns around the point looked at, and tilts from 10 degrees above the floor to straight above. The wheel comes
-  as close as 3 tiles, and as far as 150. The point looked at never leaves the deck.
+- **Moving around**: dragging with the right button turns around the point looked at, and tilts from straight above to straight
+  below, without a jump. The wheel comes as close as 3 tiles, and as far as 150. The point looked at stays at the height of
+  the floor, and goes up to 40 tiles beyond the edges of the deck: the ship may leave the screen.
+- **Dragging**: seen from 10 degrees above the floor or more, the floor taken stays under the pointer, as far as the point
+  looked at may go. From lower, from below, or in the sky, the view slides with the hand, at the pace of the point looked at. The
+  height of that point does not change: seen from the side, dragging up or down brings the ship closer or farther.
+- **Clear of the ship**: the eye never enters the hull, nor goes down between the walls. Too close, it moves back along its line, and
+  finds the distance chosen again as soon as there is room. This starts under 24 degrees above the floor, when one is very close.
+  While the point looked at is over the ship, it moves back smoothly. From a point beside the ship, the eye goes past
+  the ship at once. Zooming out starts from what one sees.
 - A and E turn by a quarter, from any angle. The turn is animated, unless the system asks for reduced motion. R gives
   the view of the opening back.
 - **Vigil**: a pale glow of facets surrounds the deck while it guards, and fades as it goes.

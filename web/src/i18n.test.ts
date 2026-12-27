@@ -16,6 +16,10 @@ it('signs the interventions', () => {
   expect(t.admin.cause({ why: 'order', by: 'a@example.com' })).toBe('intervention de a@example.com')
   expect(t.admin.cause({ why: 'time', by: '' })).toBe('c’était l’heure')
 })
+it('tells the keys as they are', () => {
+  expect(t.help).toContain('Bouton droit : tourner, et passer dessous.')
+  expect(t.help).toContain('Clic, vu du dessus : voir qui c’est.')
+})
 it('tells who goes where', () => {
   const choice = { who: { name: '', robot: 7 }, room: 'greenhouse' } as const
   expect(t.admin.told({ kind: 'room_chosen', choice, who: null, planet: null })).toBe('Robot 7 choisit la serre')

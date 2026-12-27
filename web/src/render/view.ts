@@ -1,4 +1,4 @@
-import { AmbientLight, DirectionalLight, Group, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Scene, WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Scene, WebGLRenderer, type WebGLRenderTarget } from 'three'
 import crewFile from './crew.glb?url'
 import skyFile from './sky.bin?url'
 import { CELLS_PER_TILE, type Deck, type Seen, type SeenPerson, type SeenSky } from '../api/contract'
@@ -8,7 +8,7 @@ import { CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
 import { Drift } from './drift'
 import { Dust, underWay } from './dust'
-import { drag, FIELD, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
+import { awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameDeck, hold, orbit, type Pointer, slide, zoom } from './framing'
 import { hullGeometry } from './hull'
 import { themeColour } from './palette'
 import { bringPeople, type Clothed } from './people'
@@ -23,6 +23,16 @@ import { VigilMesh } from './vigil-mesh'
 const STILL = 5
 /** Pixels around a body that still choose it: they are small on the screen. */
 const REACH = 12
+
+/** Tiles between the hull and where the camera may be. */
+const MARGIN = 0.3
+
+/** The box around the hull that the camera stays out of. */
+function around(hull: BufferGeometry): Box {
+  hull.computeBoundingBox()
+  const { min, max } = hull.boundingBox ?? new Box3()
+  return { low: [min.x - MARGIN, min.y - MARGIN, min.z - MARGIN], high: [max.x + MARGIN, max.y + MARGIN, max.z + MARGIN] }
+}
 
 /** Space, plain until its stars are there. Its camera turns but never moves: all is seen from the ark. What is around the
  * ark turns when the bow does. */
@@ -59,6 +69,8 @@ export class View {
   /** The size of the deck, in tiles. */
   readonly #width: number
   readonly #depth: number
+  /** What the camera stays out of. */
+  readonly #ship: Box
   #framing: Framing
   /** The azimuth shown, on its way to the one of the framing after a quarter turn. */
   #azimuthShown: number
@@ -85,6 +97,7 @@ export class View {
     const hull = new Mesh(hullGeometry(deck, themeColour), shining(this.#reflections.texture))
     this.#scene.add(this.#dust.mesh, hull, deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#sky.around.add(this.#planets.mesh)
+    this.#ship = around(hull.geometry)
     this.#listen()
     void this.#bring()
     void this.#bringStars()
@@ -141,7 +154,8 @@ export class View {
     }
     const left = this.#framing.azimuth - this.#azimuthShown
     this.#azimuthShown = this.#reducedMotion.matches || Math.abs(left) < 0.001 ? this.#framing.azimuth : this.#azimuthShown + left * Math.min(1, seconds * 10)
-    aim(this.#camera, this.#framing, width / height, this.#azimuthShown)
+    const distance = clearOf(this.#ship, this.#framing, this.#azimuthShown)
+    aim(this.#camera, this.#framing, width / height, this.#azimuthShown, distance, MARGIN + awayFrom(this.#ship, this.#framing, this.#azimuthShown, distance))
     if (this.#stars?.material.uniforms.ratio) this.#stars.material.uniforms.ratio.value = ratio
     this.#sky.camera.quaternion.copy(this.#camera.quaternion)
     this.#sky.camera.fov = this.#camera.fov
@@ -152,9 +166,11 @@ export class View {
     this.#drift.advance(seconds)
     this.#sky.around.rotation.y = this.#drift.bow
     this.#planets.show(this.#drift, FIELD / height)
+    this.#dust.seenFrom(this.#framing.tilt)
     if (underWay(seen.voyage, connected, this.#reducedMotion.matches)) this.#dust.advance(seconds)
     this.#vigil.show(seen.vigil, seconds)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
+    if (this.#framing.tilt < 0) this.#crew.mark.visible = false // it is drawn over everything, the hull too
     this.#crew.detail(this.#camera, height)
     this.#draw()
   }
@@ -172,9 +188,9 @@ export class View {
     const { signal } = this.#gone
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault()
-      this.#framing = zoom(this.#framing, Math.exp(Math.sign(event.deltaY) * 0.1))
+      this.#framing = zoom(this.#framing, Math.exp(Math.sign(event.deltaY) * 0.1), this.#shown().distance)
     }, { passive: false, signal })
-    /** What the button held does. The floor held is null when the pointer was in the sky. */
+    /** What the button held does. Without floor held, the view slides. */
     let held: { as: 'move'; floor: { x: number; z: number } | null } | { as: 'turn' } | null = null
     let pressed: { x: number; y: number } | null = null // null once it is a drag
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal }) // the right button turns
@@ -185,7 +201,7 @@ export class View {
       held = null
       if (event.button === 0) {
         pressed = { x: event.clientX, y: event.clientY }
-        held = { as: 'move', floor: floorAt(this.#shown(), this.#aspect(), this.#pointer(event)) }
+        held = { as: 'move', floor: hold(this.#shown(), this.#aspect(), this.#pointer(event), this.#width, this.#depth) }
       } else if (event.button === 2) held = { as: 'turn' }
     }, { signal })
     canvas.addEventListener('pointerup', (event) => {
@@ -202,8 +218,10 @@ export class View {
         const around = (-event.movementX / canvas.clientHeight) * Math.PI
         this.#framing = orbit(this.#framing, around, (event.movementY / canvas.clientHeight) * Math.PI)
         this.#azimuthShown += around
-      } else if (held.floor) {
-        const { x, z } = drag(this.#shown(), this.#aspect(), held.floor, this.#pointer(event), this.#width, this.#depth)
+      } else {
+        const { x, z } = held.floor
+          ? drag(this.#shown(), this.#aspect(), held.floor, this.#pointer(event), this.#width, this.#depth)
+          : slide(this.#shown(), event.movementX / canvas.clientHeight, -event.movementY / canvas.clientHeight, this.#width, this.#depth)
         this.#framing = { ...this.#framing, x, z }
       }
     }, { signal })
@@ -220,9 +238,9 @@ export class View {
     }, { signal })
   }
 
-  /** The framing as it is on the screen, also during a quarter turn. */
+  /** The framing as it is on the screen, also during a quarter turn, or when the ship keeps the camera away. */
   #shown(): Framing {
-    return { ...this.#framing, azimuth: this.#azimuthShown }
+    return { ...this.#framing, azimuth: this.#azimuthShown, distance: clearOf(this.#ship, this.#framing, this.#azimuthShown) }
   }
 
   #pointer({ clientX, clientY }: MouseEvent): Pointer {
@@ -231,6 +249,7 @@ export class View {
   }
 
   #choose(clientX: number, clientY: number): void {
+    if (this.#framing.tilt < 0) return // the hull hides everyone
     const { left, top, width, height } = this.#canvas.getBoundingClientRect()
     this.#onChoose(nearest(this.#crew.bodies(this.#camera, width, height), clientX - left, clientY - top, REACH))
   }

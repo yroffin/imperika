@@ -1,14 +1,14 @@
-// Where the camera looks from (ADR 0015). Plain numbers, tested without WebGL.
+// Where the camera looks from (ADR 0015, ADR 0024). Plain numbers, tested without WebGL.
 
 export interface Framing {
-  /** Point of the floor the camera looks at and turns around. */
+  /** Point the camera looks at and turns around, at the height of the floor. It may be beside the deck. */
   readonly x: number
   readonly z: number
-  /** Tiles from this point to the camera. */
+  /** Tiles from this point to the camera, as chosen: the ship may keep it farther, see clearOf. */
   readonly distance: number
   /** Direction of the camera around the ship, in radians. Not brought back to one turn: a turn never goes backwards. */
   readonly azimuth: number
-  /** Angle of the camera above the floor, in radians. */
+  /** Angle of the camera above the floor, in radians. Under it, less than 0. */
   readonly tilt: number
 }
 
@@ -22,8 +22,14 @@ export interface Pointer {
 export const FIELD = (35 * Math.PI) / 180
 export const CLOSEST = 3
 export const FARTHEST = 150
-export const LOWEST = (10 * Math.PI) / 180
+export const LOWEST = -Math.PI / 2
 export const HIGHEST = Math.PI / 2
+/** Tiles the point looked at may go beyond the edges of the deck. */
+export const BEYOND = 40
+/** The least tilt that holds the floor under the pointer. Lower, a pixel is worth too much floor. */
+export const HOLDS = (10 * Math.PI) / 180
+/** Under this angle, the ship seen from the side follows the hand up and down less and less, or it would rush. */
+const SIDE = Math.sin((20 * Math.PI) / 180)
 
 /** Half the height seen at a distance of 1. */
 export const HALF = Math.tan(FIELD / 2)
@@ -47,8 +53,43 @@ export function frameDeck(width: number, depth: number, aspect: number): Framing
   return { ...view, distance: Math.min(distance, FARTHEST) }
 }
 
-export function zoom(framing: Framing, factor: number): Framing {
-  return { ...framing, distance: clamp(framing.distance * factor, CLOSEST, FARTHEST) }
+/** Comes closer or goes farther. Going farther starts from the distance shown, when the ship keeps the camera away. */
+export function zoom(framing: Framing, factor: number, shown = framing.distance): Framing {
+  return { ...framing, distance: clamp((factor > 1 ? shown : framing.distance) * factor, CLOSEST, FARTHEST) }
+}
+
+/** What the camera stays out of: a box around the hull, on the axes of the ship. */
+export interface Box {
+  readonly low: Axis
+  readonly high: Axis
+}
+
+/** The distance shown: the one chosen, or where the line of the camera leaves the box when that is inside. From a point
+ * in the box, this never jumps: the line leaves it only once. From beside the ship, the camera goes past it at once. */
+export function clearOf({ low, high }: Box, { x, z, distance, tilt }: Framing, azimuth: number): number {
+  const level = Math.cos(tilt)
+  let enters = -Infinity
+  let leaves = Infinity
+  for (let axis = 0; axis < 3; axis++) {
+    const from = axis === 0 ? x : axis === 1 ? 0 : z
+    const way = axis === 0 ? Math.sin(azimuth) * level : axis === 1 ? Math.sin(tilt) : Math.cos(azimuth) * level
+    const [least, most] = [low[axis] as number, high[axis] as number]
+    if (Math.abs(way) < 1e-9) {
+      if (from <= least || from >= most) return distance // beside the box all along
+      continue
+    }
+    const [one, other] = [(least - from) / way, (most - from) / way]
+    enters = Math.max(enters, Math.min(one, other))
+    leaves = Math.min(leaves, Math.max(one, other))
+  }
+  return enters < leaves && distance > enters && distance < leaves ? leaves : distance
+}
+
+/** Tiles from the camera to the box, 0 in it. */
+export function awayFrom({ low, high }: Box, { x, z, tilt }: Framing, azimuth: number, distance: number): number {
+  const level = Math.cos(tilt) * distance
+  const [atX, atY, atZ] = [x + Math.sin(azimuth) * level, Math.sin(tilt) * distance, z + Math.cos(azimuth) * level]
+  return Math.hypot(Math.max(low[0] - atX, 0, atX - high[0]), Math.max(low[1] - atY, 0, atY - high[1]), Math.max(low[2] - atZ, 0, atZ - high[2]))
 }
 
 /** Turns around the point looked at, and tilts, by angles in radians. */
@@ -56,13 +97,13 @@ export function orbit(framing: Framing, around: number, over: number): Framing {
   return { ...framing, azimuth: framing.azimuth + around, tilt: clamp(framing.tilt + over, LOWEST, HIGHEST) }
 }
 
-/** The point of the floor under the pointer, null in the sky. */
+/** The point of the floor under the pointer, null in the sky and from below. */
 export function floorAt(framing: Framing, aspect: number, pointer: Pointer): { x: number; z: number } | null {
   const { right, up, ahead } = axes(framing)
   const across = pointer.right * HALF * aspect
   const tall = pointer.up * HALF
   const down = -(ahead[1] + up[1] * tall)
-  if (down <= 1e-6) return null
+  if (framing.tilt <= 0 || down <= 1e-6) return null
   const far = (Math.sin(framing.tilt) * framing.distance) / down
   return {
     x: framing.x - ahead[0] * framing.distance + (ahead[0] + right[0] * across + up[0] * tall) * far,
@@ -70,15 +111,40 @@ export function floorAt(framing: Framing, aspect: number, pointer: Pointer): { x
   }
 }
 
-/** Moves the deck so that a point of its floor comes under the pointer. The point looked at stays on the deck. */
+/** The floor taken by the pointer. Null when the view slides instead: in the sky, too far, from too low or from below. */
+export function hold(framing: Framing, aspect: number, pointer: Pointer, width: number, depth: number): { x: number; z: number } | null {
+  const floor = framing.tilt < HOLDS ? null : floorAt(framing, aspect, pointer)
+  return floor && within(floor.x, width) === floor.x && within(floor.z, depth) === floor.z ? floor : null
+}
+
+/** Moves the deck so that a point of its floor comes under the pointer. Beyond what can be taken, nothing moves. */
 export function drag(framing: Framing, aspect: number, held: { x: number; z: number }, pointer: Pointer, width: number, depth: number): Framing {
-  const under = floorAt(framing, aspect, pointer)
+  const under = hold(framing, aspect, pointer, width, depth)
   if (!under) return framing
   return {
     ...framing,
-    x: clamp(framing.x + held.x - under.x, 0, width),
-    z: clamp(framing.z + held.z - under.z, 0, depth),
+    x: within(framing.x + held.x - under.x, width),
+    z: within(framing.z + held.z - under.z, depth),
   }
+}
+
+/** Slides the view with the hand, by a move in heights of the screen: the point looked at follows it. That point stays at
+ * the height of the floor: from the side, a move up or down brings the ship closer or farther. */
+export function slide(framing: Framing, right: number, up: number, width: number, depth: number): Framing {
+  const [sinA, cosA, sinT] = [Math.sin(framing.azimuth), Math.cos(framing.azimuth), Math.sin(framing.tilt)]
+  const pace = 2 * HALF * framing.distance
+  const across = right * pace
+  const along = (up * pace) / ((sinT < 0 ? -1 : 1) * Math.max(Math.abs(sinT), SIDE))
+  return {
+    ...framing,
+    x: within(framing.x - across * cosA + along * sinA, width),
+    z: within(framing.z + across * sinA + along * cosA, depth),
+  }
+}
+
+/** Keeps the point looked at around the deck. */
+function within(value: number, size: number): number {
+  return clamp(value, -BEYOND, size + BEYOND)
 }
 
 type Axis = readonly [x: number, y: number, z: number]

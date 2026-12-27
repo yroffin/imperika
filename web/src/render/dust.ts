@@ -9,16 +9,21 @@ const STREAK = 1.6
 export const LONG = 200
 const WIDE = 60
 const COUNT = 700
+/** As much for each part of the way around: what is above the ship goes on where the rest ends. */
+const ABOVE = 570
+/** How far under the floor the camera is when all the dust above is seen, in radians. */
+const SEEN = (5 * Math.PI) / 180
 
-/** Where the streaks start, along the ship and across it. None is in the way of the ship, nor of its Vigil. */
-export function grains(depth: number, chance: () => number = Math.random): { x: number; y: number; z: number }[] {
+/** Where the streaks start, along the ship and across it. None is in the way of the ship, nor of its Vigil. Those above come last. */
+export function grains(depth: number, chance: () => number = Math.random): { x: number; y: number; z: number; above: boolean }[] {
   // The Vigil is 5 high and a little wider than the deck.
   const [high, wide] = [6, depth * 0.72 + 1]
-  return Array.from({ length: COUNT }, () => {
-    // Around the lower half, and a little higher: the camera never looks from under the floor.
-    const angle = -Math.PI * 0.05 + chance() * Math.PI * 1.1
+  return Array.from({ length: COUNT + ABOVE }, (_, i) => {
+    // Around the lower half, and a little higher. Then the rest, which would be in front of the deck seen from above.
+    const above = i >= COUNT
+    const angle = above ? Math.PI * (1.05 + chance() * 0.9) : Math.PI * (-0.05 + chance() * 1.1)
     const far = 1 + chance() ** 1.5 * (WIDE / wide - 1)
-    return { x: chance() * LONG, y: -Math.sin(angle) * high * far, z: depth / 2 + Math.cos(angle) * wide * far }
+    return { x: chance() * LONG, y: -Math.sin(angle) * high * far, z: depth / 2 + Math.cos(angle) * wide * far, above }
   })
 }
 
@@ -31,6 +36,8 @@ export function underWay(voyage: SeenVoyage, connected: boolean, reducedMotion: 
 export class Dust {
   readonly mesh: LineSegments
   readonly #gone = { value: 0 }
+  /** How much of the dust above is seen, from 0 to 1. */
+  readonly #under = { value: 0 }
 
   /** Around a deck of this size, in tiles. */
   constructor(width: number, depth: number) {
@@ -38,17 +45,20 @@ export class Dust {
     const geometry = new BufferGeometry()
       .setAttribute('position', new Float32BufferAttribute(all.flatMap(({ x, y, z }) => [x, y, z, x, y, z]), 3))
       .setAttribute('tail', new Float32BufferAttribute(all.flatMap(() => [0, 1]), 1))
+      .setAttribute('above', new Float32BufferAttribute(all.flatMap(({ above }) => (above ? [1, 1] : [0, 0])), 1))
     this.mesh = new LineSegments(geometry, new ShaderMaterial({
-      uniforms: { gone: this.#gone, middle: { value: width / 2 }, colour: { value: themeColour('star') } },
+      uniforms: { gone: this.#gone, under: this.#under, middle: { value: width / 2 }, colour: { value: themeColour('star') } },
       vertexShader: `
         attribute float tail;
+        attribute float above;
+        uniform float under;
         uniform float gone;
         uniform float middle;
         varying float vSeen;
         void main() {
           float along = mod(position.x - gone, ${LONG.toFixed(1)}) - ${(LONG / 2).toFixed(1)};
           // It comes and goes slowly at both ends, and thins out behind.
-          vSeen = (1.0 - smoothstep(${(LONG * 0.25).toFixed(1)}, ${(LONG * 0.48).toFixed(1)}, abs(along))) * (1.0 - tail);
+          vSeen = (1.0 - smoothstep(${(LONG * 0.25).toFixed(1)}, ${(LONG * 0.48).toFixed(1)}, abs(along))) * (1.0 - tail) * mix(1.0, under, above);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(middle + along + tail * ${STREAK.toFixed(1)}, position.yz, 1.0);
         }`,
       fragmentShader: `
@@ -62,6 +72,11 @@ export class Dust {
       depthWrite: false,
     }))
     this.mesh.frustumCulled = false // the shader moves it
+  }
+
+  /** Takes the tilt of the camera: the dust above is only seen from under the floor. */
+  seenFrom(tilt: number): void {
+    this.#under.value = Math.min(1, Math.max(0, -tilt / SEEN))
   }
 
   advance(seconds: number): void {
