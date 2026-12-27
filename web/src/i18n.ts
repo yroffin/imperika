@@ -57,7 +57,7 @@ export const t = {
   },
   connecting: 'Connexion à l’arche…',
   lost: 'Liaison perdue. Nouvel essai…',
-  help: 'A et E : tourner. Molette : zoom. Glisser : se déplacer. Clic : voir qui c’est.',
+  help: 'Glisser : se déplacer. Bouton droit : tourner et incliner. Molette : zoom. A et E : quart de tour. R : vue de départ. Clic : voir qui c’est.',
   noWebGL: 'Votre navigateur ne peut pas afficher la 3D. Activez l’accélération matérielle, puis rechargez la page.',
   toAdmin: 'Observer',
   toGame: 'Jouer',

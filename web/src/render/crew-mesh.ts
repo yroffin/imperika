@@ -1,6 +1,7 @@
-import { type BufferGeometry, BoxGeometry, type Camera, CapsuleGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, RingGeometry, Vector3 } from 'three'
+import { type BufferGeometry, BoxGeometry, CapsuleGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, type PerspectiveCamera, RingGeometry, Vector3 } from 'three'
 import { CELLS_PER_TILE, type SeenPerson } from '../api/contract'
 import { keyOf } from '../api/crew'
+import { HALF } from './framing'
 import { themeColour } from './palette'
 import type { Body } from './pick'
 import { Walk } from './walk'
@@ -8,7 +9,7 @@ import { Walk } from './walk'
 /** Sizes in tiles of 2 metres: a human of 1.70 m, a robot of 80 cm. Both hold in a cell. */
 const HUMAN = 0.85
 const ROBOT = 0.4
-export const BODY_RADIUS = 0.11
+const BODY_RADIUS = 0.11
 /** Just above the lines of the floor. */
 const MARK_LIFT = 0.03
 
@@ -67,8 +68,8 @@ export class CrewMesh {
     })
   }
 
-  /** Where everyone is on a screen of this size, to know who is clicked. */
-  bodies(camera: Camera, width: number, height: number): Body[] {
+  /** Where everyone in front of the camera is on a screen of this size, to know who is clicked. */
+  bodies(camera: PerspectiveCamera, width: number, height: number): Body[] {
     const onScreen = (x: number, y: number, z: number) => {
       const point = new Vector3(x, y, z).project(camera)
       return [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height] as const
@@ -78,7 +79,10 @@ export class CrewMesh {
       const walk = this.#walks.get(key)
       if (!walk) return []
       const [x, z] = [middle(walk.x), middle(walk.z)]
-      return [{ key, foot: onScreen(x, 0, z), head: onScreen(x, who.name ? HUMAN : ROBOT, z) }]
+      const away = -new Vector3(x, 0, z).applyMatrix4(camera.matrixWorldInverse).z
+      if (away <= camera.near) return []
+      const radius = (BODY_RADIUS / (2 * HALF * away)) * height
+      return [{ key, foot: onScreen(x, 0, z), head: onScreen(x, who.name ? HUMAN : ROBOT, z), radius, away }]
     })
   }
 }

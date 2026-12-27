@@ -109,7 +109,8 @@ Copilot...). CLAUDE.md only imports it.
 - web/dist/ must exist for Go to compile: it holds a .gitkeep, and the build puts it back.
 - Three.js changes at each release, and your memory mixes many of them. Check the installed version
   (web/node_modules/@types/three). three and @types/three go together.
-- With an orthographic camera, moving it closer does not zoom: change `Framing.height`.
+- The camera follows `Framing` (render/framing.ts), and is only placed by `aim`: moving it elsewhere is undone at the
+  next image. Do not use `lookAt`: it fails from straight above.
 - After `setMatrixAt` or `setColorAt` on a mesh already shown, set `needsUpdate`, or nothing moves.
   An `InstancedMesh` that moves needs `computeBoundingSphere()`, or it vanishes at the edges.
 - One server per world: a second one stops at its start. In Kubernetes, one replica, strategy `Recreate`.

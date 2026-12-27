@@ -1,9 +1,9 @@
-import { AmbientLight, BufferGeometry, DirectionalLight, Float32BufferAttribute, InstancedMesh, LineSegments, Mesh, OrthographicCamera, Points, PointsMaterial, Scene, WebGLRenderer } from 'three'
+import { AmbientLight, BufferGeometry, DirectionalLight, Float32BufferAttribute, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, PointsMaterial, Scene, WebGLRenderer } from 'three'
 import type { Deck, SeenPerson, SeenVigil } from '../api/contract'
 import { aim } from './camera'
-import { BODY_RADIUS, CrewMesh } from './crew-mesh'
+import { CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
-import { drag, type Framing, frameDeck, turn, zoom } from './framing'
+import { drag, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
 import { themeColour } from './palette'
 import { nearest } from './pick'
 import { VigilMesh } from './vigil-mesh'
@@ -13,14 +13,19 @@ const STILL = 5
 /** Pixels around a body that still choose it: they are small on the screen. */
 const REACH = 12
 
-/** Stars fixed on the screen: space is too far to move with the ship. */
-function sky(): { scene: Scene; camera: OrthographicCamera } {
-  const positions = Array.from({ length: 500 }, () => [Math.random() * 2 - 1, Math.random() * 2 - 1, 0]).flat()
+/** Stars all around. Their camera turns but never moves: space is too far for that. */
+function sky(): { scene: Scene; camera: PerspectiveCamera } {
+  const positions = Array.from({ length: 6000 }, () => {
+    const height = Math.random() * 2 - 1
+    const around = Math.random() * 2 * Math.PI
+    const level = Math.sqrt(1 - height * height)
+    return [Math.cos(around) * level, height, Math.sin(around) * level]
+  }).flat()
   const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3))
   const scene = new Scene()
   scene.background = themeColour('space')
   scene.add(new Points(geometry, new PointsMaterial({ color: themeColour('star'), size: 1.5, sizeAttenuation: false, transparent: true, opacity: 0.7 })))
-  return { scene, camera: new OrthographicCamera(-1, 1, 1, -1, -1, 1) }
+  return { scene, camera: new PerspectiveCamera() }
 }
 
 /** The 3D view: shows the world, never changes it. Throws when the browser has no WebGL. */
@@ -28,15 +33,16 @@ export class View {
   readonly #canvas: HTMLCanvasElement
   readonly #renderer: WebGLRenderer
   readonly #scene = new Scene()
-  readonly #camera = new OrthographicCamera()
+  readonly #camera = new PerspectiveCamera()
   readonly #sky = sky()
   readonly #vigil: VigilMesh
   readonly #crew = new CrewMesh()
   readonly #onChoose: (key: string | null) => void
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  readonly #deck: Deck
   #framing: Framing
-  /** Quarter turns shown, on their way to those of the framing. */
-  #turnsShown = 0
+  /** The azimuth shown, on its way to the one of the framing after a quarter turn. */
+  #azimuthShown: number
   readonly #gone = new AbortController()
 
   constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void) {
@@ -44,13 +50,23 @@ export class View {
     this.#onChoose = onChoose
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
-    this.#framing = frameDeck(deck.width, deck.depth, canvas.clientWidth / Math.max(canvas.clientHeight, 1))
+    this.#deck = deck
+    this.#framing = this.#opening()
+    this.#azimuthShown = this.#framing.azimuth
 
     const sun = new DirectionalLight(themeColour('sunlight'), 2.2)
     sun.position.set(3, 8, 5)
     this.#vigil = new VigilMesh(deck)
     this.#scene.add(deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.humans, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#listen()
+  }
+
+  #aspect(): number {
+    return this.#canvas.clientWidth / Math.max(this.#canvas.clientHeight, 1)
+  }
+
+  #opening(): Framing {
+    return frameDeck(this.#deck.width, this.#deck.depth, this.#aspect())
   }
 
   /** Draws one image, with the real seconds since the last one. */
@@ -62,9 +78,13 @@ export class View {
       this.#renderer.setPixelRatio(ratio)
       this.#renderer.setSize(width, height, false)
     }
-    const left = this.#framing.turns - this.#turnsShown
-    this.#turnsShown = this.#reducedMotion.matches || Math.abs(left) < 0.001 ? this.#framing.turns : this.#turnsShown + left * Math.min(1, seconds * 10)
-    aim(this.#camera, this.#framing, width / height, this.#turnsShown)
+    const left = this.#framing.azimuth - this.#azimuthShown
+    this.#azimuthShown = this.#reducedMotion.matches || Math.abs(left) < 0.001 ? this.#framing.azimuth : this.#azimuthShown + left * Math.min(1, seconds * 10)
+    aim(this.#camera, this.#framing, width / height, this.#azimuthShown)
+    this.#sky.camera.quaternion.copy(this.#camera.quaternion)
+    this.#sky.camera.fov = this.#camera.fov
+    this.#sky.camera.aspect = this.#camera.aspect
+    this.#sky.camera.updateProjectionMatrix()
 
     this.#vigil.show(vigil, seconds)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
@@ -81,33 +101,65 @@ export class View {
       event.preventDefault()
       this.#framing = zoom(this.#framing, Math.exp(Math.sign(event.deltaY) * 0.1))
     }, { passive: false, signal })
+    /** What the button held does. The floor held is null when the pointer was in the sky. */
+    let held: { as: 'move'; floor: { x: number; z: number } | null } | { as: 'turn' } | null = null
     let pressed: { x: number; y: number } | null = null // null once it is a drag
+    canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal }) // the right button turns
     canvas.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary) return
       canvas.setPointerCapture(event.pointerId)
-      pressed = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : null
+      pressed = null
+      held = null
+      if (event.button === 0) {
+        pressed = { x: event.clientX, y: event.clientY }
+        held = { as: 'move', floor: floorAt(this.#shown(), this.#aspect(), this.#pointer(event)) }
+      } else if (event.button === 2) held = { as: 'turn' }
     }, { signal })
     canvas.addEventListener('pointerup', (event) => {
-      if (event.isPrimary && pressed) this.#choose(event.clientX, event.clientY)
-      pressed = null
+      if (!event.isPrimary) return
+      if (pressed) this.#choose(event.clientX, event.clientY)
+      pressed = held = null
     }, { signal })
+    canvas.addEventListener('pointercancel', () => { pressed = held = null }, { signal })
     canvas.addEventListener('pointermove', (event) => {
-      if (!event.isPrimary || !canvas.hasPointerCapture(event.pointerId)) return
+      if (!event.isPrimary || !held) return
       if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > STILL) pressed = null
-      this.#framing = drag(this.#framing, event.movementX / canvas.clientHeight, event.movementY / canvas.clientHeight)
+      if (held.as === 'turn') {
+        // Half a turn for the height of the screen. The picture follows the hand at once.
+        const around = (-event.movementX / canvas.clientHeight) * Math.PI
+        this.#framing = orbit(this.#framing, around, (event.movementY / canvas.clientHeight) * Math.PI)
+        this.#azimuthShown += around
+      } else if (held.floor) {
+        const { x, z } = drag(this.#shown(), this.#aspect(), held.floor, this.#pointer(event), this.#deck.width, this.#deck.depth)
+        this.#framing = { ...this.#framing, x, z }
+      }
     }, { signal })
     addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
       // The letter, not the place of the key: A and E on every keyboard.
       const letter = event.key.toLowerCase()
-      if (letter === 'a') this.#framing = turn(this.#framing, -1)
-      if (letter === 'e') this.#framing = turn(this.#framing, 1)
+      if (letter === 'a') this.#framing = orbit(this.#framing, -Math.PI / 2, 0)
+      if (letter === 'e') this.#framing = orbit(this.#framing, Math.PI / 2, 0)
+      if (letter === 'r') {
+        this.#framing = this.#opening()
+        this.#azimuthShown = this.#framing.azimuth
+      }
     }, { signal })
+  }
+
+  /** The framing as it is on the screen, also during a quarter turn. */
+  #shown(): Framing {
+    return { ...this.#framing, azimuth: this.#azimuthShown }
+  }
+
+  #pointer({ clientX, clientY }: MouseEvent): Pointer {
+    const { left, top, width, height } = this.#canvas.getBoundingClientRect()
+    return { right: ((clientX - left) / width) * 2 - 1, up: 1 - ((clientY - top) / height) * 2 }
   }
 
   #choose(clientX: number, clientY: number): void {
     const { left, top, width, height } = this.#canvas.getBoundingClientRect()
-    const reach = Math.max(REACH, (BODY_RADIUS / this.#framing.height) * height)
-    this.#onChoose(nearest(this.#crew.bodies(this.#camera, width, height), clientX - left, clientY - top, reach))
+    this.#onChoose(nearest(this.#crew.bodies(this.#camera, width, height), clientX - left, clientY - top, REACH))
   }
 
   /** Gives back what the graphics card holds. */

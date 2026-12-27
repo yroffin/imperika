@@ -6,7 +6,7 @@ const FLOOR = 0.2
 /** Low walls: the inside must stay in sight. */
 const WALL = 0.9
 
-/** The whole deck in one draw call (ADR 0005): one box per tile, void excepted. */
+/** The whole deck in one draw call (ADR 0015): one box per tile, void excepted. */
 export function deckMesh(deck: Deck): InstancedMesh {
   const placed: { x: number; z: number; tile: Tile }[] = []
   for (let z = 0; z < deck.depth; z++)

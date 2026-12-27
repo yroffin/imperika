@@ -1,6 +1,6 @@
 # ADR 0005: True isometric view, in few draw calls
 
-Status: proposed (2026-12-26)
+Status: superseded by ADR 0015 (2026-12-27)
 
 ## Context
 The inside of a ship must be read at a glance, and the game must stay smooth on an old graphics card.

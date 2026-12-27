@@ -1,6 +1,6 @@
 # Imperika
 
-Une flotte en exil depuis des générations retourne vers son origine, la Terre. Jeu en 3D isométrique dans le
+Une flotte en exil depuis des générations retourne vers son origine, la Terre. Jeu en 3D dans le
 navigateur, dont le monde vit sur un serveur, même quand personne ne regarde.
 
 **État** : un monde qui avance seul et survit aux redémarrages, douze humains et vingt-quatre robots qui vont de pièce en
