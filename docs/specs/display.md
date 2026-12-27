@@ -1,6 +1,6 @@
 # Spec: Display
 
-- **View**: the deck in perspective, without roof, on a sky of stars that turns with the camera. Walls are low.
+- **View**: the deck in perspective, without roof, on a sky of real stars. Walls are low.
   Each kind of tile has its colour. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
 - **Hull**: a smooth hull of metal plates goes around the ship, whatever its plan: a rounded rim on the outer walls, a belt
   with a line of lit portholes, a belly that narrows under the deck. The bow is drawn out to a prow, the stern is almost
@@ -8,6 +8,10 @@
 - **Under way**: streaks of dust go by around and under the ship, from its bow, at the end of the larger x, to its stern,
   always at the same speed. They never cross the ship nor the Vigil, and the far stars stay still. It is only shown: the
   world knows no speed nor course. Nothing goes by with reduced motion, nor while the link is lost.
+- **Sky**: the real stars that a naked eye would see from a fixed place, 100 light-years from the Sun towards Orion. The Sun is
+  too faint to be among them. The brighter a star, the larger and brighter it is drawn, from blue to orange, white when its
+  tint is unknown. The sky turns with the camera and never moves otherwise. The deck shows without waiting for it: until it is
+  there, the background is plain. If it cannot be loaded, the page tries again as it does for the link, without a message.
 - **Crew**: everyone aboard stands on their cell. Humans are adults of about 1.70 m, with a face, hands, and a suit, a skin, a
   hair and a haircut of their own, always the same: the 12 aboard all look different. All wear the same ivory work suit:
   charcoal forearms, knees and sides, a dark harness and belt, dark boots, a small lit box on the chest, a hard backpack.

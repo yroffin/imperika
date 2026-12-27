@@ -2,7 +2,6 @@ import {
   type BufferAttribute, BufferGeometry, ClampToEdgeWrapping, type Color, CustomBlending, DataTexture, DoubleSide, HalfFloatType, InterleavedBuffer,
   InterleavedBufferAttribute, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, BufferAttribute as Points, RGBAFormat, SRGBColorSpace, Texture, OneFactor, ZeroFactor,
 } from 'three'
-import { waitAfter } from '../retry'
 import type { Paint } from './shine'
 
 // The people (ADR 0021): made by assets/crew, in one glTF file. We read only what that script writes, so a few lines do.
@@ -178,20 +177,6 @@ export async function bringPeople(address: string, around: Texture, paint: Paint
   }
   const parts = [...clothed.bodies, ...clothed.hairs]
   return { ...clothed, dispose: () => { for (const one of [detail, masks, relief, ...skins, ...hairs, ...moves, ...parts.flatMap(({ geometry, material }) => [geometry, material])]) one.dispose() } }
-}
-
-/** Tries until it is done, waiting more and more. Says when it failed. Gives nothing once it is no longer wanted. */
-export async function insist<T>(bring: () => Promise<T>, onFailure: (error: unknown) => void, signal: AbortSignal): Promise<T | null> {
-  for (let failures = 1; !signal.aborted; failures++) {
-    try {
-      return await bring()
-    } catch (error) {
-      if (signal.aborted) return null
-      onFailure(error)
-      await new Promise((resolve) => setTimeout(resolve, waitAfter(failures)))
-    }
-  }
-  return null
 }
 
 /** What a body has more than hair: where the suit takes which colour, and the skin, on a sheet of its own. */

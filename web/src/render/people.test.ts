@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import type { SeenPerson } from '../api/contract'
 import { keyOf, SUITS } from '../api/crew'
 import { CrewMesh } from './crew-mesh'
-import { bringPeople, HAIRCUT_OF, HAIRS, HUMAN, insist, readPeople, seenAs, seenFrom, SKINS, TONE } from './people'
+import { bringPeople, HAIRCUT_OF, HAIRS, HUMAN, readPeople, seenAs, seenFrom, SKINS, TONE } from './people'
 import { Portrait } from './portrait'
 import { TWO_STEPS } from './walk'
 
@@ -250,26 +250,4 @@ it('shows in the portrait the one of the deck', () => {
       for (const name of ['skinTone', 'hairTone', 'stride']) expect(mesh.geometry.getAttribute(name).getX(0)).toBe(there.geometry.getAttribute(name).getX(slot))
     })
   })
-})
-it('tries again until the people are there, waiting longer each time, and stops when the view closes', async () => {
-  vi.useFakeTimers()
-  const failed = vi.fn()
-  const bring = vi.fn<() => Promise<string>>().mockRejectedValueOnce('one').mockRejectedValueOnce('two').mockResolvedValue('there')
-  const came = insist(bring, failed, new AbortController().signal)
-  await vi.advanceTimersByTimeAsync(999)
-  expect(bring).toHaveBeenCalledTimes(1)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(bring).toHaveBeenCalledTimes(2)
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(await came).toBe('there')
-  expect(failed).toHaveBeenCalledTimes(2)
-  const closed = new AbortController()
-  const never = vi.fn(async () => { throw new Error('no') })
-  const nothing = insist(never, failed, closed.signal)
-  await vi.advanceTimersByTimeAsync(10)
-  closed.abort()
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(await nothing).toBeNull()
-  expect(never).toHaveBeenCalledTimes(1)
-  vi.useRealTimers()
 })

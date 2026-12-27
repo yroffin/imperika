@@ -1,6 +1,8 @@
-import { AmbientLight, BufferGeometry, DirectionalLight, Float32BufferAttribute, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, PointsMaterial, Scene, WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { AmbientLight, DirectionalLight, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Scene, WebGLRenderer, type WebGLRenderTarget } from 'three'
 import crewFile from './crew.glb?url'
+import skyFile from './sky.bin?url'
 import { CELLS_PER_TILE, type Deck, type SeenPerson, type SeenVigil } from '../api/contract'
+import { insist } from '../retry'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
@@ -8,10 +10,11 @@ import { Dust } from './dust'
 import { drag, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
 import { hullGeometry } from './hull'
 import { themeColour } from './palette'
-import { bringPeople, type Clothed, insist } from './people'
+import { bringPeople, type Clothed } from './people'
 import { nearest } from './pick'
 import { Portrait } from './portrait'
 import { reflections, shining } from './shine'
+import { bringSky, type Stars } from './sky'
 import { VigilMesh } from './vigil-mesh'
 
 /** Pixels the pointer may move and still be a click. */
@@ -19,18 +22,10 @@ const STILL = 5
 /** Pixels around a body that still choose it: they are small on the screen. */
 const REACH = 12
 
-/** Stars all around. Their camera turns but never moves: space is too far for that. */
-function sky(): { scene: Scene; camera: PerspectiveCamera } {
-  const positions = Array.from({ length: 6000 }, () => {
-    const height = Math.random() * 2 - 1
-    const around = Math.random() * 2 * Math.PI
-    const level = Math.sqrt(1 - height * height)
-    return [Math.cos(around) * level, height, Math.sin(around) * level]
-  }).flat()
-  const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3))
+/** Space, plain until its stars are there. Its camera turns but never moves: they are too far for that. */
+function space(): { scene: Scene; camera: PerspectiveCamera } {
   const scene = new Scene()
   scene.background = themeColour('space')
-  scene.add(new Points(geometry, new PointsMaterial({ color: themeColour('star'), size: 1.5, sizeAttenuation: false, transparent: true, opacity: 0.7 })))
   return { scene, camera: new PerspectiveCamera() }
 }
 
@@ -41,7 +36,8 @@ export class View {
   readonly #renderer: WebGLRenderer
   readonly #scene = new Scene()
   readonly #camera = new PerspectiveCamera()
-  readonly #sky = sky()
+  readonly #sky = space()
+  #stars: Stars | null = null
   readonly #vigil: VigilMesh
   readonly #dust: Dust
   readonly #crew: CrewMesh
@@ -83,6 +79,7 @@ export class View {
     this.#scene.add(this.#dust.mesh, hull, deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#listen()
     void this.#bring()
+    void this.#bringStars()
   }
 
   /** The people come after the deck: they are heavy. Until then, the marks and the clicks already work. */
@@ -99,6 +96,19 @@ export class View {
     this.#scene.add(...people)
     this.#portrait.wear(people)
     this.#onCrew(true)
+  }
+
+  /** The stars come after the deck too. Nobody is told when they are late: nothing is missing to play. */
+  async #bringStars(): Promise<void> {
+    const { signal } = this.#gone
+    const stars = await insist(() => bringSky(skyFile, themeColour, signal), console.error, signal)
+    if (!stars) return
+    if (signal.aborted) {
+      stars.geometry.dispose()
+      return stars.material.dispose()
+    }
+    this.#stars = stars
+    this.#sky.scene.add(stars)
   }
 
   #aspect(): number {
@@ -124,6 +134,7 @@ export class View {
     const left = this.#framing.azimuth - this.#azimuthShown
     this.#azimuthShown = this.#reducedMotion.matches || Math.abs(left) < 0.001 ? this.#framing.azimuth : this.#azimuthShown + left * Math.min(1, seconds * 10)
     aim(this.#camera, this.#framing, width / height, this.#azimuthShown)
+    if (this.#stars?.material.uniforms.ratio) this.#stars.material.uniforms.ratio.value = ratio
     this.#sky.camera.quaternion.copy(this.#camera.quaternion)
     this.#sky.camera.fov = this.#camera.fov
     this.#sky.camera.aspect = this.#camera.aspect

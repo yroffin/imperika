@@ -15,7 +15,10 @@
 
   /* Space and the ship */
   --color-space: #070a11;
-  --color-star: #c9d6f2;
+  --color-star: #c9d6f2; /* the dust that goes by */
+  --color-star-blue: #8fb8ff; /* the stars, from the hottest to the coolest */
+  --color-star-white: #fbf8f2;
+  --color-star-orange: #ff9a52;
   --color-vigil: #7fe3d4;
   --color-sunlight: #fff1dc;
   --color-ambient: #8fa6d8;
