@@ -47,14 +47,20 @@ input { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding:
 }
 .voyage { display: inline-flex; flex-wrap: wrap; align-content: center; gap: 0 12px; padding: 2px 10px; text-align: left; pointer-events: auto; }
 .planet-name { position: fixed; left: 0; top: 0; pointer-events: none; font-weight: 600; white-space: nowrap; text-shadow: 0 0 4px var(--color-space), 0 0 8px var(--color-space); }
-.course { position: absolute; right: 16px; bottom: 56px; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 8px; width: min(360px, 100vw - 32px); max-height: calc(100dvh - 124px); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; pointer-events: auto; }
+.course { position: absolute; right: 16px; bottom: 56px; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 8px; width: min(360px, 100vw - 32px); max-height: calc(100dvh - 124px); overflow: auto; pointer-events: auto; }
+.course, .course ul { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .course > * { flex: none; }
 .course h2, .course p { margin: 0; }
 .course p:empty { display: none; }
 .course header { display: flex; align-items: center; justify-content: space-between; }
+/* Only the list gives way when there is no room: the buttons stay in sight. */
+.course > ul { flex: 0 1 auto; min-height: 104px; overflow: auto; }
 .course ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .course li button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 10px; text-align: left; line-height: 1.35; }
 .course li button[aria-pressed='true'] { border-color: var(--color-primary); }
+.speeds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.speeds button { display: grid; padding: 4px; line-height: 1.35; }
+.speeds button[aria-pressed='true'] { border-color: var(--color-primary); }
 .known { display: grid; flex: 1; }
 .state { font-size: 13px; color: var(--color-primary); }
 .ball { flex: none; width: 20px; height: 20px; border-radius: 50%; }
@@ -66,6 +72,7 @@ button.primary:disabled { background: transparent; border-color: var(--color-bor
   .hud > .panel:not(.person, .course) { font-size: 13px; }
   .voyage { flex-direction: column; min-height: 0; line-height: 1.2; }
   .person, .course { max-height: calc(100dvh - 134px); }
+  .course > ul { flex: none; overflow: visible; }
 }
 .suit { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; }
 .help { position: absolute; left: 16px; right: 16px; bottom: 16px; margin: 0; }

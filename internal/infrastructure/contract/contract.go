@@ -22,6 +22,8 @@ var values = map[reflect.Type][]string{
 	reflect.TypeFor[domain.Cause]():     words(domain.Causes),
 	reflect.TypeFor[domain.Activity]():  words(domain.Activities),
 	reflect.TypeFor[domain.Planet]():    words(domain.Planets),
+	reflect.TypeFor[domain.Speed]():     words(domain.Speeds),
+	reflect.TypeFor[domain.Throttle]():  words(domain.Throttles),
 	reflect.TypeFor[domain.Leaving]():   words(domain.Leavings),
 	reflect.TypeFor[domain.OrderKind](): words(slices.Concat(domain.AdminOrders, domain.PlayerOrders)),
 }

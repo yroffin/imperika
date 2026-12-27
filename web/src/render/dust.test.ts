@@ -30,13 +30,31 @@ it('only goes by during a voyage, seen as it goes, without reduced motion', () =
   expect(underWay(voyage, true, false)).toBe(true)
   expect([underWay(beside, true, false), underWay(voyage, false, false), underWay(voyage, true, true)]).toEqual([false, false, false])
 })
+const gone = (dust: Dust) => (dust.mesh.material as ShaderMaterial).uniforms.gone?.value as number
 it('goes on with time only, and comes back without end', () => {
   const dust = new Dust(20, 12)
-  const gone = () => (dust.mesh.material as ShaderMaterial).uniforms.gone?.value as number
-  dust.advance(0)
-  expect(gone()).toBe(0)
-  dust.advance(1)
-  expect(gone()).toBeGreaterThan(1)
-  for (let hour = 0; hour < 10; hour++) dust.advance(3600)
-  expect(gone()).toBeLessThan(LONG)
+  dust.advance(0, 'cruise')
+  expect(gone(dust)).toBe(0)
+  dust.advance(1, 'cruise')
+  expect(gone(dust)).toBeGreaterThan(1)
+  for (let hour = 0; hour < 10; hour++) dust.advance(3600, 'cruise')
+  expect(gone(dust)).toBeLessThan(LONG)
+})
+it('goes half as fast when slow, twice when fast, 8 times when ultra, and changes gently', () => {
+  const [slow, cruise, fast, ultra] = (['slow', 'cruise', 'fast', 'ultra'] as const).map((speed) => {
+    const dust = new Dust(20, 12)
+    dust.advance(1, speed)
+    return gone(dust)
+  }) as [number, number, number, number]
+  expect([slow / cruise, fast / cruise, ultra / cruise]).toEqual([0.5, 2, 8])
+  const dust = new Dust(20, 12)
+  dust.advance(0.02, 'cruise')
+  const steps = Array.from({ length: 120 }, () => {
+    const before = gone(dust)
+    dust.advance(0.02, 'fast')
+    return (gone(dust) - before) / 0.02
+  })
+  expect(steps[0]).toBeLessThan(cruise * 1.1)
+  expect(steps.every((step, i) => i === 0 || step > (steps[i - 1] ?? 0) - 1e-6)).toBe(true)
+  expect(steps[99]).toBeGreaterThan(fast * 0.95)
 })

@@ -21,7 +21,7 @@ var Planets = []Planet{PlanetB, PlanetC, PlanetD, PlanetE, PlanetF, PlanetG}
 const (
 	// Mooring is the ticks spent beside a planet.
 	Mooring = 5 * TicksPerDay
-	// Crossing is the ticks from a planet to another.
+	// Crossing is the ticks from a planet to another, at cruise.
 	Crossing = 2 * TicksPerDay
 	// Shortest is the ticks before a player may leave a planet.
 	Shortest = TicksPerDay
@@ -36,8 +36,9 @@ type Voyage struct {
 	Arrives int64 `json:"arrives"`
 }
 
-// Moor puts a world without voyage beside its first planet, as if the ark had just come there from the next one.
+// Moor puts a world without voyage beside its first planet, at cruise, as if the ark had just come there from the next one.
 func Moor(w World) World {
+	w.Speed = Cruise
 	w.Voyage = Voyage{From: PlanetC, To: PlanetB, Left: w.Tick - Crossing, Arrives: w.Tick}
 	return w
 }
@@ -45,11 +46,12 @@ func Moor(w World) World {
 // UnderWay tells whether the ark is between two planets.
 func (w World) UnderWay() bool { return w.Tick < w.Voyage.Arrives }
 
-// Stop names the one the next course is for: the present one, or the one the ark goes to. It is the tick of its arrival.
-func (w World) Stop() int64 { return w.Voyage.Arrives }
+// Stop names the one the next course is for: the present one, or the one the ark goes to. It is the tick of the departure
+// that leads to it: the one of the arrival may change on the way.
+func (w World) Stop() int64 { return w.Voyage.Left }
 
 // Departs is the tick the ark leaves this stop by itself.
-func (w World) Departs() int64 { return w.Stop() + Mooring }
+func (w World) Departs() int64 { return w.Voyage.Arrives + Mooring }
 
 // Open lists the planets a player may choose: all but the one of this stop.
 func (w World) Open() []Planet {
@@ -72,7 +74,7 @@ var Leavings = []Leaving{Ready, StillUnderWay, NoCourse, TooSoon}
 
 // Leaving gives the ticks to wait too, when it is too soon.
 func (w World) Leaving() (Leaving, int64) {
-	wait := w.Stop() + Shortest - w.Tick
+	wait := w.Voyage.Arrives + Shortest - w.Tick
 	switch {
 	case w.UnderWay():
 		return StillUnderWay, 0
@@ -116,8 +118,8 @@ func (t *turn) leave(why Cause, by string) {
 		lot, t.Random = Draw(t.Random)
 		to = open[int(lot*float64(len(open)))]
 	}
-	t.Before, t.Next = t.Voyage, ""
-	t.Voyage = Voyage{From: from, To: to, Left: t.Tick, Arrives: t.Tick + Crossing}
+	t.Before, t.Next, t.Changes = t.Voyage, "", nil
+	t.Voyage = Voyage{From: from, To: to, Left: t.Tick, Arrives: t.Tick + t.Speed.Lasts()}
 	t.record(Event{Kind: ArkLeft, Why: why, By: by, Planet: from})
 }
 

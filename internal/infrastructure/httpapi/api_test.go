@@ -85,6 +85,8 @@ func TestWhoMayCallWhat(t *testing.T) {
 		{"POST", "/orders", `{"kind":"choose_course","planet":"e","stop":0}`, 202, 202},
 		{"POST", "/orders", `{"kind":"drop_course","planet":null,"stop":0}`, 202, 202},
 		{"POST", "/orders", `{"kind":"leave_now","planet":"e","stop":0}`, 202, 202},
+		{"POST", "/orders", `{"kind":"set_speed","planet":null,"stop":0,"speed":"fast"}`, 202, 202},
+		{"POST", "/admin/orders", `{"kind":"set_speed"}`, 403, 400},
 		{"POST", "/orders", `{"kind":"lift_vigil","planet":null,"stop":0}`, 400, 400},
 		{"POST", "/orders", `{"kind":"restore_vigil"}`, 400, 400},
 		{"POST", "/orders", `{"kind":"choose_course","planet":"e","stop":0,"by":"someone@else"}`, 400, 400},
@@ -181,7 +183,7 @@ func TestPlayersSeeTheCourseButNeverWhoSetIt(t *testing.T) {
 	if len(welcome.Planets) != 6 || welcome.Seen.Course.Next != nil || len(welcome.Seen.Course.Open) != 5 {
 		t.Errorf("welcome: %+v, %+v", welcome.Planets, welcome.Seen.Course)
 	}
-	s.call("admin", "POST", "/orders", `{"kind":"choose_course","planet":"e","stop":0}`)
+	s.call("admin", "POST", "/orders", `{"kind":"choose_course","planet":"e","stop":-2880}`)
 	s.world.Advance(start.Add(time.Second))
 	var news json.RawMessage
 	message(t, stream, &news)

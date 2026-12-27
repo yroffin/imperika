@@ -107,7 +107,7 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	defer l.mu.Unlock()
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
-	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Planets: describe(), Sky: seeSky(l.world), Crew: seeCrew(l.world)}, page, func() {
+	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Planets: describe(), Speeds: paces(), Sky: seeSky(l.world), Crew: seeCrew(l.world)}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if _, open := l.pages[page]; open {

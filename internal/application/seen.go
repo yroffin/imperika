@@ -28,6 +28,23 @@ type SeenCourse struct {
 	// Leaving tells whether it may leave at once, and Wait the ticks to wait when it is too soon.
 	Leaving domain.Leaving `json:"leaving"`
 	Wait    int            `json:"wait"`
+	// Speed is the present one, and Speeds what may be done about each.
+	Speed  domain.Speed `json:"speed"`
+	Speeds []SeenSpeed  `json:"speeds"`
+}
+
+// SeenSpeed tells whether a speed may be chosen, or why not, with the ticks to wait.
+type SeenSpeed struct {
+	Speed    domain.Speed    `json:"speed"`
+	Throttle domain.Throttle `json:"throttle"`
+	Wait     int             `json:"wait"`
+}
+
+// KnownSpeed is what never changes of a speed.
+type KnownSpeed struct {
+	Speed domain.Speed `json:"speed"`
+	// Lasts is the ticks of a whole voyage.
+	Lasts int `json:"lasts"`
 }
 
 // KnownPlanet is what never changes of a planet.
@@ -63,7 +80,9 @@ type Welcome struct {
 	Deck domain.Deck `json:"deck"`
 	// Planets goes from the closest to the star to the farthest.
 	Planets []KnownPlanet `json:"planets"`
-	Sky     SeenSky       `json:"sky"`
+	// Speeds goes from the slowest to the fastest.
+	Speeds []KnownSpeed `json:"speeds"`
+	Sky    SeenSky      `json:"sky"`
 	// Crew is everyone aboard.
 	Crew []SeenPerson `json:"crew"`
 }
@@ -155,6 +174,8 @@ type Told struct {
 	Who *domain.Who `json:"who"`
 	// Planet is the one left, reached, chosen or no longer chosen, null for the rest.
 	Planet *domain.Planet `json:"planet"`
+	// Speed is the one chosen, null for the rest.
+	Speed *domain.Speed `json:"speed"`
 }
 
 // Choice is the room someone goes to.
@@ -174,6 +195,8 @@ func tell(events []domain.Event) []Told {
 			out[i].Who = &e.Who
 		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped:
 			out[i].Planet = &e.Planet
+		case domain.SpeedSet:
+			out[i].Speed = &e.Speed
 		}
 	}
 	return out
@@ -200,9 +223,22 @@ type Count struct {
 	Events int              `json:"events"`
 }
 
+func paces() []KnownSpeed {
+	known := make([]KnownSpeed, len(domain.Speeds))
+	for i, s := range domain.Speeds {
+		known[i] = KnownSpeed{Speed: s, Lasts: int(s.Lasts())}
+	}
+	return known
+}
+
 func seeCourse(w domain.World) SeenCourse {
 	leaving, wait := w.Leaving()
-	seen := SeenCourse{Stop: w.Stop(), Open: w.Open(), Departs: int(w.Departs() - w.Tick), Leaving: leaving, Wait: int(wait)}
+	seen := SeenCourse{Stop: w.Stop(), Open: w.Open(), Departs: int(w.Departs() - w.Tick), Leaving: leaving, Wait: int(wait),
+		Speed: w.Speed, Speeds: make([]SeenSpeed, len(domain.Speeds))}
+	for i, s := range domain.Speeds {
+		throttle, wait := w.Throttle(s)
+		seen.Speeds[i] = SeenSpeed{Speed: s, Throttle: throttle, Wait: int(wait)}
+	}
 	if next := w.Next; next != "" {
 		seen.Next = &next
 	}

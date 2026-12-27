@@ -103,7 +103,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           )}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
-        {courseOpen && seen && <Course seen={seen} planets={live.planets} onLook={look} onClose={closeCourse} onRefused={onRefused} />}
+        {courseOpen && seen && <Course seen={seen} planets={live.planets} speeds={live.speeds} onLook={look} onClose={closeCourse} onRefused={onRefused} />}
         {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{t.help}</p>}
       </div>

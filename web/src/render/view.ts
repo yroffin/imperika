@@ -184,7 +184,7 @@ export class View {
     this.#planets.show(this.#drift, FIELD / height)
     if (this.#named.body > 0) this.#name(name, seen.tick, width, height)
     this.#dust.seenFrom(this.#framing.tilt)
-    if (underWay(seen.voyage, connected, this.#reducedMotion.matches)) this.#dust.advance(seconds)
+    if (underWay(seen.voyage, connected, this.#reducedMotion.matches)) this.#dust.advance(seconds, seen.course.speed)
     this.#vigil.show(seen.vigil, seconds)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
     if (this.#framing.tilt < 0) this.#crew.mark.visible = false // it is drawn over everything, the hull too

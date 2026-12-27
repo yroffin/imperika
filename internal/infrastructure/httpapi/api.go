@@ -163,8 +163,10 @@ type CourseRequest struct {
 	Kind domain.OrderKind `json:"kind"`
 	// Planet is the one to go to, null to take the choice back.
 	Planet *domain.Planet `json:"planet"`
-	// Stop is the one of SeenCourse.
+	// Stop is the one of SeenCourse. Not used for a speed.
 	Stop int64 `json:"stop"`
+	// Speed is null for all but a speed.
+	Speed *domain.Speed `json:"speed"`
 }
 
 func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
@@ -175,6 +177,9 @@ func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
 	order := domain.Order{Kind: body.Kind, By: me.Email, Stop: body.Stop}
 	if body.Planet != nil {
 		order.Planet = *body.Planet
+	}
+	if body.Speed != nil {
+		order.Speed = *body.Speed
 	}
 	accept(w, a.World.Decide(order))
 }

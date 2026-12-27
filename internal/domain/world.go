@@ -21,6 +21,10 @@ type World struct {
 	Before Voyage `json:"before"`
 	// Next is the planet chosen by a player for the next departure, empty when none is.
 	Next Planet `json:"next"`
+	// Speed is the one of the ark, on the way and for the next voyages.
+	Speed Speed `json:"speed"`
+	// Changes are those of the speed during Voyage, in order. Never write in it, see Step.
+	Changes []Change `json:"changes"`
 }
 
 // Order is an intervention of an admin, or a decision of a player (ADR 0025). It goes through the rules and leaves an
@@ -30,8 +34,10 @@ type Order struct {
 	By   string
 	// Planet is the one to go to, for ChooseCourse and LeaveNow.
 	Planet Planet
-	// Stop is the one a player decides for, see World.Stop.
+	// Stop is the one a player decides for, see World.Stop. Not for SetSpeed.
 	Stop int64
+	// Speed is the one wanted, for SetSpeed.
+	Speed Speed
 }
 
 // OrderKind names what is asked.
@@ -44,12 +50,13 @@ const (
 	ChooseCourse OrderKind = "choose_course"
 	DropCourse   OrderKind = "drop_course"
 	LeaveNow     OrderKind = "leave_now"
+	SetSpeed     OrderKind = "set_speed"
 )
 
 // Who may ask for what: nobody asks for the orders of the others.
 var (
 	AdminOrders  = []OrderKind{LiftVigil, RestoreVigil}
-	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow}
+	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed}
 )
 
 // Input is all that comes from outside during a tick.
@@ -115,6 +122,8 @@ func (t *turn) obey(order Order) {
 		}
 	case ChooseCourse, DropCourse, LeaveNow:
 		t.steer(order)
+	case SetSpeed:
+		t.setSpeed(order)
 	default:
 		panic(fmt.Sprintf("domain: unknown order %q", order.Kind)) // refused before, see AdminOrders and PlayerOrders
 	}

@@ -61,10 +61,10 @@ function faults({ way, radius }: Ball, { width, height, panels }: Scenery, frami
   return found
 }
 
-// The planet to reach goes from the horizon to 77 degrees under it, and is the largest at the end.
+// The planet to reach goes from the horizon to 85 degrees under it, after changes of speed, and is the largest at the end.
 it.each(Object.entries(windows))('shows the planet and a part of the ship, in %s', (_, scenery) => {
   const wrong: string[] = []
-  for (let high = 0; high >= -78; high -= 13)
+  for (const high of [0, -13, -26, -39, -52, -65, -78, -86])
     for (let around = -180; around < 180; around += 30) {
       const ball = { way: way((around * Math.PI) / 180, (high * Math.PI) / 180), radius: high === 0 ? 0.002 : ((high < -40 ? 7.3 : 4.8) * Math.PI) / 180 }
       const framing = lookAt(ball, scenery, 0)

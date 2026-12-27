@@ -3,9 +3,9 @@
 - Nothing of the world is told to someone who is not signed in.
 - Signing in goes through the OpenID provider. `ADMIN_EMAILS` observe, intervene and play; `PLAYER_EMAILS` play. Any other
   account is refused, and leaves no trace.
-- Playing is also setting the course: choosing the next planet, taking it back, leaving at once. Those orders have a route of their
+- Playing is also setting the course: choosing the next planet, taking it back, leaving at once, changing the speed. Those orders have a route of their
   own, which takes nothing else. The one of the admins does not take them: an admin sets the course from the game.
-- The address of a player who set the course is only told to admins, in the journal.
+- The address of a player who set the course or the speed is only told to admins, in the journal.
 - The lists are checked on each request. A change applies at the next start of the server.
 - A session lasts 30 days, renewed when a page opens.
 - With `DEMO=1`, there is one account, an admin, with a password told at the start of the server and kept in

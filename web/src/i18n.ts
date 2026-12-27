@@ -1,4 +1,4 @@
-import type { Activity, Cause, EventKind, KnownPlanet, Place, Planet, SeenCourse, SeenVigil, SeenVoyage, ShipTime, Told, Who } from './api/contract'
+import type { Activity, Cause, EventKind, KnownPlanet, Place, Planet, SeenCourse, SeenSpeed, SeenVigil, SeenVoyage, ShipTime, Speed, Throttle, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -27,6 +27,7 @@ const events: Record<EventKind, string> = {
   ark_arrived: 'L’arche atteint une planète',
   course_chosen: 'Cap choisi : une planète',
   course_dropped: 'Cap abandonné : une planète',
+  speed_set: 'Vitesse changée',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
@@ -53,9 +54,19 @@ const places: Record<Place, readonly [string, string]> = {
   infirmary: ['Infirmerie', 'l’infirmerie'],
   engines: ['Machines', 'les machines'],
 }
+const speeds: Record<Speed, string> = { slow: 'Lente', cruise: 'Croisière', fast: 'Rapide', ultra: 'Ultra' }
 /** The planets have no name of ours: their star, then their letter. */
 const planetName = (planet: Planet) => `HD 110067 ${planet}`
 const name = ({ name, robot }: Who) => name || `Robot ${robot}`
+
+const throttles: Record<Throttle, string> = {
+  free: '',
+  same: '',
+  bow_turns: 'L’arche tourne, réessayez dans',
+  engines_rest: 'Les moteurs seront prêts dans',
+  nears_arrival: 'Trop près de l’arrivée, attendez',
+}
+const throttled = ({ throttle, wait }: SeenSpeed) => (throttles[throttle] ? `${throttles[throttle]} ${duration(wait)}.` : '')
 
 export const t = {
   title: 'Imperika',
@@ -88,6 +99,16 @@ export const t = {
       no_course: 'Partir maintenant : choisissez d’abord une planète.',
       too_soon: `Partir maintenant : possible dans ${duration(wait)}.`,
     })[leaving],
+    speed: 'Vitesse',
+    speeds,
+    lasts: (ticks: number) => `${ticks / 60} min`,
+    /** Why the others cannot be chosen: once when it is the same for all, by speed otherwise. */
+    throttled: ({ speeds: all }: SeenCourse) => {
+      const others = all.filter(({ throttle }) => throttle !== 'same')
+      const [first] = others
+      if (first && others.every(({ throttle, wait }) => throttle === first.throttle && wait === first.wait)) return throttled(first)
+      return others.filter(({ throttle }) => throttle !== 'free').map((seen) => `${speeds[seen.speed]} : ${throttled(seen)}`).join(' ')
+    },
     look: 'Voir la planète',
     failed: 'L’ordre n’est pas parti. Réessayez.',
   },
@@ -159,9 +180,10 @@ export const t = {
     journalFailed: 'Le journal n’a pas pu être lu.',
     choices: 'Montrer aussi les choix de pièce',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice, who, planet }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet'>) => {
+    told: ({ kind, choice, who, planet, speed }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'speed'>) => {
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
       if (planet) return events[kind].replace('une planète', planetName(planet))
+      if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
       return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
     },
     crew: 'À bord',

@@ -1,9 +1,11 @@
 import { BufferGeometry, Float32BufferAttribute, LineSegments, ShaderMaterial } from 'three'
-import type { SeenVoyage } from '../api/contract'
+import type { SeenVoyage, Speed } from '../api/contract'
 import { themeColour } from './palette'
 
-/** How fast the ship seems to go, and how long a streak is, in tiles. */
-const SPEED = 9
+/** How fast the ship seems to go at each speed, and how long a streak is, in tiles. */
+const PACES: Record<Speed, number> = { slow: 4.5, cruise: 9, fast: 18, ultra: 72 }
+/** How gently the pace changes: almost all is done in 2 seconds. */
+const GENTLY = 2
 const STREAK = 1.6
 /** The dust is a tube along the ship, as long as this. What leaves by the stern comes back by the bow. */
 export const LONG = 200
@@ -36,6 +38,8 @@ export function underWay(voyage: SeenVoyage, connected: boolean, reducedMotion: 
 export class Dust {
   readonly mesh: LineSegments
   readonly #gone = { value: 0 }
+  /** The pace shown, null before the first image. */
+  #pace: number | null = null
   /** How much of the dust above is seen, from 0 to 1. */
   readonly #under = { value: 0 }
 
@@ -79,7 +83,9 @@ export class Dust {
     this.#under.value = Math.min(1, Math.max(0, -tilt / SEEN))
   }
 
-  advance(seconds: number): void {
-    this.#gone.value = (this.#gone.value + seconds * SPEED) % LONG
+  advance(seconds: number, speed: Speed): void {
+    const pace = PACES[speed]
+    this.#pace = this.#pace === null ? pace : this.#pace + (pace - this.#pace) * Math.min(1, seconds * GENTLY)
+    this.#gone.value = (this.#gone.value + seconds * this.#pace) % LONG
   }
 }

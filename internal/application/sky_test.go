@@ -3,6 +3,8 @@ package application
 import (
 	"errors"
 	"math"
+	"math/rand/v2"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -25,9 +27,11 @@ func planet(sky SeenSky, p domain.Planet) SeenPlanet {
 	panic(p)
 }
 
+func bowOf(v domain.Voyage) float64 { return heading(v.From, v.To, v.Arrives) }
+
 // between is a world on its way, that came to its first planet from another one.
 func between(before, from, to domain.Planet, left int64) domain.World {
-	return domain.World{Tick: left,
+	return domain.World{Tick: left, Speed: domain.Cruise,
 		Before: domain.Voyage{From: before, To: from, Left: left - domain.Mooring - domain.Crossing, Arrives: left - domain.Mooring},
 		Voyage: domain.Voyage{From: from, To: to, Left: left, Arrives: left + domain.Crossing}}
 }
@@ -148,7 +152,7 @@ func TestWithNothingInTheWayTheLineIsStraight(t *testing.T) {
 		for _, since := range []int64{300, 1440, 2500} {
 			w.Tick = w.Voyage.Left + since
 			tick := float64(w.Tick)
-			from, to := mooring(w.Voyage.From, heading(w.Before), tick), mooring(w.Voyage.To, heading(w.Voyage), tick)
+			from, to := mooring(w.Voyage.From, bowOf(w.Before), tick), mooring(w.Voyage.To, bowOf(w.Voyage), tick)
 			at := arkAt(w)
 			if apart(from, at)+apart(at, to)-apart(from, to) < 1 { // a kilometre
 				straight++
@@ -163,7 +167,7 @@ func TestWithNothingInTheWayTheLineIsStraight(t *testing.T) {
 func TestTheBowTurnsTowardsThePlanetToReach(t *testing.T) {
 	everyVoyage(func(w domain.World) {
 		first, bound := bowAt(w)
-		if first != heading(w.Before) || bound != heading(w.Voyage) {
+		if first != bowOf(w.Before) || bound != bowOf(w.Voyage) {
 			t.Fatal("it starts from the bow of the voyage before")
 		}
 		turned := 0.0
@@ -239,6 +243,175 @@ func TestThePagesKnowWhereTheArkIs(t *testing.T) {
 	}
 }
 
+// restless is a voyage with changes of speed drawn by chance, as many as there may be. It calls each at every tick.
+func restless(w domain.World, chance *rand.Rand, often float64, each func(domain.World)) domain.World {
+	w.Speed = domain.Speeds[chance.IntN(len(domain.Speeds))]
+	w.Voyage.Arrives = w.Voyage.Left + w.Speed.Lasts()
+	for w.UnderWay() {
+		in := domain.Input{}
+		if chance.Float64() < often {
+			in.Orders = []domain.Order{{Kind: domain.SetSpeed, Speed: domain.Speeds[chance.IntN(len(domain.Speeds))]}}
+		}
+		next, _ := domain.Step(w, in)
+		if each(next); !next.UnderWay() {
+			return w
+		}
+		w = next
+	}
+	return w
+}
+
+func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
+	chance := rand.New(rand.NewPCG(1, 2))
+	voyages, changes, near, turned := 0, 0, 0, 0
+	everyVoyage(func(w domain.World) {
+		// Those that pass near the star are the ones to fear: all of them, and some of the others.
+		if voyages++; wayAfter(w, 0).closest == (place{}) && voyages%12 != 0 {
+			return
+		}
+		near++
+		was, bow := arkAt(w), bowOf(w.Before)
+		skipped, jumped := 0, false
+		restless(w, chance, 0.05, func(w domain.World) {
+			n := len(w.Changes)
+			after := n > 0 && w.Tick <= w.Changes[n-1].At+turning+1
+			if since := w.Tick - w.Voyage.Left; !after && since > turning+1 && w.Voyage.Arrives-w.Tick > 40 && was.length() > 40*starRadius {
+				// Nothing special there: one tick in 8 is enough, and none is missed before a change.
+				if skipped++; skipped%8 != 0 {
+					jumped = true
+					return
+				}
+			}
+			at, tick := arkAt(w), float64(w.Tick)
+			if jumped { // the step is the one of the last tick
+				before := w
+				before.Tick--
+				if n > 0 && w.Tick == w.Changes[n-1].At {
+					last := w.Changes[n-1]
+					before.Voyage.Arrives, before.Speed, before.Changes = last.Arrives, last.Speed, w.Changes[:n-1]
+				}
+				was, jumped = arkAt(before), false
+				bow, _ = bowAt(before)
+			}
+			// The longest step of a voyage at cruise is 95 000 km: 8 times as much when ultra.
+			if step := apart(at, was); step > 8*97_500 {
+				t.Fatalf("%+v %+v: %.0f km at tick %d", w.Voyage, w.Changes, step, w.Tick)
+			}
+			if far := at.length() / starRadius; far < 3 {
+				t.Fatalf("%+v %+v: %v radii from the star", w.Voyage, w.Changes, far)
+			}
+			for p, o := range orbits {
+				if far := apart(at, planetAt(p, tick)) / earthRadius / o.radius; far < 3 {
+					t.Fatalf("%+v: %v radii from %s", w.Voyage, far, p)
+				}
+			}
+			now, bound := bowAt(w)
+			if turn := math.Abs(math.Remainder(now-bow, 2*math.Pi)); turn > 12*degree { // 180 degrees in 30 ticks, faster in the middle
+				t.Fatalf("%+v %+v: the bow turns by %v degrees at once", w.Voyage, w.Changes, turn/degree)
+			}
+			if n > 0 && w.Tick == w.Changes[n-1].At {
+				changes++
+				if now != bound {
+					turned++
+				}
+			} else if n > 0 && w.Tick == w.Changes[n-1].At+turning && now != bound {
+				t.Fatal("the bow must be there after 30 minutes")
+			}
+			was, bow = at, now
+		})
+	})
+	if near < 30 || changes < 200 || turned < changes*9/10 {
+		t.Errorf("%d voyages, %d changes, %d turns: too few to know", near, changes, turned)
+	}
+}
+
+// The worst moment: right beside the star, from any speed to any other.
+func TestAChangeOfSpeedBesideTheStarIsSafe(t *testing.T) {
+	chance := rand.New(rand.NewPCG(9, 9))
+	changes := 0
+	for range 3000 {
+		i, j, k := chance.IntN(6), 1+chance.IntN(5), 1+chance.IntN(5)
+		w := between(domain.Planets[(i+k)%6], domain.Planets[i], domain.Planets[(i+j)%6], int64(7200+chance.IntN(500_000)))
+		w.Speed = domain.Speeds[chance.IntN(len(domain.Speeds))]
+		w.Voyage.Arrives = w.Voyage.Left + w.Speed.Lasts()
+		first := wayAfter(w, 0)
+		if first.closest == (place{}) {
+			continue
+		}
+		passes, near := w.Voyage.Left, math.Inf(1)
+		for tick := w.Voyage.Left; tick < w.Voyage.Arrives; tick += 2 {
+			if far := first.at(float64(tick)).length(); far < near {
+				passes, near = tick, far
+			}
+		}
+		for _, speed := range domain.Speeds {
+			w.Tick = passes + 10 - int64(chance.IntN(60))
+			changed, _ := domain.Step(w, domain.Input{Orders: []domain.Order{{Kind: domain.SetSpeed, Speed: speed}}})
+			if len(changed.Changes) == 0 {
+				continue
+			}
+			changes++
+			for was := arkAt(w); changed.Tick < w.Tick+60 && changed.UnderWay(); changed.Tick++ {
+				at := arkAt(changed)
+				if at.length() < 3*starRadius || apart(at, was) > 8*97_500 {
+					t.Fatalf("%s to %s, %+v: %v radii from the star, %.0f km at once", w.Speed, speed, changed.Voyage, at.length()/starRadius, apart(at, was))
+				}
+				was = at
+			}
+		}
+	}
+	if changes < 300 {
+		t.Errorf("%d changes: too few to know", changes)
+	}
+}
+
+func TestThePagesKnowTheSpeeds(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	welcome, news, stop := l.Follow()
+	defer stop()
+	if want := []KnownSpeed{{domain.Slow, 4 * domain.TicksPerDay}, {domain.Cruise, 2 * domain.TicksPerDay}, {domain.Fast, domain.TicksPerDay}, {domain.Ultra, domain.TicksPerDay / 4}}; !reflect.DeepEqual(welcome.Speeds, want) {
+		t.Errorf("%+v", welcome.Speeds)
+	}
+	if err := l.Decide(domain.Order{Kind: domain.SetSpeed, Speed: domain.Fast, By: "p@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	l.Advance(after(1))
+	got := <-news
+	want := []SeenSpeed{{domain.Slow, domain.Free, 0}, {domain.Cruise, domain.Free, 0}, {domain.Fast, domain.SameSpeed, 0}, {domain.Ultra, domain.Free, 0}}
+	if c := got.Seen.Course; c.Speed != domain.Fast || !reflect.DeepEqual(c.Speeds, want) {
+		t.Errorf("%+v", c)
+	}
+	if e := got.Events[len(got.Events)-1]; !slices.ContainsFunc(got.Events, func(e Told) bool { return e.Kind == domain.SpeedSet && *e.Speed == domain.Fast }) {
+		t.Errorf("%+v", e)
+	}
+	l.world.Tick = domain.Mooring - 1
+	l.Advance(after(2))
+	if c := (<-news).Seen.Course; c.Speeds[0] != (SeenSpeed{domain.Slow, domain.BowTurns, domain.Turning}) {
+		t.Errorf("%+v", c.Speeds)
+	}
+}
+
+func BenchmarkSkyAfterEveryChange(b *testing.B) {
+	// The costliest: near the star, right after a change, with as many as there may be.
+	chance := rand.New(rand.NewPCG(3, 4))
+	var worst domain.World
+	most := 0
+	everyVoyage(func(w domain.World) {
+		if wayAfter(w, 0).closest == (place{}) {
+			return
+		}
+		restless(w, chance, 1, func(w domain.World) {
+			if n := len(w.Changes); n > 0 && w.Tick == w.Changes[n-1].At+1 && arkAt(w).length() < 2*bent*starRadius && n > most {
+				worst, most = w, n
+			}
+		})
+	})
+	b.ReportMetric(float64(most), "changes")
+	for b.Loop() {
+		seeSky(worst)
+	}
+}
+
 func TestThePagesKnowTheCourse(t *testing.T) {
 	l := wake(t, &memory{}, start)
 	welcome, news, stop := l.Follow()
@@ -255,7 +428,7 @@ func TestThePagesKnowTheCourse(t *testing.T) {
 	if err := l.Intervene(domain.Order{Kind: domain.LeaveNow}); !errors.Is(err, ErrUnknownOrder) {
 		t.Errorf("an admin sets the course from the game: %v", err)
 	}
-	if err := l.Decide(domain.Order{Kind: domain.ChooseCourse, Planet: domain.PlanetD}); err != nil {
+	if err := l.Decide(domain.Order{Kind: domain.ChooseCourse, Planet: domain.PlanetD, Stop: -domain.Crossing}); err != nil {
 		t.Fatal(err)
 	}
 	l.Advance(after(1))

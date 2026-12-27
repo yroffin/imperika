@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
-import type { CourseRequest, KnownPlanet, Seen } from '../api/contract'
+import type { CourseRequest, KnownPlanet, KnownSpeed, Seen } from '../api/contract'
 import { t } from '../i18n'
 
 /** Where the ark goes next (ADR 0025). The server says what may be done: a choice shows once it has it. */
-export function Course({ seen, planets, onLook, onClose, onRefused }: {
+export function Course({ seen, planets, speeds, onLook, onClose, onRefused }: {
   seen: Seen
   planets: readonly KnownPlanet[]
+  speeds: readonly KnownSpeed[]
   onLook: () => void
   onClose: () => void
   onRefused: () => void
@@ -15,8 +16,8 @@ export function Course({ seen, planets, onLook, onClose, onRefused }: {
   const [failed, setFailed] = useState(false)
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
-  function send(kind: CourseRequest['kind'], planet: CourseRequest['planet']) {
-    decide({ kind, planet, stop: course.stop }).then(() => setFailed(false), (error: unknown) => (isRefused(error) ? onRefused() : setFailed(true)))
+  function send(kind: CourseRequest['kind'], planet: CourseRequest['planet'], speed: CourseRequest['speed'] = null) {
+    decide({ kind, planet, stop: course.stop, speed }).then(() => setFailed(false), (error: unknown) => (isRefused(error) ? onRefused() : setFailed(true)))
   }
   return (
     <section ref={panel} className="panel course" tabIndex={-1} aria-label={t.course.title}
@@ -25,6 +26,15 @@ export function Course({ seen, planets, onLook, onClose, onRefused }: {
         <h2>{t.course.title}</h2>
         <button type="button" onClick={onClose}>{t.course.close}</button>
       </header>
+      <div className="speeds" role="group" aria-label={t.course.speed}>
+        {speeds.map(({ speed, lasts }) => (
+          <button key={speed} type="button" aria-pressed={course.speed === speed} onClick={() => send('set_speed', null, speed)}
+            disabled={!course.speeds.some((seen) => seen.speed === speed && (seen.throttle === 'free' || seen.throttle === 'same'))}>
+            <strong>{t.course.speeds[speed]}</strong><span className="quiet">{t.course.lasts(lasts)}</span>
+          </button>
+        ))}
+      </div>
+      <p className="quiet figures">{t.course.throttled(course)}</p>
       <ul>
         {planets.map((known) => {
           const { planet } = known

@@ -7,9 +7,9 @@
   prow, the stern is almost flat. The metal catches the light. From above, it never hides the inside. From below, it hides
   all of it: the rooms, the crew, and the mark of the one chosen. One cannot walk on it.
 - **Under way**: streaks of dust go by around and under the ship, from its bow, at the end of the larger x, to its stern,
-  always at the same speed. They never cross the ship nor the Vigil. They also go by above the ship, but one only sees those from under
+  half as fast when it is slow, twice as fast when it is fast, 8 times when it is ultra. The pace changes gently, in about 2 seconds. They never cross the ship nor the Vigil. They also go by above the ship, but one only sees those from under
   the floor: none passes between the eye and the deck. They only go by during a voyage: beside a planet, they
-  are still. It is only shown: the world knows no speed. Nothing goes by with reduced motion, nor while the link is lost.
+  are still. Nothing goes by with reduced motion, nor while the link is lost.
 - **Sky**: the real stars that a naked eye would see from the star HD 110067, 105 light-years from the Sun. The Sun is
   too faint to be among them. The brighter a star, the larger and brighter it is drawn, from blue to orange, white when its
   tint is unknown. The sky turns with the camera, and when the bow of the ark turns. The deck shows without waiting for it: until it is
@@ -75,6 +75,10 @@
   name, size compared to the Earth, rank; where the ark is or goes; the one chosen; the time before the departure. One chooses
   a planet, or takes the choice back. "Leave now" says why when it is not possible: a voyage is under way, no planet is chosen, or how long
   to wait. The page shows a choice once the server has it, and says so when an order could not be sent.
+- The course also shows the four speeds: the present one, how long a whole voyage takes with each, in real time, and why a speed cannot be
+  chosen for now, with the time to wait.
+- When the course is too high for the window, only the list of the planets scrolls: the speeds and the buttons stay in sight. In a window less than
+  560 pixels high, such as a phone on its side, there is no room for both: all of it scrolls.
 - The course works with the keyboard and on a small screen. Escape closes it. It and the panel of someone aboard are never open
   together: opening one closes the other.
 - **Link**: the page opens on the panels, and the deck shows once the server has answered. When the link is

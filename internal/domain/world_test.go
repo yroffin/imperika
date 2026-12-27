@@ -16,19 +16,23 @@ func story(tick int64) Input {
 	case 1900:
 		in.Orders = []Order{{Kind: RestoreVigil, By: "a@example.com"}, {Kind: RestoreVigil, By: "a@example.com"}}
 	}
-	// Beside planet b, then on the way: the choices are for the stop after, at 1500 + Crossing.
-	const by, soon, reached = "p@example.com", 1500, 1500 + Crossing
+	// Beside planet b, then on the way: the choices are for the stop after.
+	const by, soon = "p@example.com", 1500
 	switch tick {
 	case 100:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetE, 0}, Order{ChooseCourse, by, PlanetE, 0}, Order{ChooseCourse, by, PlanetB, 0})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetE, -Crossing, ""}, Order{ChooseCourse, by, PlanetE, -Crossing, ""}, Order{ChooseCourse, by, PlanetB, -Crossing, ""})
 	case 200:
-		in.Orders = append(in.Orders, Order{DropCourse, by, "", 0}, Order{DropCourse, by, "", 0})
+		in.Orders = append(in.Orders, Order{DropCourse, by, "", -Crossing, ""}, Order{DropCourse, by, "", -Crossing, ""})
 	case 300:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, 0}, Order{LeaveNow, by, PlanetF, 0})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, ""}, Order{LeaveNow, by, PlanetF, -Crossing, ""})
 	case soon:
-		in.Orders = append(in.Orders, Order{LeaveNow, by, PlanetF, 0}, Order{ChooseCourse, by, PlanetC, 0})
+		in.Orders = append(in.Orders, Order{LeaveNow, by, PlanetF, -Crossing, ""}, Order{ChooseCourse, by, PlanetC, -Crossing, ""})
 	case 2000:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetG, reached})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetG, soon, ""})
+	case 400:
+		in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: by, Speed: Slow}, Order{Kind: SetSpeed, By: by, Speed: Slow})
+	case 1700, 1800, 2100, 6000, 9000: // on the way, some too soon
+		in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: by, Speed: Speeds[tick/100%3]})
 	}
 	return in
 }
@@ -75,21 +79,23 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 	want, journal := live(first, 20_000, story)
 
 	inputs, watched := map[int64]Input{}, false
-	var stop int64
+	stop := int64(-Crossing)
 	var next Planet
 	for _, e := range journal {
 		in := inputs[e.Tick]
 		switch e.Kind {
 		case CourseChosen:
 			next = e.Planet
-			in.Orders = append(in.Orders, Order{ChooseCourse, e.By, next, stop})
+			in.Orders = append(in.Orders, Order{ChooseCourse, e.By, next, stop, ""})
 		case CourseDropped:
-			in.Orders = append(in.Orders, Order{DropCourse, e.By, "", stop})
+			in.Orders = append(in.Orders, Order{DropCourse, e.By, "", stop, ""})
+		case SpeedSet:
+			in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: e.By, Speed: e.Speed})
 		case ArkLeft:
 			if e.Why == ByPlayer {
-				in.Orders = append(in.Orders, Order{LeaveNow, e.By, next, stop})
+				in.Orders = append(in.Orders, Order{LeaveNow, e.By, next, stop, ""})
 			}
-			stop = e.Tick + Crossing
+			stop = e.Tick
 		case VigilLifted:
 			in.Orders = append(in.Orders, Order{Kind: LiftVigil, By: e.By})
 		case VigilRestored:

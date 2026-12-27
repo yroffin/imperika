@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import type { SeenCourse, SeenSpeed } from './api/contract'
 import { t } from './i18n'
 
 it('tells the time aboard', () => {
@@ -22,10 +23,10 @@ it('tells the keys as they are', () => {
 })
 it('tells who goes where', () => {
   const choice = { who: { name: '', robot: 7 }, room: 'greenhouse' } as const
-  expect(t.admin.told({ kind: 'room_chosen', choice, who: null, planet: null })).toBe('Robot 7 choisit la serre')
-  expect(t.admin.told({ kind: 'day_began', choice: null, who: null, planet: null })).toBe('Un nouveau jour commence')
-  expect(t.admin.told({ kind: 'morale_low', choice: null, who: { name: 'Anouk', robot: 0 }, planet: null })).toBe('Anouk perd le moral')
-  expect(t.admin.told({ kind: 'morale_back', choice: null, who: { name: 'Anouk', robot: 0 }, planet: null })).toBe('Anouk reprend le moral')
+  expect(t.admin.told({ kind: 'room_chosen', choice, who: null, planet: null, speed: null })).toBe('Robot 7 choisit la serre')
+  expect(t.admin.told({ kind: 'day_began', choice: null, who: null, planet: null, speed: null })).toBe('Un nouveau jour commence')
+  expect(t.admin.told({ kind: 'morale_low', choice: null, who: { name: 'Anouk', robot: 0 }, planet: null, speed: null })).toBe('Anouk perd le moral')
+  expect(t.admin.told({ kind: 'morale_back', choice: null, who: { name: 'Anouk', robot: 0 }, planet: null, speed: null })).toBe('Anouk reprend le moral')
   expect(t.name({ name: 'Anouk', robot: 0 })).toBe('Anouk')
   expect((['stays', 'walks', 'eats', 'sleeps'] as const).map(t.crew.activity)).toEqual(['Reste sur place', 'Marche', 'Mange', 'Dort'])
   expect(t.crew.points(62)).toBe('62 / 100')
@@ -35,12 +36,12 @@ it('tells who goes where', () => {
 it('tells where the ark is, and where it goes', () => {
   expect(t.voyage({ planet: 'b', left: null })).toBe('Près de HD 110067 b')
   expect(t.voyage({ planet: 'c', left: 2832 })).toBe('Vers HD 110067 c, arrivée dans 47 min 12')
-  expect(t.admin.told({ kind: 'ark_left', choice: null, who: null, planet: 'b' })).toBe('L’arche quitte HD 110067 b')
-  expect(t.admin.told({ kind: 'ark_arrived', choice: null, who: null, planet: 'g' })).toBe('L’arche atteint HD 110067 g')
+  expect(t.admin.told({ kind: 'ark_left', choice: null, who: null, planet: 'b', speed: null })).toBe('L’arche quitte HD 110067 b')
+  expect(t.admin.told({ kind: 'ark_arrived', choice: null, who: null, planet: 'g', speed: null })).toBe('L’arche atteint HD 110067 g')
   expect(t.admin.kind('ark_left')).toBe('L’arche quitte une planète')
 })
 it('tells the course', () => {
-  const course = { stop: 0, next: null, open: [], departs: 7200, leaving: 'no_course', wait: 0 } as const
+  const course = { stop: 0, next: null, open: [], departs: 7200, leaving: 'no_course', wait: 0, speed: 'cruise', speeds: [] } as const
   const beside = { planet: 'b', left: null } as const
   expect(t.next('e')).toBe('Ensuite : HD 110067 e')
   expect(t.course.departs(course, beside)).toBe('Départ dans 2 h 00, vers une planète tirée au sort.')
@@ -50,9 +51,22 @@ it('tells the course', () => {
   expect(t.course.leaving(course)).toContain('choisissez d’abord une planète')
   expect(t.course.leaving({ ...course, leaving: 'too_soon', wait: 724 })).toBe('Partir maintenant : possible dans 12 min 04.')
   expect([t.course.size, t.course.rank].map((tell) => tell({ planet: 'c', rank: 2, size: 2.388 }))).toEqual(['2,4 fois la Terre', '2e depuis l’étoile'])
-  const event = { choice: null, who: null, planet: 'e' } as const
+  const event = { choice: null, who: null, planet: 'e', speed: null } as const
   expect(t.admin.told({ ...event, kind: 'course_chosen' })).toBe('Cap choisi : HD 110067 e')
   expect(t.admin.told({ ...event, kind: 'course_dropped' })).toBe('Cap abandonné : HD 110067 e')
   expect(t.admin.cause({ why: 'player', by: 'a@example.com' })).toBe('décision de a@example.com')
   expect(t.help).toContain('V : voir la planète.')
+})
+it('tells the speeds, and why they cannot change', () => {
+  const course = (slow: SeenSpeed['throttle'], fast: SeenSpeed['throttle'], wait = 0, other = wait): SeenCourse => ({
+    stop: 0, next: null, open: [], departs: 0, leaving: 'under_way', wait: 0, speed: 'cruise',
+    speeds: [{ speed: 'slow', throttle: slow, wait }, { speed: 'cruise', throttle: 'same', wait: 0 }, { speed: 'fast', throttle: fast, wait: other }],
+  })
+  expect([5760, 2880, 1440].map(t.course.lasts)).toEqual(['96 min', '48 min', '24 min'])
+  expect(t.course.throttled(course('free', 'free'))).toBe('')
+  expect(t.course.throttled(course('bow_turns', 'bow_turns', 42))).toBe('L’arche tourne, réessayez dans 42 s.')
+  expect(t.course.throttled(course('engines_rest', 'engines_rest', 252))).toBe('Les moteurs seront prêts dans 4 min 12.')
+  expect(t.course.throttled(course('free', 'nears_arrival', 0, 200))).toBe('Rapide : Trop près de l’arrivée, attendez 3 min 20.')
+  expect(t.course.throttled(course('engines_rest', 'nears_arrival', 10, 200))).toBe('Lente : Les moteurs seront prêts dans 10 s. Rapide : Trop près de l’arrivée, attendez 3 min 20.')
+  expect(t.admin.told({ kind: 'speed_set', choice: null, who: null, planet: null, speed: 'fast' })).toBe('Vitesse changée : rapide')
 })

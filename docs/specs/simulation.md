@@ -16,21 +16,29 @@
 
 - The ark is in a real system: the star HD 110067, 105 light-years from the Sun, and its six planets, named b to g from
   the closest to the farthest. It never lands nor enters an atmosphere.
-- It stays 5 days beside a planet, then takes 2 days to reach another: 2 hours and 48 minutes of real time in all. Watched
+- It stays 5 days beside a planet, then takes 2 days to reach another at cruise: 2 hours and 48 minutes of real time in all. Watched
   or not, it goes on alone: nothing aboard depends on where the ark is.
 - **Course**: a player may choose the next planet, among the five others than the one the ark is beside, or goes to. They may
   change it or take it back until the departure. During a voyage, the choice is for the stop after: nothing changes the voyage
   under way. At the departure the choice is used up. Without one, the planet is drawn by chance.
 - **Leaving at once**: a player may, once a planet is chosen and 1 day has passed beside the present one. Nothing else shortens a
   stay, and nothing makes it longer.
-- There is one choice for all, kept when the players leave and when the server stops. The last order wins.
-- A player acts by an order, obeyed at the next tick. It tells for which stop it is, and leaving at once also tells to which
-  planet: when the ark has left meanwhile, or the choice has changed, it does nothing. One that changes nothing leaves no event.
+- **Speed**: a whole voyage takes 4 days when slow, 2 at cruise, 1 when fast and 6 hours when ultra: 96, 48, 24 and 6 minutes of real time. A player may
+  set it, beside a planet as well as on the way. It stays for the next voyages, until someone changes it. A new world is at cruise. Only the ark
+  changes its speed: time aboard, stays, needs and steps do not.
+- On the way, a change only acts on what is left of the voyage: 1 day left at cruise becomes 12 hours when fast, 2 days when slow, in whole
+  minutes aboard.
+- On the way, it is not possible in the first hour of the voyage, when the bow turns; nor less than 6 hours after the last change of this
+  voyage, for the engines; nor when less than 2 hours are left, or would be left. Then one waits for the arrival. Beside a planet, nothing limits it.
+- There is one choice of course and one speed for all, kept when the players leave and when the server stops. The last order wins.
+- A player acts by an order, obeyed at the next tick. One about the course tells for which stop it is, and leaving at once also
+  tells to which planet: when the ark has left meanwhile, or the choice has changed, it does nothing. A change of speed on the way moves the
+  arrival, not the stop. An order that changes nothing leaves no event.
 - Leaving and arriving are events, with the planet left or reached. Their cause: it was due, or a player for a departure at
-  once. Choosing and taking back are events too, with the planet and the player.
+  once. Choosing and taking back are events too, with the planet and the player, and so is a change of speed, with the speed and the player.
 - A new world starts beside planet b, and leaves 5 days later. So does a world saved before there were voyages, 5 days
   after the tick it was saved at: it loses nothing.
-- The world only knows its last two voyages: from which planet, to which one, and the ticks of departure and arrival, and the planet chosen for the next one. Where the
+- The world only knows its last two voyages: from which planet, to which one, and the ticks of departure and arrival, the changes of speed of the last one, the speed, and the planet chosen for the next one. Where the
   ark, the star and the planets are is computed from the tick to be shown, never saved, and no rule uses it.
 
 ### Where things are
@@ -45,4 +53,6 @@
 - The ark is on the straight line between the two planets, which moves with them: so it leaves one and joins the other gently,
   although they never stop. When that line passes within 3 radii of the centre of the star, about once in 20, it is bent
   around it. The bow does not follow the bend.
+- After a change of speed, the ark goes on from where it is, and joins its new pace, way and bow in 30 minutes aboard: the planets move,
+  so another arrival is another place to reach. Near the star, it goes on around it by the same side, never within 3 radii.
 - The ark is always above the plane of the planets, by more than 3 radii of any of them: none is ever in the way.

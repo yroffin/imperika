@@ -230,7 +230,7 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat4), &old))
 	kept := world
-	kept.Voyage = domain.Voyage{}
+	kept.Voyage, kept.Speed = domain.Voyage{}, ""
 	if !reflect.DeepEqual(kept, old) {
 		t.Error("something was lost")
 	}
@@ -273,6 +273,7 @@ func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
 	must(t, err)
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat5), &old))
+	old.Speed = domain.Cruise
 	if !found || saved.World.Next != "" || !saved.World.UnderWay() || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("it goes on with its voyage, with no choice made: %q, %+v", saved.World.Next, saved.World.Voyage)
 	}
@@ -289,6 +290,50 @@ func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
 	events, err := store.Events(ctx, math.MaxInt64, 100, true)
 	must(t, err)
 	if !reflect.DeepEqual(events, latestFirst(told)) || !slices.ContainsFunc(events, func(e domain.Event) bool { return e.Kind == domain.CourseChosen && e.By == "p@example.com" }) {
+		t.Errorf("got %+v", events)
+	}
+}
+
+//go:embed testdata/world-format-6.json
+var worldFormat6 string
+
+func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 6)
+	record.Set("reached", time.Date(2026, 12, 28, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat6)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat6), &old))
+	due := old.Voyage.Arrives
+	old.Speed = domain.Cruise
+	if !found || !reflect.DeepEqual(saved.World, old) || old.Next != domain.PlanetD {
+		t.Errorf("nothing else may change: %q, %+v", saved.World.Speed, saved.World.Voyage)
+	}
+	world := saved.World
+	for world.UnderWay() {
+		world, _ = domain.Step(world, domain.Input{})
+	}
+	if world.Tick != due {
+		t.Errorf("arrived at %d, due at %d", world.Tick, due)
+	}
+
+	// A change on the way is found again after a stop, and so is its event.
+	fast, told := domain.Step(saved.World, domain.Input{Orders: []domain.Order{{Kind: domain.SetSpeed, By: "p@example.com", Speed: domain.Fast}}})
+	must(t, store.Save(ctx, domain.Saved{World: fast, At: saved.At}, told))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if len(fast.Changes) != 1 || !reflect.DeepEqual(again.World, fast) {
+		t.Errorf("saved again, it differs: %+v", again.World.Changes)
+	}
+	events, err := store.Events(ctx, math.MaxInt64, 100, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(told)) || !slices.ContainsFunc(events, func(e domain.Event) bool { return e.Kind == domain.SpeedSet && e.Speed == domain.Fast }) {
 		t.Errorf("got %+v", events)
 	}
 }

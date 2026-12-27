@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { pb, routes, sayPresent } from './client'
-import type { Deck, KnownPlanet, News, Seen, SeenPerson, SeenSky } from './contract'
+import type { Deck, KnownPlanet, KnownSpeed, News, Seen, SeenPerson, SeenSky } from './contract'
 import { follow as followCrew } from './crew'
 import { waitAfter } from '../retry'
 import { reader } from './stream'
@@ -14,6 +14,8 @@ export interface Live {
   deck: Deck | null
   /** What never changes of the planets, from the closest to their star. */
   planets: readonly KnownPlanet[]
+  /** What never changes of the speeds, from the slowest. */
+  speeds: readonly KnownSpeed[]
   /** The star and the planets around the ark. */
   sky: SeenSky | null
   /** Everyone aboard. */
@@ -35,7 +37,7 @@ interface Options {
 
 /** Follows the world, and comes back by itself when the link is lost. */
 export function useLive({ as, ...options }: Options): Live {
-  const [live, setLive] = useState<Live>({ seen: null, deck: null, planets: [], sky: null, crew: [], connected: false })
+  const [live, setLive] = useState<Live>({ seen: null, deck: null, planets: [], speeds: [], sky: null, crew: [], connected: false })
   const calls = useRef(options)
   useEffect(() => { calls.current = options })
 

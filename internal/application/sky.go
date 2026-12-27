@@ -23,9 +23,11 @@ const (
 	moored = 12
 	// clearance is how close the ark comes to the centre of the star, in radii: a little more than the 3 promised.
 	clearance = 3.2
+	// closest is how close it may ever be, whatever the way: see spared.
+	closest = 3.02
 	// bent is how long the way around the star is, on each side, in radii. All the planets are farther than that.
 	bent = 15
-	// turning is the ticks the bow takes to turn, at the departure.
+	// turning is the ticks the bow takes to turn, at the departure and after a change of speed.
 	turning = 30
 )
 
@@ -119,16 +121,21 @@ func planetAt(p domain.Planet, tick float64) place {
 }
 
 // heading is where the bow points once turned: along the way as it is at the arrival, when both planets have moved.
-func heading(v domain.Voyage) float64 {
-	way := planetAt(v.To, float64(v.Arrives)).plus(planetAt(v.From, float64(v.Arrives)), -1)
+func heading(from, to domain.Planet, arrives int64) float64 {
+	way := planetAt(to, float64(arrives)).plus(planetAt(from, float64(arrives)), -1)
 	return math.Atan2(way.z, way.x)
 }
 
 // mooring is where the ark stays beside a planet, with this bow.
 func mooring(p domain.Planet, bow, tick float64) place {
+	return planetAt(p, tick).plus(moor(p, bow), 1)
+}
+
+// moor is the same, from the planet: it does not move.
+func moor(p domain.Planet, bow float64) place {
 	sin, cos := math.Sincos(bow)
 	side := place{beside.X*cos - beside.Z*sin, beside.Y, beside.X*sin + beside.Z*cos}
-	return planetAt(p, tick).plus(side, -moored*orbits[p].radius*earthRadius)
+	return place{}.plus(side, -moored*orbits[p].radius*earthRadius)
 }
 
 // gently goes from 0 to 1, without a jolt at either end.
@@ -137,72 +144,133 @@ func gently(done float64) float64 {
 	return done * done * done * (done*(6*done-15) + 10)
 }
 
-// bowAt gives the bow at the tick of the world, and where it turns to.
+// bowAt gives the bow at the tick of the world, and where it turns to: after a departure, and after a change of speed.
 func bowAt(w domain.World) (now, bound float64) {
-	bound = heading(w.Voyage)
-	if since := w.Tick - w.Voyage.Left; w.UnderWay() && since < turning {
-		from := heading(w.Before)
-		now = from + math.Remainder(bound-from, 2*math.Pi)*gently(float64(since)/turning) // the short way
-		return now, bound
+	bound = heading(w.Voyage.From, w.Voyage.To, w.Voyage.Arrives)
+	from, turns := heading(w.Before.From, w.Before.To, w.Before.Arrives), w.Voyage.Left
+	if n := len(w.Changes); n > 0 {
+		from, turns = heading(w.Voyage.From, w.Voyage.To, w.Changes[n-1].Arrives), w.Changes[n-1].At
+	}
+	if since := w.Tick - turns; w.UnderWay() && since < turning {
+		return from + math.Remainder(bound-from, 2*math.Pi)*gently(float64(since)/turning), bound // the short way
 	}
 	return bound, bound
 }
 
-// line tells where the ark would be at a tick if nothing were in the way: on the straight line between the two planets,
-// which moves with them. So it leaves one and joins the other gently, although they never stop.
-func line(w domain.World) func(tick float64) place {
-	v, before, bound := w.Voyage, heading(w.Before), heading(w.Voyage)
-	return func(tick float64) place {
-		from, to := mooring(v.From, before, tick), mooring(v.To, bound, tick)
-		return from.plus(to.plus(from, -1), gently((tick-float64(v.Left))/float64(v.Arrives-v.Left)))
-	}
+// way is the one of a voyage at one speed, all along: as if it had always been this one.
+type way struct {
+	from, to domain.Planet
+	// leaves and joins are where the ark is beside each, from the planet.
+	leaves, joins place
+	left, arrives float64
+	// Around the star: how far aside, the most at the closest. A length of 0 when nothing is in the way.
+	closest, aside place
+	shift          float64
 }
 
-// arkAt gives where the ark is at the tick of the world. Only the star can be in the way: the ark is always higher
-// above the planets than 3 of their radii.
-func arkAt(w domain.World) place {
-	tick := float64(w.Tick)
-	if !w.UnderWay() {
-		return mooring(w.Voyage.To, heading(w.Voyage), tick)
+// line tells where the ark would be at a tick if nothing were in the way: on the straight line between the two planets,
+// which moves with them. So it leaves one and joins the other gently, although they never stop.
+func (y way) line(tick float64) place {
+	from, to := planetAt(y.from, tick).plus(y.leaves, 1), planetAt(y.to, tick).plus(y.joins, 1)
+	return from.plus(to.plus(from, -1), gently((tick-y.left)/(y.arrives-y.left)))
+}
+
+func (y way) at(tick float64) place {
+	at := y.line(tick)
+	if y.shift == 0 {
+		return at
 	}
-	on := line(w)
-	at := on(tick)
+	apart := at.plus(y.closest, -1).length() / (bent * starRadius)
+	if apart >= 1 {
+		return at
+	}
+	share := 1 - apart*apart
+	return at.plus(y.aside, y.shift*share*share*share)
+}
+
+// wayAfter gives the way of the voyage after some of its changes of speed. Only the star can be in the way: the ark is
+// always higher above the planets than 3 of their radii.
+func wayAfter(w domain.World, changes int) way {
+	arrives, speed := w.Voyage.Arrives, w.Speed
+	if changes < len(w.Changes) {
+		arrives, speed = w.Changes[changes].Arrives, w.Changes[changes].Speed
+	}
+	from, to := w.Voyage.From, w.Voyage.To
+	y := way{from: from, to: to, leaves: moor(from, heading(w.Before.From, w.Before.To, w.Before.Arrives)),
+		joins: moor(to, heading(from, to, arrives)), left: float64(arrives - speed.Lasts()), arrives: float64(arrives)}
 	// Where the line comes closest to the star: roughly, then between the two neighbours.
-	const step = 30
-	left, arrives := float64(w.Voyage.Left), float64(w.Voyage.Arrives)
-	best, nearest := left, math.Inf(1)
-	for t := left; t <= arrives; t += step {
-		if far := on(t).length(); far < nearest {
+	const steps = 96
+	step := (y.arrives - y.left) / steps
+	best, nearest := y.left, math.Inf(1)
+	for i := range steps + 1 {
+		t := y.left + float64(i)*step
+		if far := y.line(t).length(); far < nearest {
 			best, nearest = t, far
 		}
 	}
 	if nearest > bent*starRadius {
-		return at
+		return y
 	}
 	low, high := best-step, best+step
 	for high-low > 0.01 {
 		third := (high - low) / 3
-		if on(low+third).length() < on(high-third).length() {
+		if y.line(low+third).length() < y.line(high-third).length() {
 			high -= third
 		} else {
 			low += third
 		}
 	}
 	best = (low + high) / 2
-	closest := on(best)
-	missing := clearance*starRadius - closest.length()
-	apart := at.plus(closest, -1).length() / (bent * starRadius)
-	if missing <= 0 || apart >= 1 {
+	y.closest = y.line(best)
+	// Aside, away from the star. Not from its centre: the line may go right through it.
+	along := y.line(best+1).plus(y.line(best-1), -1)
+	aside := place{-along.z, 0, along.x}
+	if aside.x*y.closest.x+aside.z*y.closest.z < 0 {
+		aside = place{along.z, 0, -along.x}
+	}
+	shift := clearance*starRadius - y.closest.length()
+	if changes > 0 {
+		// Near the star, the ark stays on the side it is on: going to the other one would lead through it. Elsewhere, the
+		// way before is not looked for: it is what costs the most.
+		if tick := float64(w.Changes[changes-1].At); y.line(tick).length() < 2*bent*starRadius {
+			if was := wayAfter(w, changes-1).at(tick); was.x*aside.x+was.z*aside.z < 0 {
+				aside, shift = place{-aside.x, 0, -aside.z}, clearance*starRadius+y.closest.length()
+			}
+		}
+	}
+	if shift > 0 {
+		y.aside, y.shift = aside, shift/aside.length()
+	}
+	return y
+}
+
+// arkAt gives where the ark is at the tick of the world.
+func arkAt(w domain.World) place {
+	tick := float64(w.Tick)
+	if !w.UnderWay() {
+		return mooring(w.Voyage.To, heading(w.Voyage.From, w.Voyage.To, w.Voyage.Arrives), tick)
+	}
+	n := len(w.Changes)
+	at := wayAfter(w, n).at(tick)
+	if n > 0 {
+		// After a change of speed, from the way before to the new one: at the change, as much of both is made.
+		if since := w.Tick - w.Changes[n-1].At; since < turning {
+			was := wayAfter(w, n-1).at(tick)
+			at = was.plus(at.plus(was, -1), gently(float64(since)/turning))
+		}
+	}
+	return spared(at)
+}
+
+// spared keeps the ark from coming too close to the star, by pushing it away without a jolt. Between two ways around it, one
+// fast and one slow, it would cut the corner. Farther than a few radii, nothing changes.
+func spared(at place) place {
+	const sharp = 32
+	far := at.length() / starRadius
+	if far > 2*closest {
 		return at
 	}
-	// Aside, away from the star. Not from its centre: the line may go right through it.
-	way := on(best+1).plus(on(best-1), -1)
-	aside := place{-way.z, 0, way.x}
-	if aside.x*closest.x+aside.z*closest.z < 0 {
-		aside = place{way.z, 0, -way.x}
-	}
-	share := 1 - apart*apart
-	return at.plus(aside, missing*share*share*share/aside.length())
+	return place{}.plus(at, math.Pow(math.Pow(far, sharp)+math.Pow(closest, sharp), 1.0/sharp)/far)
 }
 
 func seeSky(w domain.World) SeenSky {

@@ -41,6 +41,16 @@ export interface SeenVoyage {
 
 export type Leaving = 'ready' | 'under_way' | 'no_course' | 'too_soon'
 
+export type Speed = 'slow' | 'cruise' | 'fast' | 'ultra'
+
+export type Throttle = 'free' | 'same' | 'bow_turns' | 'engines_rest' | 'nears_arrival'
+
+export interface SeenSpeed {
+  readonly speed: Speed
+  readonly throttle: Throttle
+  readonly wait: number
+}
+
 export interface SeenCourse {
   readonly stop: number
   readonly next: Planet | null
@@ -48,6 +58,8 @@ export interface SeenCourse {
   readonly departs: number
   readonly leaving: Leaving
   readonly wait: number
+  readonly speed: Speed
+  readonly speeds: readonly SeenSpeed[]
 }
 
 export interface Seen {
@@ -69,6 +81,11 @@ export interface KnownPlanet {
   readonly planet: Planet
   readonly rank: number
   readonly size: number
+}
+
+export interface KnownSpeed {
+  readonly speed: Speed
+  readonly lasts: number
 }
 
 export interface Direction {
@@ -131,11 +148,12 @@ export interface Welcome {
   readonly seen: Seen
   readonly deck: Deck
   readonly planets: readonly KnownPlanet[]
+  readonly speeds: readonly KnownSpeed[]
   readonly sky: SeenSky
   readonly crew: readonly SeenPerson[]
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set'
 
 export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company'
 
@@ -153,6 +171,7 @@ export interface Told {
   readonly choice: Choice | null
   readonly who: Who | null
   readonly planet: Planet | null
+  readonly speed: Speed | null
 }
 
 export interface News {
@@ -174,7 +193,7 @@ export interface Forecast {
   readonly counts: readonly Count[]
 }
 
-export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now'
+export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed'
 
 export interface OrderRequest {
   readonly kind: OrderKind
@@ -184,6 +203,7 @@ export interface CourseRequest {
   readonly kind: OrderKind
   readonly planet: Planet | null
   readonly stop: number
+  readonly speed: Speed | null
 }
 
 export interface ForecastRequest {
