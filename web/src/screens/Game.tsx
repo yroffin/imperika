@@ -33,8 +33,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
-      const { live: { seen, crew, connected }, chosen } = last.current
-      if (seen) view.show(seen.vigil, crew, chosen, portrait.current, connected, Math.max(0, now - before) / 1000)
+      const { live: { seen, sky, crew, connected }, chosen } = last.current
+      if (seen && sky) view.show(seen, sky, crew, chosen, portrait.current, connected, Math.max(0, now - before) / 1000)
       before = now
       request = requestAnimationFrame(image)
     })
@@ -57,6 +57,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
         <div className="panel">
           {seen && <span className="figures">{t.time(seen.time)}</span>}
           {seen && connected && <span className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</span>}
+          {seen && connected && <span className="figures">{t.voyage(seen.voyage)}</span>}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
         {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}

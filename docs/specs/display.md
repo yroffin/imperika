@@ -6,12 +6,22 @@
   with a line of lit portholes, a belly that narrows under the deck. The bow is drawn out to a prow, the stern is almost
   flat. The metal catches the light. It never hides the inside, and one cannot walk on it.
 - **Under way**: streaks of dust go by around and under the ship, from its bow, at the end of the larger x, to its stern,
-  always at the same speed. They never cross the ship nor the Vigil, and the far stars stay still. It is only shown: the
-  world knows no speed nor course. Nothing goes by with reduced motion, nor while the link is lost.
-- **Sky**: the real stars that a naked eye would see from a fixed place, 100 light-years from the Sun towards Orion. The Sun is
+  always at the same speed. They never cross the ship nor the Vigil. They only go by during a voyage: beside a planet, they
+  are still. It is only shown: the world knows no speed. Nothing goes by with reduced motion, nor while the link is lost.
+- **Sky**: the real stars that a naked eye would see from the star HD 110067, 105 light-years from the Sun. The Sun is
   too faint to be among them. The brighter a star, the larger and brighter it is drawn, from blue to orange, white when its
-  tint is unknown. The sky turns with the camera and never moves otherwise. The deck shows without waiting for it: until it is
+  tint is unknown. The sky turns with the camera, and when the bow of the ark turns. The deck shows without waiting for it: until it is
   there, the background is plain. If it cannot be loaded, the page tries again as it does for the link, without a message.
+- **Star and planets**: seen from where the ark is, in front of the stars, at their true sizes, but never smaller than a bright
+  star. Beside a planet, it is a disc of about 10 degrees, under the horizon of the deck. In the view of the opening on a
+  wide screen, it is whole, at the lower left, and neither the ship nor a panel hides it. From afar it is a bright point. It
+  grows as the ark comes, and shrinks as it leaves.
+- The star and the far planets are at the horizon: one sees them by tilting the view close to the floor, and the planet to reach
+  by looking towards the bow.
+- The six planets look different, and always the same. How the real ones look is not known. Each has a lit side, towards
+  its star, and a dark one, which can still be told from the sky. The light on the deck does not change.
+- The star, the planets and the sky slide from one tick to the next. With reduced motion, they go there at once, and the bow turns at
+  once at the departure. When the page opens, comes back or misses ticks, they are put where they are.
 - **Crew**: everyone aboard stands on their cell. Humans are adults of about 1.70 m, with a face, hands, and a suit, a skin, a
   hair and a haircut of their own, always the same: the 12 aboard all look different. All wear the same ivory work suit:
   charcoal forearms, knees and sides, a dark harness and belt, dark boots, a small lit box on the chest, a hard backpack.
@@ -43,7 +53,7 @@
   the view of the opening back.
 - **Vigil**: a pale glow of facets surrounds the deck while it guards, and fades as it goes.
 - **Panels**: name and version on the left; day, hour and Vigil on the right, with the time left before it comes
-  or goes; the keys at the bottom.
+  or goes; there too, the planet the ark is beside, or the one it goes to and the time left, in real time as for the Vigil; the keys at the bottom.
 - **Link**: the page opens on the panels, and the deck shows once the server has answered. When the link is
   lost, the last world stays on screen, still, and a message says so. The page tries again by itself, after 1
   second, then less and less often, every 15 seconds at most.

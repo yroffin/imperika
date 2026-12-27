@@ -55,8 +55,12 @@ it('sees Sirius as the brightest star from the Sun, and the belt of Orion almost
   expect(degrees(one, other)).toBeGreaterThan(2)
   expect(degrees(one, middle) + degrees(middle, other) - degrees(one, other)).toBeLessThan(0.05)
 })
-it('puts the ark 100 light-years from the Sun, which is too faint to be seen from there', () => {
-  expect(Math.hypot(...script.ARK) * 3.26156).toBeCloseTo(100, 6)
+it('puts the ark at HD 110067, 105 light-years from the Sun, which is too faint to be seen from there', () => {
+  const [x, y, z] = script.ARK
+  expect(Math.hypot(x, y, z)).toBeCloseTo(32.1585, 6)
+  // As the NASA Exoplanet Archive gives it, in degrees.
+  expect((Math.atan2(y, x) * 180) / Math.PI + 360).toBeCloseTo(189.8396, 3)
+  expect((Math.asin(z / Math.hypot(x, y, z)) * 180) / Math.PI).toBeCloseTo(20.0278, 3)
   const names = script.seenFrom(script.ARK, stars).map(({ name }) => name)
   expect(names).toContain('Rigel')
   expect(names).not.toContain('Sol')
@@ -73,6 +77,11 @@ it('turns the sky with the ark, without a mirror', () => {
   const [d, e, f] = [a, b, c].map(script.aboard) as [Three, Three, Three]
   expect(degrees(d, e)).toBeCloseTo(degrees(a, b), 5)
   expect(dot(cross(d, e), f)).toBeCloseTo(dot(cross(a, b), c), 5)
+})
+it('has the Sun in the plane of the orbits, along x', () => {
+  const sun = script.aboard(script.ARK.map((one) => -one / Math.hypot(...script.ARK)) as Three)
+  expect(sun[0]).toBeCloseTo(1, 9)
+  expect(sun[1]).toBeCloseTo(0, 9)
 })
 it('goes from blue to orange, white when the tint is unknown', () => {
   expect([-0.4, 0.4, 2.5, null].map(script.tintOf)).toEqual([0, 0.5, 1, 0.5])
@@ -105,7 +114,7 @@ it('is one draw call in the colours of the theme, where light makes a star large
   for (const name of asked) expect(theme).toContain(`--color-${name}:`)
   expect(sky.material.vertexShader).toMatch(/gl_PointSize = [^;]*\+[^;]*light/)
   expect(sky.material.vertexShader).toMatch(/vColour = vec4\([^;]*\+[^;]*light/)
-  expect(Object.keys(sky.material.uniforms)).toEqual(['ratio', 'blue', 'white', 'orange']) // no time: it never moves
+  expect(Object.keys(sky.material.uniforms)).toEqual(['ratio', 'blue', 'white', 'orange']) // no time: it never moves by itself
 })
 it('refuses a file that is missing, cut or something else', async () => {
   expect(() => readSky(new TextEncoder().encode('<!doctype html>').buffer as ArrayBuffer)).toThrow('not a file of stars')

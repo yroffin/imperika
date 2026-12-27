@@ -10,7 +10,16 @@ type Seen struct {
 	Time  domain.ShipTime `json:"time"`
 	Vigil SeenVigil       `json:"vigil"`
 	// Watched is true while a player looks.
-	Watched bool `json:"watched"`
+	Watched bool       `json:"watched"`
+	Voyage  SeenVoyage `json:"voyage"`
+}
+
+// SeenVoyage tells where the ark is.
+type SeenVoyage struct {
+	// Planet is the one it goes to, or the one it is beside.
+	Planet domain.Planet `json:"planet"`
+	// Left is the number of ticks before it arrives, null beside a planet.
+	Left *int `json:"left"`
 }
 
 // SeenVigil is the Vigil, with what a page needs to tell it.
@@ -27,13 +36,15 @@ type SeenVigil struct {
 type Welcome struct {
 	Seen Seen        `json:"seen"`
 	Deck domain.Deck `json:"deck"`
+	Sky  SeenSky     `json:"sky"`
 	// Crew is everyone aboard.
 	Crew []SeenPerson `json:"crew"`
 }
 
 // News is sent after each tick.
 type News struct {
-	Seen Seen `json:"seen"`
+	Seen Seen    `json:"seen"`
+	Sky  SeenSky `json:"sky"`
 	// Events is what happened, for the admins only: always empty for a player.
 	Events []Told `json:"events"`
 	// Crew is those who changed.
@@ -115,6 +126,8 @@ type Told struct {
 	Choice *Choice `json:"choice"`
 	// Who is whose morale changed, null for the rest.
 	Who *domain.Who `json:"who"`
+	// Planet is the one left or reached, null for the rest.
+	Planet *domain.Planet `json:"planet"`
 }
 
 // Choice is the room someone goes to.
@@ -132,6 +145,8 @@ func tell(events []domain.Event) []Told {
 			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
 		case domain.MoraleLow, domain.MoraleBack:
 			out[i].Who = &e.Who
+		case domain.ArkLeft, domain.ArkArrived:
+			out[i].Planet = &e.Planet
 		}
 	}
 	return out
@@ -160,7 +175,11 @@ type Count struct {
 
 func see(w domain.World) Seen {
 	seen := Seen{Tick: w.Tick, Time: domain.TimeAt(w.Tick), Watched: w.Watched,
-		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}}
+		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, Voyage: SeenVoyage{Planet: w.Voyage.To}}
+	if w.UnderWay() {
+		arrives := int(w.Voyage.Arrives - w.Tick)
+		seen.Voyage.Left = &arrives
+	}
 	left, due := w.Vigil.Left()
 	if due {
 		seen.Vigil.Left = &left

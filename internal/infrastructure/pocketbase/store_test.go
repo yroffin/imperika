@@ -128,6 +128,7 @@ func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
 	kept := saved.World
 	kept.Crew, kept.Random = nil, old.Random // the lots drawn for the crew
 	old.Deck = domain.FirstDeck()
+	old = domain.Moor(old)
 	if !reflect.DeepEqual(kept, old) {
 		t.Errorf("something was lost: %+v", kept)
 	}
@@ -155,8 +156,8 @@ func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
 	var want domain.World
 	must(t, json.Unmarshal([]byte(worldFormat2), &want))
 	want.Deck = domain.FirstDeck()
-	if !found || !reflect.DeepEqual(saved.World, domain.GiveNeeds(want)) {
-		t.Errorf("only the deck and the needs must change: %+v", saved.World)
+	if !found || !reflect.DeepEqual(saved.World, domain.Moor(domain.GiveNeeds(want))) {
+		t.Errorf("only the deck, the needs and the voyage must change: %+v", saved.World)
 	}
 	walking := 0
 	for _, p := range saved.World.Crew {
@@ -203,8 +204,56 @@ func TestAWorldWithoutNeedsGetsThem(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat3), &old))
 	saved.World.Random = old.Random // the lots drawn for the needs
-	if !reflect.DeepEqual(saved.World, old) {
+	if !reflect.DeepEqual(saved.World, domain.Moor(old)) {
 		t.Error("something was lost")
+	}
+}
+
+//go:embed testdata/world-format-4.json
+var worldFormat4 string
+
+func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 4)
+	record.Set("reached", time.Date(2026, 12, 27, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat4)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	world := saved.World
+	if !found || world.UnderWay() || world.Voyage.To != domain.PlanetB || world.Voyage.Arrives != world.Tick {
+		t.Errorf("it must be beside planet b, just arrived: %+v", world.Voyage)
+	}
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat4), &old))
+	kept := world
+	kept.Voyage = domain.Voyage{}
+	if !reflect.DeepEqual(kept, old) {
+		t.Error("something was lost")
+	}
+
+	// It leaves 5 days later, and the planet is found again in the journal.
+	for range 5 * domain.TicksPerDay {
+		var told []domain.Event
+		world, told = domain.Step(world, domain.Input{})
+		if world.UnderWay() != (world.Tick == old.Tick+5*domain.TicksPerDay) {
+			t.Fatalf("under way at tick %d, from %d", world.Tick, old.Tick)
+		}
+		if !world.UnderWay() {
+			continue
+		}
+		must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told))
+		events, err := store.Events(ctx, math.MaxInt64, 100, true)
+		must(t, err)
+		if !reflect.DeepEqual(events, latestFirst(told)) || !slices.ContainsFunc(events, func(e domain.Event) bool { return e.Planet == domain.PlanetB }) {
+			t.Errorf("got %+v", events)
+		}
+	}
+	if again, _, err := store.Load(ctx); err != nil || !reflect.DeepEqual(again.World, world) {
+		t.Errorf("saved again, it differs: %v", err)
 	}
 }
 

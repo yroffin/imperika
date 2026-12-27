@@ -1,4 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, LineSegments, ShaderMaterial } from 'three'
+import type { SeenVoyage } from '../api/contract'
 import { themeColour } from './palette'
 
 /** How fast the ship seems to go, and how long a streak is, in tiles. */
@@ -19,6 +20,11 @@ export function grains(depth: number, chance: () => number = Math.random): { x: 
     const far = 1 + chance() ** 1.5 * (WIDE / wide - 1)
     return { x: chance() * LONG, y: -Math.sin(angle) * high * far, z: depth / 2 + Math.cos(angle) * wide * far }
   })
+}
+
+/** Tells whether the dust goes by: only on the way, and while the world is known to go on. */
+export function underWay(voyage: SeenVoyage, connected: boolean, reducedMotion: boolean): boolean {
+  return voyage.left !== null && connected && !reducedMotion
 }
 
 /** Dust going by, all in one draw call: the shader moves it. It is what tells that the ship is under way. */

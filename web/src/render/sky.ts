@@ -16,7 +16,7 @@ export function readSky(file: ArrayBuffer): BufferGeometry {
 
 export type Stars = Points<BufferGeometry, ShaderMaterial>
 
-/** All the stars, in one draw call. Nothing moves them: only the camera turns. */
+/** All the stars, in one draw call. They only turn as a whole, with the camera and with the bow. */
 export function starry(geometry: BufferGeometry, paint: Paint): Stars {
   const stars = new Points(geometry, new ShaderMaterial({
     uniforms: {

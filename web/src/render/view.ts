@@ -1,17 +1,19 @@
-import { AmbientLight, DirectionalLight, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Scene, WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { AmbientLight, DirectionalLight, Group, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Scene, WebGLRenderer, type WebGLRenderTarget } from 'three'
 import crewFile from './crew.glb?url'
 import skyFile from './sky.bin?url'
-import { CELLS_PER_TILE, type Deck, type SeenPerson, type SeenVigil } from '../api/contract'
+import { CELLS_PER_TILE, type Deck, type Seen, type SeenPerson, type SeenSky } from '../api/contract'
 import { insist } from '../retry'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
-import { Dust } from './dust'
-import { drag, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
+import { Drift } from './drift'
+import { Dust, underWay } from './dust'
+import { drag, FIELD, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
 import { hullGeometry } from './hull'
 import { themeColour } from './palette'
 import { bringPeople, type Clothed } from './people'
 import { nearest } from './pick'
+import { Planets } from './planets'
 import { Portrait } from './portrait'
 import { reflections, shining } from './shine'
 import { bringSky, type Stars } from './sky'
@@ -22,11 +24,14 @@ const STILL = 5
 /** Pixels around a body that still choose it: they are small on the screen. */
 const REACH = 12
 
-/** Space, plain until its stars are there. Its camera turns but never moves: they are too far for that. */
-function space(): { scene: Scene; camera: PerspectiveCamera } {
+/** Space, plain until its stars are there. Its camera turns but never moves: all is seen from the ark. What is around the
+ * ark turns when the bow does. */
+function space(): { scene: Scene; around: Group; camera: PerspectiveCamera } {
   const scene = new Scene()
   scene.background = themeColour('space')
-  return { scene, camera: new PerspectiveCamera() }
+  const around = new Group()
+  scene.add(around)
+  return { scene, around, camera: new PerspectiveCamera() }
 }
 
 /** The 3D view: shows the world, never changes it. Throws when the browser has no WebGL. Says when the crew cannot be
@@ -38,6 +43,8 @@ export class View {
   readonly #camera = new PerspectiveCamera()
   readonly #sky = space()
   #stars: Stars | null = null
+  readonly #planets = new Planets(themeColour)
+  readonly #drift = new Drift()
   readonly #vigil: VigilMesh
   readonly #dust: Dust
   readonly #crew: CrewMesh
@@ -77,6 +84,7 @@ export class View {
     this.#dust = new Dust(this.#width, this.#depth)
     const hull = new Mesh(hullGeometry(deck, themeColour), shining(this.#reflections.texture))
     this.#scene.add(this.#dust.mesh, hull, deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    this.#sky.around.add(this.#planets.mesh)
     this.#listen()
     void this.#bring()
     void this.#bringStars()
@@ -108,7 +116,7 @@ export class View {
       return stars.material.dispose()
     }
     this.#stars = stars
-    this.#sky.scene.add(stars)
+    this.#sky.around.add(stars)
   }
 
   #aspect(): number {
@@ -120,8 +128,8 @@ export class View {
   }
 
   /** Draws one image, with the real seconds since the last one. The one chosen is also seen alone through the frame.
-   * The ship goes on while it is under way. */
-  show(vigil: SeenVigil, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, underWay: boolean, seconds: number): void {
+   * Without the link, the dust stops. */
+  show(seen: Seen, sky: SeenSky, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, connected: boolean, seconds: number): void {
     this.#chosen = chosen
     this.#portrait.through(frame)
     const width = this.#canvas.clientWidth
@@ -140,8 +148,12 @@ export class View {
     this.#sky.camera.aspect = this.#camera.aspect
     this.#sky.camera.updateProjectionMatrix()
 
-    if (underWay && !this.#reducedMotion.matches) this.#dust.advance(seconds)
-    this.#vigil.show(vigil, seconds)
+    this.#drift.follow(seen.tick, sky, this.#reducedMotion.matches)
+    this.#drift.advance(seconds)
+    this.#sky.around.rotation.y = this.#drift.bow
+    this.#planets.show(this.#drift, FIELD / height)
+    if (underWay(seen.voyage, connected, this.#reducedMotion.matches)) this.#dust.advance(seconds)
+    this.#vigil.show(seen.vigil, seconds)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
     this.#crew.detail(this.#camera, height)
     this.#draw()

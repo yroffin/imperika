@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { pb, routes, sayPresent } from './client'
-import type { Deck, News, Seen, SeenPerson } from './contract'
+import type { Deck, News, Seen, SeenPerson, SeenSky } from './contract'
 import { follow as followCrew } from './crew'
 import { waitAfter } from '../retry'
 import { reader } from './stream'
@@ -12,6 +12,8 @@ export interface Live {
   /** The last world seen, null before the first welcome. */
   seen: Seen | null
   deck: Deck | null
+  /** The star and the planets around the ark. */
+  sky: SeenSky | null
   /** Everyone aboard. */
   crew: readonly SeenPerson[]
   connected: boolean
@@ -31,7 +33,7 @@ interface Options {
 
 /** Follows the world, and comes back by itself when the link is lost. */
 export function useLive({ as, ...options }: Options): Live {
-  const [live, setLive] = useState<Live>({ seen: null, deck: null, crew: [], connected: false })
+  const [live, setLive] = useState<Live>({ seen: null, deck: null, sky: null, crew: [], connected: false })
   const calls = useRef(options)
   useEffect(() => { calls.current = options })
 
@@ -57,7 +59,7 @@ export function useLive({ as, ...options }: Options): Live {
             calls.current.onWelcome?.()
           } else {
             const news = message.data
-            setLive((last) => ({ ...last, seen: news.seen, crew: followCrew(last.crew, news.crew) }))
+            setLive((last) => ({ ...last, seen: news.seen, sky: news.sky, crew: followCrew(last.crew, news.crew) }))
             calls.current.onNews?.(news)
           }
         }

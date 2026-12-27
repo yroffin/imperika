@@ -1,6 +1,6 @@
 import { Color, type ShaderMaterial } from 'three'
 import { expect, it, vi } from 'vitest'
-import { Dust, grains, LONG } from './dust'
+import { Dust, grains, LONG, underWay } from './dust'
 
 vi.mock('./palette', () => ({ themeColour: () => new Color() }))
 
@@ -9,6 +9,11 @@ it('never crosses the ship nor its Vigil', () => {
   expect(all.length).toBeGreaterThan(100)
   // The Vigil seen along the ship: 5 high, 0.72 of the deck wide on each side.
   for (const { y, z } of all) expect((y / 5) ** 2 + ((z - depth / 2) / (depth * 0.72)) ** 2).toBeGreaterThan(1)
+})
+it('only goes by during a voyage, seen as it goes, without reduced motion', () => {
+  const [voyage, beside] = [{ planet: 'c', left: 12 }, { planet: 'c', left: null }] as const
+  expect(underWay(voyage, true, false)).toBe(true)
+  expect([underWay(beside, true, false), underWay(voyage, false, false), underWay(voyage, true, true)]).toEqual([false, false, false])
 })
 it('goes on with time only, and comes back without end', () => {
   const dust = new Dust(20, 12)

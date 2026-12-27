@@ -20,7 +20,8 @@ const (
 	//   2: a crew
 	//   3: a deck in cells, and no more in tiles
 	//   4: humans with needs
-	format = 4
+	//   5: an ark that travels
+	format = 5
 	// longestJournal is the number of events kept, the oldest go first. The choices of a room have as many for
 	// themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000
@@ -61,6 +62,9 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 	case found < 4:
 		saved.World = domain.GiveNeeds(saved.World)
 	}
+	if found < 5 {
+		saved.World = domain.Moor(saved.World)
+	}
 	// Kept as text: a date field of PocketBase is cut to the millisecond.
 	saved.At, err = time.Parse(time.RFC3339Nano, record.GetString("reached"))
 	return saved, err == nil, err
@@ -100,6 +104,7 @@ func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event
 			line.Set("name", e.Who.Name)
 			line.Set("robot", e.Who.Robot)
 			line.Set("room", string(e.Room))
+			line.Set("planet", string(e.Planet))
 			if err := tx.Save(line); err != nil {
 				return fmt.Errorf("event %d: %w", e.Seq, err)
 			}
@@ -146,7 +151,8 @@ func (s Store) Events(_ context.Context, before int64, limit int, withChoices bo
 	for i, r := range records {
 		events[i] = domain.Event{Seq: int64(r.GetInt("seq")), Tick: int64(r.GetInt("tick")), Kind: domain.EventKind(r.GetString("kind")),
 			Why: domain.Cause(r.GetString("why")), By: r.GetString("author"),
-			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Place(r.GetString("room"))}
+			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Place(r.GetString("room")),
+			Planet: domain.Planet(r.GetString("planet"))}
 	}
 	return events, nil
 }

@@ -8,14 +8,15 @@ const SHA_256 = 'd9f69fd86bbf90a4e4d52b4c5c53eacfa6dfc0bfdef85bfd94f095e0bebe4eb
 
 /** Places are in parsecs from the Sun, on the axes of the catalogue: x and y on the equator of the Earth, z to its north. */
 export const SUN = [0, 0, 0]
-const LIGHT_YEARS_PER_PARSEC = 3.26156
-/** Where the ark is: 100 light-years from the Sun, towards Orion. */
-export const ARK = [0, 100 / LIGHT_YEARS_PER_PARSEC, 0]
+/** Where the ark is: the star HD 110067 (ADR 0023), by its right ascension, declination and distance. */
+const ASCENSION = ((12 + 39 / 60 + 21.504 / 3600) * Math.PI) / 12
+const DECLINATION = ((20 + 1 / 60 + 40.04 / 3600) * Math.PI) / 180
+const PARSECS = 32.1585
+export const ARK = [Math.cos(DECLINATION) * Math.cos(ASCENSION), Math.cos(DECLINATION) * Math.sin(ASCENSION), Math.sin(DECLINATION)].map((one) => one * PARSECS)
 
-/** How the ark is turned, chosen by eye: the camera only looks down, so the best of the sky is under the ship, and Orion
- * is beside it when the game opens. What is straight below, and roughly where the bow points. */
-const BELOW = [0.169, 0.353, -0.92]
-const BOW = [0.37, -0.888, -0.273]
+/** The Sun is in the plane of the orbits, which is the one of the deck. How that plane is turned around it is not known: in
+ * degrees, chosen by eye. The camera only looks down, so the best of the sky is under the ship. */
+const TURNED = 300
 
 /** What a naked eye sees. Magnitudes go down as stars get brighter. */
 export const FAINTEST = 6.5
@@ -58,11 +59,15 @@ export function seenFrom(place, stars) {
   }).sort((a, b) => a.magnitude - b.magnitude)
 }
 
-/** A direction of the catalogue on the axes of the game: x to the bow, y up. A turn, never a mirror. */
+/** A direction of the catalogue on the axes of the system: x to the Sun, y up from the orbits. A turn, never a mirror. The page
+ * turns them with the bow. */
 export function aboard(direction) {
-  const up = unit(BELOW).map((one) => -one)
-  const bow = unit(BOW.map((one, i) => one - up[i] * dot(BOW, up)))
-  return [dot(direction, bow), dot(direction, up), dot(direction, cross(bow, up))]
+  const sun = unit(ARK.map((one) => -one))
+  const side = unit(cross(sun, [0, 0, 1]))
+  const other = cross(sun, side)
+  const [cos, sin] = [Math.cos((TURNED * Math.PI) / 180), Math.sin((TURNED * Math.PI) / 180)]
+  const up = side.map((one, i) => one * cos + other[i] * sin)
+  return [dot(direction, sun), dot(direction, up), dot(direction, cross(sun, up))]
 }
 
 /** From 0, blue, to 1, orange. White is in the middle, and for the stars whose tint is unknown. */

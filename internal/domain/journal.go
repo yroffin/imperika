@@ -16,10 +16,12 @@ const (
 	RoomChosen    EventKind = "room_chosen"
 	MoraleLow     EventKind = "morale_low"
 	MoraleBack    EventKind = "morale_back"
+	ArkLeft       EventKind = "ark_left"
+	ArkArrived    EventKind = "ark_arrived"
 )
 
 // EventKinds lists them all.
-var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack}
+var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived}
 
 // Cause tells why something happened: what makes a behaviour understandable afterwards (ADR 0012).
 type Cause string
@@ -52,4 +54,6 @@ type Event struct {
 	// Who chose, or whose morale it is. Which room: for RoomChosen only.
 	Who  Who   `json:"who"`
 	Room Place `json:"room"`
+	// Planet is the one left or reached, for ArkLeft and ArkArrived only.
+	Planet Planet `json:"planet"`
 }

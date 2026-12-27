@@ -15,6 +15,10 @@ type World struct {
 	Deck    Deck  `json:"deck"`
 	// Crew is everyone aboard, always in the same order.
 	Crew []Person `json:"crew"`
+	// Voyage is the one under way, or the last one while the ark is beside a planet. Before is the one before it: it
+	// tells on which side of its planet the ark was when it left.
+	Voyage Voyage `json:"voyage"`
+	Before Voyage `json:"before"`
 }
 
 // Order is an intervention of an admin. It goes through the rules and leaves an event.
@@ -43,7 +47,7 @@ type Input struct {
 
 // NewWorld starts a world. The Vigil guards it: the first look finds it safe.
 func NewWorld(seed uint64) (World, []Event) {
-	t := turn{World: Board(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: FirstDeck()})}
+	t := turn{World: Moor(Board(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: FirstDeck()}))}
 	t.tell(WorldBorn, ByTime, "")
 	return t.World, t.events
 }
@@ -60,6 +64,7 @@ func Step(w World, in Input) (World, []Event) {
 		t.obey(order)
 	}
 	t.watch(in.Watched)
+	t.sail()
 	t.live()
 	return t.World, t.events
 }

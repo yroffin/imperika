@@ -1,7 +1,7 @@
 # The stars of Imperika
 
 `make.mjs` makes `web/src/render/sky.bin` (ADR 0022): the direction, the brightness and the tint of each star that a naked
-eye would see from the ark. It is only needed to change them: the file made is versioned.
+eye would see from the ark, at the star HD 110067 (ADR 0023). It is only needed to change them: the file made is versioned.
 
 With Node 20 or later, from the root of the project: `node assets/sky/make.mjs`. It downloads the catalogue, 34 MB, and stops
 if it is not the one expected. A catalogue already downloaded can be given as an argument.

@@ -1,4 +1,4 @@
-import type { Activity, Cause, EventKind, Place, SeenVigil, ShipTime, Told, Who } from './api/contract'
+import type { Activity, Cause, EventKind, Place, Planet, SeenVigil, SeenVoyage, ShipTime, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -19,6 +19,8 @@ const events: Record<EventKind, string> = {
   room_chosen: 'Une pièce est choisie',
   morale_low: 'Quelqu’un perd le moral',
   morale_back: 'Quelqu’un reprend le moral',
+  ark_left: 'L’arche quitte une planète',
+  ark_arrived: 'L’arche atteint une planète',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
@@ -44,6 +46,8 @@ const places: Record<Place, readonly [string, string]> = {
   infirmary: ['Infirmerie', 'l’infirmerie'],
   engines: ['Machines', 'les machines'],
 }
+/** The planets have no name of ours: their star, then their letter. */
+const planetName = (planet: Planet) => `HD 110067 ${planet}`
 const name = ({ name, robot }: Who) => name || `Robot ${robot}`
 
 export const t = {
@@ -55,6 +59,7 @@ export const t = {
     if (guards) return left === null ? 'La Veille protège l’arche' : `La Veille s’efface dans ${duration(left)}`
     return left === null ? 'L’arche est entre vos mains' : `La Veille revient dans ${duration(left)}`
   },
+  voyage: ({ planet, left }: SeenVoyage) => (left === null ? `Près de ${planetName(planet)}` : `Vers ${planetName(planet)}, arrivée dans ${duration(left)}`),
   name,
   crew: {
     doing: 'Activité',
@@ -98,6 +103,7 @@ export const t = {
     players: 'Joueurs',
     watched: (watched: boolean) => (watched ? 'Quelqu’un regarde' : 'Personne ne regarde'),
     vigil: 'Veille',
+    voyage: 'Voyage',
     act: 'Intervenir',
     lift: 'Lever la Veille',
     liftHelp: 'L’arche devient vulnérable, même sans joueur, jusqu’à ce que vous la rétablissiez.',
@@ -120,8 +126,9 @@ export const t = {
     journalFailed: 'Le journal n’a pas pu être lu.',
     choices: 'Montrer aussi les choix de pièce',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice, who }: Pick<Told, 'kind' | 'choice' | 'who'>) => {
+    told: ({ kind, choice, who, planet }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet'>) => {
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
+      if (planet) return events[kind].replace('une planète', planetName(planet))
       return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
     },
     crew: 'À bord',

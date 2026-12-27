@@ -32,17 +32,50 @@ export interface SeenVigil {
   readonly strength: number
 }
 
+export type Planet = 'b' | 'c' | 'd' | 'e' | 'f' | 'g'
+
+export interface SeenVoyage {
+  readonly planet: Planet
+  readonly left: number | null
+}
+
 export interface Seen {
   readonly tick: number
   readonly time: ShipTime
   readonly vigil: SeenVigil
   readonly watched: boolean
+  readonly voyage: SeenVoyage
 }
 
 export interface Deck {
   readonly width: number
   readonly depth: number
   readonly rows: readonly string[]
+}
+
+export interface Direction {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+}
+
+export interface SeenBody {
+  readonly at: Direction
+  readonly radius: number
+  readonly far: number
+}
+
+export interface SeenPlanet {
+  readonly planet: Planet
+  readonly body: SeenBody
+  readonly light: Direction
+}
+
+export interface SeenSky {
+  readonly bow: number
+  readonly bound: number
+  readonly star: SeenBody
+  readonly planets: readonly SeenPlanet[]
 }
 
 export interface Who {
@@ -79,10 +112,11 @@ export interface SeenPerson {
 export interface Welcome {
   readonly seen: Seen
   readonly deck: Deck
+  readonly sky: SeenSky
   readonly crew: readonly SeenPerson[]
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived'
 
 export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company'
 
@@ -99,10 +133,12 @@ export interface Told {
   readonly by: string
   readonly choice: Choice | null
   readonly who: Who | null
+  readonly planet: Planet | null
 }
 
 export interface News {
   readonly seen: Seen
+  readonly sky: SeenSky
   readonly events: readonly Told[]
   readonly crew: readonly SeenPerson[]
 }

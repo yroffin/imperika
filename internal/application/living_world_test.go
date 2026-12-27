@@ -240,11 +240,13 @@ func TestTheJournalIsWholeAroundASave(t *testing.T) {
 			if e.Kind == domain.RoomChosen {
 				t.Fatal("choices were left out")
 			}
-			out = append(out, e.Time.Day)
+			if e.Kind == domain.DayBegan || e.Kind == domain.WorldBorn {
+				out = append(out, e.Time.Day)
+			}
 		}
 		return out
 	}
-	if got := days(1<<62, 5); !reflect.DeepEqual(got, []int64{7, 6, 5, 4, 3}) {
+	if got := days(1<<62, 5); !reflect.DeepEqual(got, []int64{7, 6, 5, 4}) {
 		t.Errorf("last events: %v", got)
 	}
 	third := all[slices.IndexFunc(all, func(e Told) bool { return e.Kind == domain.DayBegan && e.Time.Day == 3 })].Seq
