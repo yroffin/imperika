@@ -1,10 +1,17 @@
-import { AmbientLight, BufferGeometry, DirectionalLight, Float32BufferAttribute, LineSegments, Mesh, OrthographicCamera, Points, PointsMaterial, Scene, WebGLRenderer } from 'three'
-import type { Deck, SeenVigil } from '../api/contract'
+import { AmbientLight, BufferGeometry, DirectionalLight, Float32BufferAttribute, InstancedMesh, LineSegments, Mesh, OrthographicCamera, Points, PointsMaterial, Scene, WebGLRenderer } from 'three'
+import type { Deck, SeenPerson, SeenVigil } from '../api/contract'
 import { aim } from './camera'
+import { BODY_RADIUS, CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
 import { drag, type Framing, frameDeck, turn, zoom } from './framing'
 import { themeColour } from './palette'
+import { nearest } from './pick'
 import { VigilMesh } from './vigil-mesh'
+
+/** Pixels the pointer may move and still be a click. */
+const STILL = 5
+/** Pixels around a body that still choose it: they are small on the screen. */
+const REACH = 12
 
 /** Stars fixed on the screen: space is too far to move with the ship. */
 function sky(): { scene: Scene; camera: OrthographicCamera } {
@@ -24,14 +31,17 @@ export class View {
   readonly #camera = new OrthographicCamera()
   readonly #sky = sky()
   readonly #vigil: VigilMesh
+  readonly #crew = new CrewMesh()
+  readonly #onChoose: (key: string | null) => void
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   #framing: Framing
   /** Quarter turns shown, on their way to those of the framing. */
   #turnsShown = 0
   readonly #gone = new AbortController()
 
-  constructor(canvas: HTMLCanvasElement, deck: Deck) {
+  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void) {
     this.#canvas = canvas
+    this.#onChoose = onChoose
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
     this.#framing = frameDeck(deck.width, deck.depth, canvas.clientWidth / Math.max(canvas.clientHeight, 1))
@@ -39,12 +49,12 @@ export class View {
     const sun = new DirectionalLight(themeColour('sunlight'), 2.2)
     sun.position.set(3, 8, 5)
     this.#vigil = new VigilMesh(deck)
-    this.#scene.add(deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    this.#scene.add(deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.humans, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#listen()
   }
 
   /** Draws one image, with the real seconds since the last one. */
-  show(vigil: SeenVigil, seconds: number): void {
+  show(vigil: SeenVigil, crew: readonly SeenPerson[], chosen: string | null, seconds: number): void {
     const width = this.#canvas.clientWidth
     const height = Math.max(this.#canvas.clientHeight, 1)
     const ratio = Math.min(devicePixelRatio, 2) // more costs a lot and does not show
@@ -57,6 +67,7 @@ export class View {
     aim(this.#camera, this.#framing, width / height, this.#turnsShown)
 
     this.#vigil.show(vigil, seconds)
+    this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
     this.#renderer.clear()
     this.#renderer.render(this.#sky.scene, this.#sky.camera)
     this.#renderer.clearDepth()
@@ -70,9 +81,18 @@ export class View {
       event.preventDefault()
       this.#framing = zoom(this.#framing, Math.exp(Math.sign(event.deltaY) * 0.1))
     }, { passive: false, signal })
-    canvas.addEventListener('pointerdown', (event) => canvas.setPointerCapture(event.pointerId), { signal })
+    let pressed: { x: number; y: number } | null = null // null once it is a drag
+    canvas.addEventListener('pointerdown', (event) => {
+      canvas.setPointerCapture(event.pointerId)
+      pressed = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : null
+    }, { signal })
+    canvas.addEventListener('pointerup', (event) => {
+      if (event.isPrimary && pressed) this.#choose(event.clientX, event.clientY)
+      pressed = null
+    }, { signal })
     canvas.addEventListener('pointermove', (event) => {
       if (!event.isPrimary || !canvas.hasPointerCapture(event.pointerId)) return
+      if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > STILL) pressed = null
       this.#framing = drag(this.#framing, event.movementX / canvas.clientHeight, event.movementY / canvas.clientHeight)
     }, { signal })
     addEventListener('keydown', (event) => {
@@ -84,6 +104,12 @@ export class View {
     }, { signal })
   }
 
+  #choose(clientX: number, clientY: number): void {
+    const { left, top, width, height } = this.#canvas.getBoundingClientRect()
+    const reach = Math.max(REACH, (BODY_RADIUS / this.#framing.height) * height)
+    this.#onChoose(nearest(this.#crew.bodies(this.#camera, width, height), clientX - left, clientY - top, reach))
+  }
+
   /** Gives back what the graphics card holds. */
   dispose(): void {
     this.#gone.abort()
@@ -92,6 +118,7 @@ export class View {
         if (!(object instanceof Mesh || object instanceof Points || object instanceof LineSegments)) return
         object.geometry.dispose()
         object.material.dispose()
+        if (object instanceof InstancedMesh) object.dispose()
       })
     this.#renderer.dispose()
   }

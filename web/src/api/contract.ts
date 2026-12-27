@@ -40,12 +40,19 @@ export interface Who {
   readonly robot: number
 }
 
+export interface Cell {
+  readonly x: number
+  readonly z: number
+}
+
 export interface SeenPerson {
   readonly who: Who
   readonly walking: boolean
   readonly room: Tile
   readonly place: Tile
   readonly since: ShipTime
+  readonly at: Cell
+  readonly walked: readonly Cell[]
 }
 
 export interface Welcome {

@@ -27,7 +27,7 @@ type SeenVigil struct {
 type Welcome struct {
 	Seen Seen        `json:"seen"`
 	Deck domain.Deck `json:"deck"`
-	// Crew is everyone aboard, for the admins only: always empty for a player.
+	// Crew is everyone aboard.
 	Crew []SeenPerson `json:"crew"`
 }
 
@@ -36,11 +36,11 @@ type News struct {
 	Seen Seen `json:"seen"`
 	// Events is what happened, for the admins only: always empty for a player.
 	Events []Told `json:"events"`
-	// Crew is those who changed, for the admins only: always empty for a player.
+	// Crew is those who changed.
 	Crew []SeenPerson `json:"crew"`
 }
 
-// SeenPerson is someone aboard, as the admins see them.
+// SeenPerson is someone aboard, as the pages see them.
 type SeenPerson struct {
 	Who     domain.Who `json:"who"`
 	Walking bool       `json:"walking"`
@@ -49,23 +49,38 @@ type SeenPerson struct {
 	// Place is what they stand on.
 	Place domain.Tile     `json:"place"`
 	Since domain.ShipTime `json:"since"`
+	At    domain.Cell     `json:"at"`
+	// Walked is the cells gone through during the last tick, At included, so that a page shows the way without
+	// looking for it. Empty for who did not move, in the welcome, and when several ticks were lived at once.
+	Walked []domain.Cell `json:"walked"`
+}
+
+func seePerson(w domain.World, p domain.Person) SeenPerson {
+	return SeenPerson{Who: p.Who, Walking: p.Walking(), Room: p.Room, Place: w.Deck.Under(p.At), Since: domain.TimeAt(p.Since),
+		At: p.At, Walked: []domain.Cell{}}
 }
 
 func seeCrew(w domain.World) []SeenPerson {
 	out := make([]SeenPerson, len(w.Crew))
 	for i, p := range w.Crew {
-		out[i] = SeenPerson{Who: p.Who, Walking: p.Walking(), Room: p.Room, Place: w.Deck.Under(p.At), Since: domain.TimeAt(p.Since)}
+		out[i] = seePerson(w, p)
 	}
 	return out
 }
 
-// changed gives those who are not as they were. The order of the crew never changes.
-func changed(before, after []SeenPerson) []SeenPerson {
+// changed gives those who are not as they were some ticks before. The order of the crew never changes.
+func changed(before, after domain.World, ticks int) []SeenPerson {
 	out := []SeenPerson{} // never nil: the pages expect a list
-	for i, p := range after {
-		if i >= len(before) || before[i] != p {
-			out = append(out, p)
+	for i, p := range after.Crew {
+		was := before.Crew[i]
+		if was.At == p.At && was.Since == p.Since {
+			continue
 		}
+		seen := seePerson(after, p)
+		if ticks == 1 && was.Walking() {
+			seen.Walked = was.Path[:len(was.Path)-len(p.Path)]
+		}
+		out = append(out, seen)
 	}
 	return out
 }

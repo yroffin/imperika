@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Me } from '../api/contract'
+import type { Me, SeenPerson } from '../api/contract'
+import { keyOf } from '../api/crew'
 import { useLive } from '../api/live'
 import { t } from '../i18n'
 import { View } from '../render/view'
@@ -7,8 +8,14 @@ import { View } from '../render/view'
 export function Game({ me, version, onRefused }: { me: Me; version: string; onRefused: () => void }) {
   const live = useLive({ as: 'player', onRefused })
   const canvas = useRef<HTMLCanvasElement>(null)
-  const last = useRef(live)
-  useEffect(() => { last.current = live })
+  const [chosen, setChosen] = useState<string | null>(null)
+  const last = useRef({ live, chosen })
+  useEffect(() => { last.current = { live, chosen } })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setChosen(null) }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
   const [broken, setBroken] = useState(false)
 
   const { deck, seen, connected } = live
@@ -16,7 +23,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     if (!deck || !canvas.current) return
     let view: View
     try {
-      view = new View(canvas.current, deck)
+      view = new View(canvas.current, deck, setChosen)
     } catch (error) {
       console.error(error)
       setBroken(true)
@@ -24,8 +31,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
-      const world = last.current.seen
-      if (world) view.show(world.vigil, Math.max(0, now - before) / 1000)
+      const { live: { seen, crew }, chosen } = last.current
+      if (seen) view.show(seen.vigil, crew, chosen, Math.max(0, now - before) / 1000)
       before = now
       request = requestAnimationFrame(image)
     })
@@ -35,6 +42,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
   }, [deck === null]) // the plan of the ship does not change yet: a new welcome must not build the view again
 
+  const person = live.crew.find(({ who }) => keyOf(who) === chosen)
   return (
     <>
       <canvas ref={canvas} className="view" />
@@ -49,8 +57,22 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {seen && connected && <span className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</span>}
           <span role="status" className="quiet">{connected ? '' : seen ? t.lost : t.connecting}</span>
         </div>
+        {person && <Person person={person} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{t.help}</p>}
       </div>
     </>
+  )
+}
+
+function Person({ person }: { person: SeenPerson }) {
+  return (
+    <section className="panel person">
+      <h2>{t.name(person.who)}</h2>
+      <dl>
+        <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person)}</dd>
+        <dt>{t.crew.where}</dt><dd>{t.crew.place(person.place)}</dd>
+        <dt>{t.crew.since}</dt><dd className="figures">{t.time(person.since)}</dd>
+      </dl>
+    </section>
   )
 }

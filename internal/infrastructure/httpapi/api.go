@@ -83,8 +83,8 @@ func (a API) adminLive(w http.ResponseWriter, r *http.Request, _ application.Me)
 	a.stream(w, r, true)
 }
 
-// stream sends the welcome, then the news, as server-sent events. What happens and who is aboard are for the admins.
-func (a API) stream(w http.ResponseWriter, r *http.Request, isAdmin bool) {
+// stream sends the welcome, then the news, as server-sent events. The events are for the admins.
+func (a API) stream(w http.ResponseWriter, r *http.Request, withEvents bool) {
 	welcome, news, stop := a.World.Follow()
 	defer stop()
 	h := w.Header()
@@ -107,9 +107,6 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, isAdmin bool) {
 		}
 		return control.Flush()
 	}
-	if !isAdmin {
-		welcome.Crew = []application.SeenPerson{}
-	}
 	if send("welcome", welcome) != nil {
 		return
 	}
@@ -121,8 +118,8 @@ func (a API) stream(w http.ResponseWriter, r *http.Request, isAdmin bool) {
 			if !open {
 				return
 			}
-			if !isAdmin {
-				n.Events, n.Crew = []application.Told{}, []application.SeenPerson{}
+			if !withEvents {
+				n.Events = []application.Told{}
 			}
 			if send("news", n) != nil {
 				return

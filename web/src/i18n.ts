@@ -47,9 +47,17 @@ export const t = {
     if (guards) return left === null ? 'La Veille protège l’arche' : `La Veille s’efface dans ${duration(left)}`
     return left === null ? 'L’arche est entre vos mains' : `La Veille revient dans ${duration(left)}`
   },
+  name,
+  crew: {
+    doing: 'Activité',
+    where: 'Où',
+    since: 'Depuis',
+    activity: ({ walking, room }: Pick<SeenPerson, 'walking' | 'room'>) => (walking ? `Va vers ${places[room][1]}` : 'Reste sur place'),
+    place: (tile: Tile) => places[tile][0],
+  },
   connecting: 'Connexion à l’arche…',
   lost: 'Liaison perdue. Nouvel essai…',
-  help: 'A et E : tourner. Molette : zoom. Glisser : se déplacer.',
+  help: 'A et E : tourner. Molette : zoom. Glisser : se déplacer. Clic : voir qui c’est.',
   noWebGL: 'Votre navigateur ne peut pas afficher la 3D. Activez l’accélération matérielle, puis rechargez la page.',
   toAdmin: 'Observer',
   toGame: 'Jouer',
@@ -98,12 +106,6 @@ export const t = {
     told: ({ kind, choice }: Pick<Told, 'kind' | 'choice'>) => (choice ? `${name(choice.who)} choisit ${places[choice.room][1]}` : events[kind]),
     crew: 'À bord',
     who: 'Qui',
-    doing: 'Activité',
-    where: 'Où',
-    since: 'Depuis',
-    name,
-    activity: ({ walking, room }: Pick<SeenPerson, 'walking' | 'room'>) => (walking ? `Va vers ${places[room][1]}` : 'Reste sur place'),
-    place: (tile: Tile) => places[tile][0],
     cause: ({ why, by }: Pick<Told, 'why' | 'by'>) => (by ? `${causes[why]} de ${by}` : causes[why]),
   },
 }

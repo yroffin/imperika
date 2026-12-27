@@ -12,7 +12,7 @@ export interface Live {
   /** The last world seen, null before the first welcome. */
   seen: Seen | null
   deck: Deck | null
-  /** Everyone aboard, empty for a player. */
+  /** Everyone aboard. */
   crew: readonly SeenPerson[]
   connected: boolean
 }

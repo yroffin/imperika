@@ -20,8 +20,8 @@ it('tells who goes where', () => {
   const choice = { who: { name: '', robot: 7 }, room: 'greenhouse' } as const
   expect(t.admin.told({ kind: 'room_chosen', choice })).toBe('Robot 7 choisit la serre')
   expect(t.admin.told({ kind: 'day_began', choice: null })).toBe('Un nouveau jour commence')
-  expect(t.admin.name({ name: 'Anouk', robot: 0 })).toBe('Anouk')
-  expect(t.admin.activity({ walking: true, room: 'infirmary' })).toBe('Va vers l’infirmerie')
-  expect(t.admin.activity({ walking: false, room: 'infirmary' })).toBe('Reste sur place')
-  expect(t.admin.place('corridor')).toBe('Couloir')
+  expect(t.name({ name: 'Anouk', robot: 0 })).toBe('Anouk')
+  expect(t.crew.activity({ walking: true, room: 'infirmary' })).toBe('Va vers l’infirmerie')
+  expect(t.crew.activity({ walking: false, room: 'infirmary' })).toBe('Reste sur place')
+  expect(t.crew.place('corridor')).toBe('Couloir')
 })

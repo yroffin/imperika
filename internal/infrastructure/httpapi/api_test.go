@@ -126,8 +126,8 @@ func TestTheStreamWelcomesThenTellsTheNews(t *testing.T) {
 	}
 	var adminWelcome application.Welcome
 	message(t, admin, &adminWelcome)
-	if welcome.Crew == nil || len(welcome.Crew) != 0 || len(adminWelcome.Crew) != 36 {
-		t.Errorf("the crew is for admins: player %d, admin %d", len(welcome.Crew), len(adminWelcome.Crew))
+	if len(welcome.Crew) != 36 || len(adminWelcome.Crew) != 36 {
+		t.Errorf("everyone sees the crew: player %d, admin %d", len(welcome.Crew), len(adminWelcome.Crew))
 	}
 
 	s.call("player", "POST", "/presence", "")
@@ -143,7 +143,7 @@ func TestTheStreamWelcomesThenTellsTheNews(t *testing.T) {
 	if message(t, player, &later); later.Seen.Tick != 2 {
 		t.Errorf("after the deadlines of the server: %+v", later)
 	}
-	if news.Events == nil || len(news.Events) != 0 || len(all.Events) == 0 || news.Crew == nil || len(news.Crew) != 0 {
+	if news.Events == nil || len(news.Events) != 0 || len(all.Events) == 0 || len(news.Crew) != len(all.Crew) {
 		t.Errorf("events are for admins: player %v, admin %v", news.Events, all.Events)
 	}
 

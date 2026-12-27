@@ -73,7 +73,7 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	}
 	lived = min(due, catchUpStep)
 	in := domain.Input{Watched: due <= late && now.Sub(l.lastSeen) < PresenceLasts, Orders: l.orders}
-	before := seeCrew(l.world)
+	before := l.world
 	var events []domain.Event
 	for range lived {
 		var told []domain.Event
@@ -84,7 +84,7 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	l.orders = nil
 	l.at = l.at.Add(time.Duration(lived) * TickLasts)
 	l.unsaved = append(l.unsaved, events...)
-	l.publish(News{Seen: see(l.world), Events: tell(events), Crew: changed(before, seeCrew(l.world))})
+	l.publish(News{Seen: see(l.world), Events: tell(events), Crew: changed(before, l.world, lived)})
 	return lived, due > lived
 }
 

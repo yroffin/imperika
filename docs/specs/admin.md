@@ -4,7 +4,7 @@ The page `/admin`, for the emails of `ADMIN_EMAILS` only. Someone else gets the 
 
 - **Now**: clock aboard, tick, whether a player watches, the Vigil. It follows each tick, also when the tab is hidden.
 - **Aboard**: everyone, with their name or number, what they do, where they are, and since when they do it. It follows
-  each tick. The page of the game does not receive it.
+  each tick.
 - **Journal**: when, what, why, the last event first. New ones come by themselves. A button reads older ones, 200
   at a time. After a cut, the events missed come back. The choices of a room are hidden, unless a box is ticked.
 - The last 100 000 choices of a room are kept, about three days, and the last 100 000 of all the other events.

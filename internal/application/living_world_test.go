@@ -309,16 +309,33 @@ func TestTheCrewFollowsTheNews(t *testing.T) {
 			few++
 		}
 		for _, p := range got.Crew {
+			if walked, moved := len(p.Walked), known[p.Who].At != p.At; moved != (walked > 0) || moved && p.Walked[walked-1] != p.At {
+				t.Fatalf("tick %d: from %+v, walked %+v to %+v", second, known[p.Who].At, p.Walked, p.At)
+			}
+			at := known[p.Who].At
+			for _, cell := range p.Walked {
+				if dx, dz := cell.X-at.X, cell.Z-at.Z; dx*dx+dz*dz != 1 {
+					t.Fatalf("tick %d: a step from %+v to %+v", second, at, cell)
+				}
+				at = cell
+			}
+			p.Walked = []domain.Cell{}
 			known[p.Who] = p
 		}
 		for _, p := range seeCrew(l.Copy()) {
-			if known[p.Who] != p {
+			if !reflect.DeepEqual(known[p.Who], p) {
 				t.Fatalf("tick %d: the page has %+v, the world %+v", second, known[p.Who], p)
 			}
 		}
 	}
 	if few != 500 {
 		t.Errorf("the news hold only those who changed, %d times out of 500", few)
+	}
+	l.Advance(after(560))
+	for _, p := range (<-news).Crew {
+		if p.Walked == nil || len(p.Walked) != 0 {
+			t.Errorf("sixty ticks at once: the way is not told, got %+v", p.Walked)
+		}
 	}
 }
 

@@ -5,7 +5,7 @@ navigateur, dont le monde vit sur un serveur, même quand personne ne regarde.
 
 **État** : un monde qui avance seul et survit aux redémarrages, douze humains et vingt-quatre robots qui vont de pièce en
 pièce, la Veille qui protège l'arche en l'absence des joueurs, et une page d'observation avec l'équipage, le journal, les
-interventions et un bac à sable. Le jeu en 3D ne montre pas encore l'équipage.
+interventions et un bac à sable. Le jeu en 3D montre chacun sur le pont ; un clic dit qui c'est.
 
 ## Essayer en cinq minutes
 
