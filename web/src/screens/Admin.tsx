@@ -108,15 +108,18 @@ function Crew({ crew }: { crew: readonly SeenPerson[] }) {
       <div className="crew">
         <table>
           <thead>
-            <tr><th>{t.admin.who}</th><th>{t.crew.doing}</th><th>{t.crew.where}</th><th>{t.crew.since}</th></tr>
+            <tr><th>{t.admin.who}</th><th>{t.crew.doing}</th><th>{t.crew.where}</th><th>{t.crew.since}</th><th>{t.crew.hunger}</th><th>{t.crew.fatigue}</th><th>{t.crew.morale}</th></tr>
           </thead>
           <tbody>
             {crew.map((person) => (
               <tr key={keyOf(person.who)}>
                 <td>{t.name(person.who)}</td>
-                <td>{t.crew.activity(person)}</td>
+                <td>{t.crew.activity(person.doing)}</td>
                 <td>{t.crew.place(person.place)}</td>
                 <td className="quiet figures">{t.time(person.since)}</td>
+                <td className="figures">{person.needs?.hunger}</td>
+                <td className="figures">{person.needs?.fatigue}</td>
+                <td className="figures">{person.needs?.morale}</td>
               </tr>
             ))}
           </tbody>

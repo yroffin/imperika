@@ -18,11 +18,13 @@ it('signs the interventions', () => {
 })
 it('tells who goes where', () => {
   const choice = { who: { name: '', robot: 7 }, room: 'greenhouse' } as const
-  expect(t.admin.told({ kind: 'room_chosen', choice })).toBe('Robot 7 choisit la serre')
-  expect(t.admin.told({ kind: 'day_began', choice: null })).toBe('Un nouveau jour commence')
+  expect(t.admin.told({ kind: 'room_chosen', choice, who: null })).toBe('Robot 7 choisit la serre')
+  expect(t.admin.told({ kind: 'day_began', choice: null, who: null })).toBe('Un nouveau jour commence')
+  expect(t.admin.told({ kind: 'morale_low', choice: null, who: { name: 'Anouk', robot: 0 } })).toBe('Anouk perd le moral')
+  expect(t.admin.told({ kind: 'morale_back', choice: null, who: { name: 'Anouk', robot: 0 } })).toBe('Anouk reprend le moral')
   expect(t.name({ name: 'Anouk', robot: 0 })).toBe('Anouk')
-  expect(t.crew.activity({ walking: true })).toBe('Marche')
-  expect(t.crew.activity({ walking: false })).toBe('Reste sur place')
+  expect((['stays', 'walks', 'eats', 'sleeps'] as const).map(t.crew.activity)).toEqual(['Reste sur place', 'Marche', 'Mange', 'Dort'])
+  expect(t.crew.points(62)).toBe('62 / 100')
   expect([t.crew.kind({ name: 'Anouk', robot: 0 }), t.crew.kind({ name: '', robot: 3 })]).toEqual(['Humain', 'Robot'])
   expect(t.crew.place('corridor')).toBe('Couloir')
 })

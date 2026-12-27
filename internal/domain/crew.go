@@ -26,6 +26,9 @@ type Who struct {
 	Robot int    `json:"robot"`
 }
 
+// Human tells whether they are one: only humans have needs.
+func (w Who) Human() bool { return w.Name != "" }
+
 // Person is a human or a robot aboard.
 type Person struct {
 	Who Who  `json:"who"`
@@ -43,10 +46,24 @@ type Person struct {
 	Left int `json:"left"`
 	// Since is the tick when they started to walk, or to stay.
 	Since int64 `json:"since"`
+	// Task is Eats or Sleeps for who does it, or walks to where they will. It is empty for a free stay.
+	Task  Activity `json:"task"`
+	Needs Needs    `json:"needs"`
 }
 
 // Walking tells whether they are on their way.
 func (p Person) Walking() bool { return len(p.Path) > 0 }
+
+// Doing is what they do now.
+func (p Person) Doing() Activity {
+	switch {
+	case p.Walking():
+		return Walks
+	case p.Task != "":
+		return p.Task
+	}
+	return Stays
+}
 
 // stop is the cell where they stand, or will.
 func (p Person) stop() Cell {
@@ -69,6 +86,7 @@ func Board(w World) World {
 	for number := range robots {
 		t.board(Who{Robot: number + 1})
 	}
+	t.giveNeeds()
 	return t.World
 }
 
@@ -88,6 +106,9 @@ func (t *turn) live() {
 	for i := range t.Crew {
 		p := &t.Crew[i]
 		p.Walked = nil
+		if p.Who.Human() {
+			t.feel(p)
+		}
 		if p.Walking() {
 			p.Walked = make([]Cell, 0, CellsPerTick)
 			walkers = append(walkers, p)
@@ -95,7 +116,10 @@ func (t *turn) live() {
 		}
 		p.Left--
 		if p.Left <= 0 {
-			t.choose(p)
+			t.finish(p)
+			if !t.seeTo(p) {
+				t.choose(p)
+			}
 		}
 	}
 	// One step each in turn, and not a whole tick each, or they would meet between two cells.
@@ -123,7 +147,22 @@ func (t *turn) step(p *Person) {
 	p.At, p.Path, p.Blocked = p.Path[0], p.Path[1:], 0
 	p.Walked = append(p.Walked, p.At)
 	if !p.Walking() {
-		p.Path, p.Left, p.Since = nil, t.stay(), t.Tick
+		p.Path, p.Since = nil, t.Tick
+		t.settle(p)
+	}
+}
+
+// settle starts what they came to do. A need that came on the way does not wait for the end of a free stay.
+func (t *turn) settle(p *Person) {
+	switch {
+	case p.Task == Eats:
+		p.Left = MealLasts
+	case p.Task == Sleeps:
+		p.Left = SleepLasts
+	case p.Needs.tired() || p.Needs.hungry():
+		p.Left = 0
+	default:
+		p.Left = t.stay()
 	}
 }
 
@@ -155,17 +194,30 @@ func (t *turn) choose(p *Person) {
 			others = append(others, room)
 		}
 	}
-	if len(others) > 0 {
-		room := others[t.draw(len(others))]
-		if to, ok := t.freeCell(room); ok {
-			if path := t.Deck.Path(p.At, to); path != nil {
-				p.Room, p.Path, p.Left, p.Since = room, path, 0, t.Tick
-				t.record(Event{Kind: RoomChosen, Why: ByTime, Who: p.Who, Room: room})
-				return
-			}
-		}
+	if len(others) == 0 || !t.goTo(p, others[t.draw(len(others))], ByTime, "") {
+		p.Left = t.stay()
 	}
-	p.Left = t.stay()
+}
+
+// goTo sends someone to a room, for a task or a free stay. In that room already, they start on their cell. It is
+// false when there is no way.
+func (t *turn) goTo(p *Person, room Place, why Cause, task Activity) bool {
+	if room == p.Room {
+		p.Task, p.Since = task, t.Tick
+		t.settle(p)
+	} else {
+		to, ok := t.freeCell(room)
+		if !ok {
+			return false
+		}
+		path := t.Deck.Path(p.At, to)
+		if path == nil {
+			return false
+		}
+		p.Room, p.Path, p.Left, p.Since, p.Task = room, path, 0, t.Tick, task
+	}
+	t.record(Event{Kind: RoomChosen, Why: why, Who: p.Who, Room: room})
+	return true
 }
 
 // freeCell draws a cell of a room where nobody stands nor will.

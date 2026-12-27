@@ -4,7 +4,7 @@ import { Walk } from './walk'
 
 const cell = (x: number, z: number): Cell => ({ x, z })
 const person = (at: Cell, walked: Cell[] = []): SeenPerson => ({
-  who: { name: '', robot: 1 }, walking: walked.length > 0, room: 'engines', place: 'corridor', since: { day: 1, hour: 0, minute: 0 }, at, walked,
+  who: { name: '', robot: 1 }, doing: walked.length > 0 ? 'walks' : 'stays', room: 'engines', place: 'corridor', since: { day: 1, hour: 0, minute: 0 }, at, walked, needs: null,
 })
 const corner = [cell(1, 0), cell(2, 0), cell(2, 1), cell(2, 2)]
 

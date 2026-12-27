@@ -1,4 +1,4 @@
-import type { Cause, EventKind, Place, SeenPerson, SeenVigil, ShipTime, Told, Who } from './api/contract'
+import type { Activity, Cause, EventKind, Place, SeenVigil, ShipTime, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -17,13 +17,21 @@ const events: Record<EventKind, string> = {
   vigil_lifted: 'La Veille est levée',
   vigil_restored: 'La Veille est rétablie',
   room_chosen: 'Une pièce est choisie',
+  morale_low: 'Quelqu’un perd le moral',
+  morale_back: 'Quelqu’un reprend le moral',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
   presence: 'un joueur est là',
   absence: 'personne ne regarde',
   order: 'intervention',
+  hunger: 'la faim',
+  fatigue: 'la fatigue',
+  morale: 'le moral est bas',
+  loneliness: 'la solitude',
+  company: 'la compagnie',
 }
+const activities: Record<Activity, string> = { stays: 'Reste sur place', walks: 'Marche', eats: 'Mange', sleeps: 'Dort' }
 
 /** Each place alone, then as a destination. */
 const places: Record<Place, readonly [string, string]> = {
@@ -53,7 +61,11 @@ export const t = {
     where: 'Où',
     since: 'Depuis',
     towards: 'Destination',
-    activity: ({ walking }: Pick<SeenPerson, 'walking'>) => (walking ? 'Marche' : 'Reste sur place'),
+    activity: (doing: Activity) => activities[doing],
+    hunger: 'Faim',
+    fatigue: 'Fatigue',
+    morale: 'Moral',
+    points: (points: number) => `${points} / 100`,
     kind: ({ name }: Who) => (name ? 'Humain' : 'Robot'),
     portrait: (who: Who) => `Portrait : ${name(who)}. Flèches gauche et droite pour tourner.`,
     turn: 'Glisser pour tourner',
@@ -108,7 +120,10 @@ export const t = {
     journalFailed: 'Le journal n’a pas pu être lu.',
     choices: 'Montrer aussi les choix de pièce',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice }: Pick<Told, 'kind' | 'choice'>) => (choice ? `${name(choice.who)} choisit ${places[choice.room][1]}` : events[kind]),
+    told: ({ kind, choice, who }: Pick<Told, 'kind' | 'choice' | 'who'>) => {
+      if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
+      return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
+    },
     crew: 'À bord',
     who: 'Qui',
     cause: ({ why, by }: Pick<Told, 'why' | 'by'>) => (by ? `${causes[why]} de ${by}` : causes[why]),

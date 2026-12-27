@@ -155,8 +155,8 @@ func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
 	var want domain.World
 	must(t, json.Unmarshal([]byte(worldFormat2), &want))
 	want.Deck = domain.FirstDeck()
-	if !found || !reflect.DeepEqual(saved.World, want) {
-		t.Errorf("only the deck must change: %+v", saved.World)
+	if !found || !reflect.DeepEqual(saved.World, domain.GiveNeeds(want)) {
+		t.Errorf("only the deck and the needs must change: %+v", saved.World)
 	}
 	walking := 0
 	for _, p := range saved.World.Crew {
@@ -173,6 +173,38 @@ func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
 	}
 	if walking == 0 {
 		t.Error("the saved world must have people on their way")
+	}
+}
+
+//go:embed testdata/world-format-3.json
+var worldFormat3 string
+
+func TestAWorldWithoutNeedsGetsThem(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 3)
+	record.Set("reached", time.Date(2026, 12, 27, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat3)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	if again, _, _ := store.Load(ctx); !found || !reflect.DeepEqual(again, saved) {
+		t.Error("read twice, it must get the same needs")
+	}
+	for i := range saved.World.Crew {
+		p := &saved.World.Crew[i]
+		if _, _, morale := p.Needs.Points(); p.Who.Human() && morale != 70 || !p.Who.Human() && morale != 0 {
+			t.Errorf("%+v", p)
+		}
+		p.Needs = domain.Needs{}
+	}
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat3), &old))
+	saved.World.Random = old.Random // the lots drawn for the needs
+	if !reflect.DeepEqual(saved.World, old) {
+		t.Error("something was lost")
 	}
 }
 

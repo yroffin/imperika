@@ -39,10 +39,10 @@ func TestTheyGoFromRoomToRoom(t *testing.T) {
 		before := world
 		var told []Event
 		world, told = Step(world, Input{})
-		chosen := map[Who]Place{}
+		chosen, needed := map[Who]Place{}, map[Who]bool{}
 		for _, e := range told {
 			if e.Kind == RoomChosen {
-				chosen[e.Who] = e.Room
+				chosen[e.Who], needed[e.Who] = e.Room, e.Why == ByHunger || e.Why == ByFatigue
 			}
 		}
 		stops := map[Cell]bool{}
@@ -53,11 +53,15 @@ func TestTheyGoFromRoomToRoom(t *testing.T) {
 			}
 			room, chose := chosen[p.Who]
 			switch {
+			case chose && needed[p.Who] && room == was.Room:
+				if p.Walking() || p.Task == "" || p.At != was.At || p.Since != world.Tick {
+					t.Fatalf("a need seen to on the spot, from %+v to %+v", was, p)
+				}
 			case chose:
 				if was.Walking() || !p.Walking() || room == was.Room || room != p.Room || p.At != was.At || p.Since != world.Tick {
 					t.Fatalf("a choice from %+v to %+v", was, p)
 				}
-				if arrived[p.Who] {
+				if arrived[p.Who] && !p.Who.Human() { // a need cuts the stay of a human
 					stays[world.Tick-was.Since]++
 				}
 			case was.Walking():

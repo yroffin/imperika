@@ -31,7 +31,11 @@ func live(w World, ticks int, input func(int64) Input) (World, []Event) {
 
 func TestTheSameSeedAndInputsGiveTheSameWorld(t *testing.T) {
 	first, born := NewWorld(42)
-	again, _ := NewWorld(42)
+	// Morale moves over days: one is about to lose it, another to have it back.
+	first.Crew[0].Needs.Morale = Low * MoralePoint
+	first.Crew[1].Needs.Morale, first.Crew[1].Needs.Lonely = Cheered*MoralePoint, true
+	again := first
+	again.Crew = slices.Clone(first.Crew)
 	a, eventsA := live(first, 20_000, story)
 	b, eventsB := live(again, 20_000, story)
 	if !reflect.DeepEqual(a, b) || !reflect.DeepEqual(eventsA, eventsB) {

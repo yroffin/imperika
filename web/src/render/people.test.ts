@@ -164,7 +164,7 @@ it('is dressed by the shader of this version of Three.js', async () => {
   clothed.dispose()
 })
 
-const human = (name: string, x: number): SeenPerson => ({ who: { name, robot: 0 }, walking: false, room: 'engines', place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 0 }, walked: [] })
+const human = (name: string, x: number): SeenPerson => ({ who: { name, robot: 0 }, doing: 'stays', room: 'engines', place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 0 }, walked: [], needs: null })
 function deck(count: number) {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const crew = new CrewMesh(new Texture())

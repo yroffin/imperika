@@ -268,7 +268,7 @@ func TestTheSandboxLeavesTheWorldAlone(t *testing.T) {
 	sandbox := &Sandbox{World: l, Now: func() time.Time { return start }}
 	before := l.Copy()
 	forecast, err := sandbox.Forecast(ctx, 100)
-	if err != nil || forecast.Seen.Time.Day != 101 || len(forecast.Counts) != 2 || forecast.Counts[0].Kind != domain.RoomChosen || forecast.Counts[1] != (Count{domain.DayBegan, 100}) {
+	if err != nil || forecast.Seen.Time.Day != 101 || forecast.Counts[0].Kind != domain.RoomChosen || !slices.Contains(forecast.Counts, Count{domain.DayBegan, 100}) {
 		t.Errorf("got %+v, %v", forecast, err)
 	}
 	if !reflect.DeepEqual(l.Copy(), before) {
@@ -287,6 +287,29 @@ func TestTheSandboxLeavesTheWorldAlone(t *testing.T) {
 	sandbox.busy.Lock()
 	if _, err := sandbox.Forecast(ctx, 1); !errors.Is(err, ErrBusy) {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestThePagesKnowTheNeedsOfHumans(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	welcome, _, stop := l.Follow()
+	stop()
+	for _, p := range welcome.Crew {
+		if (p.Needs != nil) != (p.Who.Name != "") || p.Needs != nil && p.Needs.Morale != 70 || p.Doing != domain.Stays {
+			t.Errorf("%+v, %+v", p, p.Needs)
+		}
+	}
+	// Whose points changed is in the news, and nobody else.
+	before := l.Copy()
+	after := before
+	after.Crew = slices.Clone(before.Crew)
+	after.Crew[2].Needs.Hunger = before.Crew[2].Needs.Hunger/domain.NeedPoint*domain.NeedPoint + domain.NeedPoint
+	if got := changed(before, after, 1); len(got) != 1 || got[0].Who != before.Crew[2].Who || got[0].Doing != domain.Stays {
+		t.Errorf("got %+v", got)
+	}
+	who := domain.Who{Name: "Anouk"}
+	if got := tell([]domain.Event{{Kind: domain.MoraleLow, Who: who}, {Kind: domain.DayBegan}}); *got[0].Who != who || got[0].Choice != nil || got[1].Who != nil {
+		t.Errorf("a morale tells whose: %+v", got)
 	}
 }
 

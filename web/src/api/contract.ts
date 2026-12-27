@@ -50,6 +50,8 @@ export interface Who {
   readonly robot: number
 }
 
+export type Activity = 'stays' | 'walks' | 'eats' | 'sleeps'
+
 export type Place = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines'
 
 export interface Cell {
@@ -57,14 +59,21 @@ export interface Cell {
   readonly z: number
 }
 
+export interface SeenNeeds {
+  readonly hunger: number
+  readonly fatigue: number
+  readonly morale: number
+}
+
 export interface SeenPerson {
   readonly who: Who
-  readonly walking: boolean
+  readonly doing: Activity
   readonly room: Place
   readonly place: Place
   readonly since: ShipTime
   readonly at: Cell
   readonly walked: readonly Cell[]
+  readonly needs: SeenNeeds | null
 }
 
 export interface Welcome {
@@ -73,9 +82,9 @@ export interface Welcome {
   readonly crew: readonly SeenPerson[]
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back'
 
-export type Cause = 'time' | 'presence' | 'absence' | 'order'
+export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company'
 
 export interface Choice {
   readonly who: Who
@@ -89,6 +98,7 @@ export interface Told {
   readonly why: Cause
   readonly by: string
   readonly choice: Choice | null
+  readonly who: Who | null
 }
 
 export interface News {

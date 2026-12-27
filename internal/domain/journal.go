@@ -14,24 +14,31 @@ const (
 	VigilLifted   EventKind = "vigil_lifted"
 	VigilRestored EventKind = "vigil_restored"
 	RoomChosen    EventKind = "room_chosen"
+	MoraleLow     EventKind = "morale_low"
+	MoraleBack    EventKind = "morale_back"
 )
 
 // EventKinds lists them all.
-var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen}
+var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack}
 
 // Cause tells why something happened: what makes a behaviour understandable afterwards (ADR 0012).
 type Cause string
 
 // Causes.
 const (
-	ByTime     Cause = "time"     // it was due
-	ByPresence Cause = "presence" // a player watches
-	ByAbsence  Cause = "absence"  // no player watches
-	ByOrder    Cause = "order"    // someone asked for it: see Event.By
+	ByTime       Cause = "time"     // it was due
+	ByPresence   Cause = "presence" // a player watches
+	ByAbsence    Cause = "absence"  // no player watches
+	ByOrder      Cause = "order"    // someone asked for it: see Event.By
+	ByHunger     Cause = "hunger"
+	ByFatigue    Cause = "fatigue"
+	ByMorale     Cause = "morale" // a low morale looks for company
+	ByLoneliness Cause = "loneliness"
+	ByCompany    Cause = "company"
 )
 
 // Causes lists them all.
-var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder}
+var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany}
 
 // Event is one line of the journal. It is never changed.
 type Event struct {
@@ -42,7 +49,7 @@ type Event struct {
 	Why  Cause     `json:"why"`
 	// By is the admin who intervened, empty when the world did it alone.
 	By string `json:"by"`
-	// Who chose, and which room: for RoomChosen only.
+	// Who chose, or whose morale it is. Which room: for RoomChosen only.
 	Who  Who   `json:"who"`
 	Room Place `json:"room"`
 }

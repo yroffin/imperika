@@ -19,6 +19,7 @@ var values = map[reflect.Type][]string{
 	reflect.TypeFor[domain.Place]():     words(domain.Places),
 	reflect.TypeFor[domain.EventKind](): words(domain.EventKinds),
 	reflect.TypeFor[domain.Cause]():     words(domain.Causes),
+	reflect.TypeFor[domain.Activity]():  words(domain.Activities),
 	reflect.TypeFor[domain.OrderKind](): words(domain.OrderKinds),
 }
 

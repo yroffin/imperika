@@ -42,8 +42,8 @@ type News struct {
 
 // SeenPerson is someone aboard, as the pages see them.
 type SeenPerson struct {
-	Who     domain.Who `json:"who"`
-	Walking bool       `json:"walking"`
+	Who   domain.Who      `json:"who"`
+	Doing domain.Activity `json:"doing"`
 	// Room is where they stay, or where they walk to.
 	Room domain.Place `json:"room"`
 	// Place is what they stand on.
@@ -53,11 +53,30 @@ type SeenPerson struct {
 	// Walked is where they were after each step of the last tick, twice the same cell for a wait, so that a page
 	// shows the way without looking for it. Empty for who was not walking, in the welcome, and when several ticks were lived at once.
 	Walked []domain.Cell `json:"walked"`
+	// Needs is null for a robot.
+	Needs *SeenNeeds `json:"needs"`
+}
+
+// SeenNeeds is what a human lacks, in whole points from 0 to 100.
+type SeenNeeds struct {
+	Hunger  int `json:"hunger"`
+	Fatigue int `json:"fatigue"`
+	Morale  int `json:"morale"`
+}
+
+func seeNeeds(p domain.Person) SeenNeeds {
+	hunger, fatigue, morale := p.Needs.Points()
+	return SeenNeeds{Hunger: hunger, Fatigue: fatigue, Morale: morale}
 }
 
 func seePerson(w domain.World, p domain.Person) SeenPerson {
-	return SeenPerson{Who: p.Who, Walking: p.Walking(), Room: p.Room, Place: w.Deck.Under(p.At), Since: domain.TimeAt(p.Since),
+	seen := SeenPerson{Who: p.Who, Doing: p.Doing(), Room: p.Room, Place: w.Deck.Under(p.At), Since: domain.TimeAt(p.Since),
 		At: p.At, Walked: []domain.Cell{}}
+	if p.Who.Human() {
+		needs := seeNeeds(p)
+		seen.Needs = &needs
+	}
+	return seen
 }
 
 func seeCrew(w domain.World) []SeenPerson {
@@ -73,7 +92,7 @@ func changed(before, after domain.World, ticks int) []SeenPerson {
 	out := []SeenPerson{} // never nil: the pages expect a list
 	for i, p := range after.Crew {
 		was := before.Crew[i]
-		if was.At == p.At && was.Since == p.Since && len(p.Walked) == 0 {
+		if was.At == p.At && was.Since == p.Since && len(p.Walked) == 0 && seeNeeds(was) == seeNeeds(p) {
 			continue
 		}
 		seen := seePerson(after, p)
@@ -94,6 +113,8 @@ type Told struct {
 	By   string           `json:"by"`
 	// Choice is null for what is not one.
 	Choice *Choice `json:"choice"`
+	// Who is whose morale changed, null for the rest.
+	Who *domain.Who `json:"who"`
 }
 
 // Choice is the room someone goes to.
@@ -106,8 +127,11 @@ func tell(events []domain.Event) []Told {
 	out := make([]Told, len(events)) // never nil: the pages expect a list
 	for i, e := range events {
 		out[i] = Told{Seq: e.Seq, Time: domain.TimeAt(e.Tick), Kind: e.Kind, Why: e.Why, By: e.By}
-		if e.Kind == domain.RoomChosen {
+		switch e.Kind {
+		case domain.RoomChosen:
 			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
+		case domain.MoraleLow, domain.MoraleBack:
+			out[i].Who = &e.Who
 		}
 	}
 	return out

@@ -25,8 +25,8 @@
   clicks and the panel already work. If they cannot be loaded, a message says so, and the page tries again as it does for the link.
   Humans who are small on the screen are drawn with fewer details, never in the portrait.
 - **Who is who**: a click on someone, or right beside, marks them on the deck and opens a panel: their portrait
-  in 3D, their name with the colour of their suit, or their number, whether they are a human or a robot, what they do,
-  where, where to when they walk, and since when. It follows each tick. A click elsewhere on the deck or Escape closes it.
+  in 3D, their name with the colour of their suit, or their number, whether they are a human or a robot, what they do
+  (stay, walk, eat or sleep), where, where to when they walk, since when, and the hunger, fatigue and morale of a human, out of 100. It follows each tick. A click elsewhere on the deck or Escape closes it.
   Dragging the deck changes nothing.
 - **Portrait**: the one chosen, alone and whole, as they look on the deck, three quarters from the front. Dragging it, or
   the left and right arrows, turns it without limit; dragging up and down tilts it, up to 60 degrees above. It walks on the

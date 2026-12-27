@@ -74,10 +74,17 @@ function Person({ person, suit, portrait }: { person: SeenPerson; suit: number |
       <h2>{suit !== null && <span className="suit" style={{ background: `var(--color-suit-${suit})` }} />}{t.name(person.who)}</h2>
       <p className="quiet">{t.crew.kind(person.who)}</p>
       <dl>
-        <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person)}</dd>
+        <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person.doing)}</dd>
         <dt>{t.crew.where}</dt><dd>{t.crew.place(person.place)}</dd>
-        {person.walking && <><dt>{t.crew.towards}</dt><dd>{t.crew.place(person.room)}</dd></>}
+        {person.doing === 'walks' && <><dt>{t.crew.towards}</dt><dd>{t.crew.place(person.room)}</dd></>}
         <dt>{t.crew.since}</dt><dd className="figures">{t.time(person.since)}</dd>
+        {person.needs && (
+          <>
+            <dt>{t.crew.hunger}</dt><dd className="figures">{t.crew.points(person.needs.hunger)}</dd>
+            <dt>{t.crew.fatigue}</dt><dd className="figures">{t.crew.points(person.needs.fatigue)}</dd>
+            <dt>{t.crew.morale}</dt><dd className="figures">{t.crew.points(person.needs.morale)}</dd>
+          </>
+        )}
       </dl>
     </section>
   )

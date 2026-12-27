@@ -19,7 +19,8 @@ const (
 	//   1: nobody aboard
 	//   2: a crew
 	//   3: a deck in cells, and no more in tiles
-	format = 3
+	//   4: humans with needs
+	format = 4
 	// longestJournal is the number of events kept, the oldest go first. The choices of a room have as many for
 	// themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000
@@ -54,8 +55,11 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 		// Every world had the same plan, which nobody could change. Its floor is still floor: people keep their cells.
 		saved.World.Deck = domain.FirstDeck()
 	}
-	if found < 2 {
+	switch {
+	case found < 2:
 		saved.World = domain.Board(saved.World)
+	case found < 4:
+		saved.World = domain.GiveNeeds(saved.World)
 	}
 	// Kept as text: a date field of PocketBase is cut to the millisecond.
 	saved.At, err = time.Parse(time.RFC3339Nano, record.GetString("reached"))
