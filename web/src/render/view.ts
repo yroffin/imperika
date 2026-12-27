@@ -6,6 +6,7 @@ import { cellLines, deckMesh } from './deck-mesh'
 import { drag, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
 import { themeColour } from './palette'
 import { nearest } from './pick'
+import { Portrait } from './portrait'
 import { reflections } from './shine'
 import { VigilMesh } from './vigil-mesh'
 
@@ -38,6 +39,9 @@ export class View {
   readonly #sky = sky()
   readonly #vigil: VigilMesh
   readonly #crew: CrewMesh
+  readonly #portrait: Portrait
+  /** Who was chosen in the last image. */
+  #chosen: string | null = null
   readonly #reflections: WebGLRenderTarget
   readonly #onChoose: (key: string | null) => void
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -56,6 +60,7 @@ export class View {
     this.#renderer.autoClear = false
     this.#reflections = reflections(this.#renderer, themeColour)
     this.#crew = new CrewMesh(this.#reflections.texture)
+    this.#portrait = new Portrait(canvas, this.#crew, () => this.#draw())
     this.#width = deck.width / CELLS_PER_TILE
     this.#depth = deck.depth / CELLS_PER_TILE
     this.#framing = this.#opening()
@@ -76,8 +81,10 @@ export class View {
     return frameDeck(this.#width, this.#depth, this.#aspect())
   }
 
-  /** Draws one image, with the real seconds since the last one. */
-  show(vigil: SeenVigil, crew: readonly SeenPerson[], chosen: string | null, seconds: number): void {
+  /** Draws one image, with the real seconds since the last one. The one chosen is also seen alone through the frame. */
+  show(vigil: SeenVigil, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, seconds: number): void {
+    this.#chosen = chosen
+    this.#portrait.through(frame)
     const width = this.#canvas.clientWidth
     const height = Math.max(this.#canvas.clientHeight, 1)
     const ratio = Math.min(devicePixelRatio, 2) // more costs a lot and does not show
@@ -95,10 +102,15 @@ export class View {
 
     this.#vigil.show(vigil, seconds)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
+    this.#draw()
+  }
+
+  #draw(): void {
     this.#renderer.clear()
     this.#renderer.render(this.#sky.scene, this.#sky.camera)
     this.#renderer.clearDepth()
     this.#renderer.render(this.#scene, this.#camera)
+    this.#portrait.draw(this.#renderer, this.#chosen)
   }
 
   #listen(): void {
@@ -172,7 +184,8 @@ export class View {
   /** Gives back what the graphics card holds. */
   dispose(): void {
     this.#gone.abort()
-    for (const scene of [this.#scene, this.#sky.scene])
+    this.#portrait.dispose()
+    for (const scene of [this.#scene, this.#sky.scene, this.#portrait.scene])
       scene.traverse((object) => {
         if (!(object instanceof Mesh || object instanceof Points || object instanceof LineSegments)) return
         object.geometry.dispose()

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type Ref, useEffect, useRef, useState } from 'react'
 import type { Me, SeenPerson } from '../api/contract'
 import { keyOf, suitOf } from '../api/crew'
 import { useLive } from '../api/live'
@@ -8,6 +8,7 @@ import { View } from '../render/view'
 export function Game({ me, version, onRefused }: { me: Me; version: string; onRefused: () => void }) {
   const live = useLive({ as: 'player', onRefused })
   const canvas = useRef<HTMLCanvasElement>(null)
+  const portrait = useRef<HTMLDivElement>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const last = useRef({ live, chosen })
   useEffect(() => { last.current = { live, chosen } })
@@ -32,7 +33,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
       const { live: { seen, crew }, chosen } = last.current
-      if (seen) view.show(seen.vigil, crew, chosen, Math.max(0, now - before) / 1000)
+      if (seen) view.show(seen.vigil, crew, chosen, portrait.current, Math.max(0, now - before) / 1000)
       before = now
       request = requestAnimationFrame(image)
     })
@@ -57,20 +58,24 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {seen && connected && <span className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</span>}
           <span role="status" className="quiet">{connected ? '' : seen ? t.lost : t.connecting}</span>
         </div>
-        {person && <Person person={person} suit={suitOf(live.crew, person.who)} />}
+        {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{t.help}</p>}
       </div>
     </>
   )
 }
 
-function Person({ person, suit }: { person: SeenPerson; suit: number | null }) {
+/** The portrait is a window on the canvas behind: the 3D view draws in it, and listens to it. */
+function Person({ person, suit, portrait }: { person: SeenPerson; suit: number | null; portrait: Ref<HTMLDivElement> }) {
   return (
     <section className="panel person">
+      <div ref={portrait} className="portrait" tabIndex={0} role="img" aria-label={t.crew.portrait(person.who)} title={t.crew.turn} />
       <h2>{suit !== null && <span className="suit" style={{ background: `var(--color-suit-${suit})` }} />}{t.name(person.who)}</h2>
+      <p className="quiet">{t.crew.kind(person.who)}</p>
       <dl>
         <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person)}</dd>
         <dt>{t.crew.where}</dt><dd>{t.crew.place(person.place)}</dd>
+        {person.walking && <><dt>{t.crew.towards}</dt><dd>{t.crew.place(person.room)}</dd></>}
         <dt>{t.crew.since}</dt><dd className="figures">{t.time(person.since)}</dd>
       </dl>
     </section>

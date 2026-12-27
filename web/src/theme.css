@@ -46,6 +46,7 @@
   --color-robot-metal: #7d8796;
   --color-robot-dark: #1d2836;
   --color-robot-eye: #fff6c9;
+  --color-portrait: #28324a; /* behind the one looked at */
   --color-chosen: #ffffff;
   /* The suits, one for each human */
   --color-suit-1: #f0524f;

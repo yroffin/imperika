@@ -19,11 +19,20 @@ const MOST = 60
 
 const middle = (cell: number) => (cell + 0.5) / CELLS_PER_TILE
 
+/** Which body is someone's: their place among the humans, or among the robots. */
+export interface Shown {
+  human: boolean
+  index: number
+}
+
 /** Everyone aboard: one draw call for the humans, one for the robots, one for the mark of who is chosen. */
 export class CrewMesh {
   readonly humans: InstancedMesh
   readonly robots: InstancedMesh
   readonly mark: Mesh
+  /** The one chosen, as last shown. Null when there is none. */
+  chosen: Shown | null = null
+  readonly #shown: Shown = { human: false, index: 0 }
   /** The steps of the humans, for the shader. */
   readonly #strides = new InstancedBufferAttribute(new Float32Array(2 * MOST), 2).setUsage(DynamicDrawUsage)
   readonly #matrix = new Matrix4()
@@ -56,6 +65,7 @@ export class CrewMesh {
     let humans = 0
     let robots = 0
     this.mark.visible = false
+    this.chosen = null
     for (let i = 0; i < crew.length; i++) {
       const key = this.#keys[i]
       const walk = key === undefined ? undefined : this.#walks.get(key)
@@ -73,6 +83,9 @@ export class CrewMesh {
       if (key === chosen) {
         this.mark.visible = true
         this.mark.position.set(x, MARK_LIFT, z)
+        this.#shown.human = human
+        this.#shown.index = (human ? humans : robots) - 1
+        this.chosen = this.#shown
       }
     }
     this.humans.count = humans

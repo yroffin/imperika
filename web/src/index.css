@@ -31,7 +31,20 @@ input { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding:
 .hud a { pointer-events: auto; }
 .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; }
 .message { margin: 20vh auto 0; max-width: 420px; }
-.person { position: absolute; right: 16px; bottom: 56px; display: block; min-width: 260px; }
+/* The portrait is a hole: the canvas behind shows through. Its shadow is the ground of the panel around it. */
+.person { position: absolute; right: 16px; bottom: 56px; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; width: min(280px, 100vw - 32px); max-height: calc(100dvh - 124px); overflow: hidden; background: none; pointer-events: auto; }
+.person > * { flex: none; }
+.person h2, .person p { margin: 0; }
+.person dl { margin-top: 8px; }
+.portrait { min-height: 0; margin: 4px 0 12px; border-radius: 7px; box-shadow: 0 0 0 999px var(--color-surface); touch-action: none; cursor: grab; }
+.person > .portrait { flex: 0 1 300px; }
+.portrait:active { cursor: grabbing; }
+/* The panel never goes over the others: they would show through the portrait. */
+@media (max-width: 640px) { .person { bottom: 84px; max-height: calc(100dvh - 208px); } }
+@media (max-height: 560px) and (min-width: 480px) {
+  .person { display: grid; grid-template-columns: 150px 1fr; grid-template-rows: auto auto 1fr; column-gap: 16px; width: 430px; }
+  .portrait { grid-row: 1 / -1; min-height: 150px; margin: 4px 0; }
+}
 .suit { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; }
 .help { position: absolute; left: 16px; right: 16px; bottom: 16px; margin: 0; }
 

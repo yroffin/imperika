@@ -12,8 +12,14 @@
   They face the way they go, and keep facing it once there. Before a first step, all face the same way. Humans walk with
   their legs and arms, two steps every 1.40 m, and sway a little: their steps follow the way they make, and stop when
   they wait. Robots roll. Nobody moves their limbs nor sways with reduced motion. When the page opens, comes back or misses ticks, they are put where they are.
-- **Who is who**: a click on someone, or right beside, marks them on the deck and opens a panel: name or number, what
-  they do, where, since when, and the colour of their suit. It follows each tick. A click elsewhere or Escape closes it. Dragging changes nothing.
+- **Who is who**: a click on someone, or right beside, marks them on the deck and opens a panel: their portrait
+  in 3D, their name with the colour of their suit, or their number, whether they are a human or a robot, what they do,
+  where, where to when they walk, and since when. It follows each tick. A click elsewhere on the deck or Escape closes it.
+  Dragging the deck changes nothing.
+- **Portrait**: the one chosen, alone and whole, as they look on the deck, three quarters from the front. Dragging it, or
+  the left and right arrows, turns it without limit; dragging up and down tilts it, up to 60 degrees above. It walks on the
+  spot when they walk, and stands with reduced motion. It comes back to the opening for someone else. Nothing done in the
+  panel moves the deck. On a small screen, the portrait gets smaller first.
 - **Moving around**: dragging moves the deck, and the floor taken stays under the pointer. Dragging with the right
   button turns around the point looked at, and tilts from 10 degrees above the floor to straight above. The wheel comes
   as close as 3 tiles, and as far as 150. The point looked at never leaves the deck.
