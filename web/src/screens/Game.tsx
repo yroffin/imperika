@@ -1,19 +1,51 @@
 import { type Ref, useEffect, useRef, useState } from 'react'
-import type { Me, SeenPerson } from '../api/contract'
+import type { Me, Planet, SeenPerson } from '../api/contract'
 import { keyOf, suitOf } from '../api/crew'
 import { useLive } from '../api/live'
 import { t } from '../i18n'
 import { View } from '../render/view'
+import { Course } from './Course'
+
+/** Windows where a panel leaves no room for the planet: as in index.css. */
+const SMALL = '(max-width: 640px), (max-height: 560px)'
 
 export function Game({ me, version, onRefused }: { me: Me; version: string; onRefused: () => void }) {
   const live = useLive({ as: 'player', onRefused })
   const canvas = useRef<HTMLCanvasElement>(null)
   const portrait = useRef<HTMLDivElement>(null)
+  const name = useRef<HTMLDivElement>(null)
+  const voyage = useRef<HTMLButtonElement>(null)
+  // One panel at a time: the course, or someone aboard.
   const [chosen, setChosen] = useState<string | null>(null)
+  const [courseOpen, setCourseOpen] = useState(false)
+  const [named, setNamed] = useState<Planet | null>(null)
   const last = useRef({ live, chosen })
   useEffect(() => { last.current = { live, chosen } })
+  /** Asked for, and done at the next image: the panels closed are then gone. */
+  const looks = useRef(false)
+  function look() {
+    if (matchMedia(SMALL).matches) {
+      setChosen(null)
+      setCourseOpen(false)
+    }
+    looks.current = true
+  }
+  function choose(key: string | null) {
+    setChosen(key)
+    if (key !== null) setCourseOpen(false)
+  }
+  function closeCourse() {
+    setCourseOpen(false)
+    voyage.current?.focus()
+  }
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setChosen(null) }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setChosen(null)
+        setCourseOpen(false)
+      }
+      if (event.key.toLowerCase() === 'v' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) look()
+    }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
@@ -25,7 +57,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     if (!deck || !canvas.current) return
     let view: View
     try {
-      view = new View(canvas.current, deck, setChosen, setCrewShown)
+      view = new View(canvas.current, deck, choose, setCrewShown, setNamed)
     } catch (error) {
       console.error(error)
       setBroken(true)
@@ -34,7 +66,11 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
       const { live: { seen, sky, crew, connected }, chosen } = last.current
-      if (seen && sky) view.show(seen, sky, crew, chosen, portrait.current, connected, Math.max(0, now - before) / 1000)
+      if (seen && sky) {
+        view.show(seen, sky, crew, chosen, portrait.current, name.current, connected, Math.max(0, now - before) / 1000)
+        if (looks.current) view.look(seen.voyage.planet, sky, Array.from(document.querySelectorAll('.panel, .help'), (panel) => panel.getBoundingClientRect()))
+        looks.current = false
+      }
       before = now
       request = requestAnimationFrame(image)
     })
@@ -48,6 +84,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   return (
     <>
       <canvas ref={canvas} className="view" />
+      <div ref={name} className="planet-name">{named && t.planet(named)}</div>
       <div className="hud">
         <div className="panel">
           <h1>{t.title}</h1>
@@ -57,9 +94,16 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
         <div className="panel">
           {seen && <span className="figures">{t.time(seen.time)}</span>}
           {seen && connected && <span className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</span>}
-          {seen && connected && <span className="figures">{t.voyage(seen.voyage)}</span>}
+          {seen && connected && (
+            <button ref={voyage} type="button" className="voyage figures" aria-expanded={courseOpen} title={t.course.open}
+              onClick={() => { setChosen(null); setCourseOpen(!courseOpen) }}>
+              <span>{t.voyage(seen.voyage)}</span>
+              {seen.course.next && <span>{t.next(seen.course.next)}</span>}
+            </button>
+          )}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
+        {courseOpen && seen && <Course seen={seen} planets={live.planets} onLook={look} onClose={closeCourse} onRefused={onRefused} />}
         {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{t.help}</p>}
       </div>

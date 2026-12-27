@@ -4,6 +4,7 @@ package contract
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/yroffin/imperika/internal/application"
@@ -12,7 +13,7 @@ import (
 )
 
 // sent lists what crosses the network. The types they hold follow by themselves.
-var sent = []any{application.Me{}, application.Welcome{}, application.News{}, application.Forecast{}, httpapi.OrderRequest{}, httpapi.ForecastRequest{}}
+var sent = []any{application.Me{}, application.Welcome{}, application.News{}, application.Forecast{}, httpapi.OrderRequest{}, httpapi.CourseRequest{}, httpapi.ForecastRequest{}}
 
 // values gives the possible values of the types made of a few words.
 var values = map[reflect.Type][]string{
@@ -21,7 +22,8 @@ var values = map[reflect.Type][]string{
 	reflect.TypeFor[domain.Cause]():     words(domain.Causes),
 	reflect.TypeFor[domain.Activity]():  words(domain.Activities),
 	reflect.TypeFor[domain.Planet]():    words(domain.Planets),
-	reflect.TypeFor[domain.OrderKind](): words(domain.OrderKinds),
+	reflect.TypeFor[domain.Leaving]():   words(domain.Leavings),
+	reflect.TypeFor[domain.OrderKind](): words(slices.Concat(domain.AdminOrders, domain.PlayerOrders)),
 }
 
 func words[T ~string](all []T) []string {

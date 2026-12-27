@@ -21,7 +21,8 @@ const (
 	//   3: a deck in cells, and no more in tiles
 	//   4: humans with needs
 	//   5: an ark that travels
-	format = 5
+	//   6: a planet chosen for the next departure; without the field, none is
+	format = 6
 	// longestJournal is the number of events kept, the oldest go first. The choices of a room have as many for
 	// themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000

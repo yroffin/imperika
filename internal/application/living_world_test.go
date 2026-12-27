@@ -189,10 +189,10 @@ func TestAPageThatDoesNotFollowIsCut(t *testing.T) {
 
 func TestOrders(t *testing.T) {
 	l := wake(t, &memory{}, start)
-	if err := l.Ask(domain.Order{Kind: "destroy_everything"}); !errors.Is(err, ErrUnknownOrder) {
+	if err := l.Intervene(domain.Order{Kind: "destroy_everything"}); !errors.Is(err, ErrUnknownOrder) {
 		t.Errorf("got %v", err)
 	}
-	if err := l.Ask(domain.Order{Kind: domain.LiftVigil, By: "a@example.com"}); err != nil {
+	if err := l.Intervene(domain.Order{Kind: domain.LiftVigil, By: "a@example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	pass(l, 0, 3, false)

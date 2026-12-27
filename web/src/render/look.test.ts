@@ -1,0 +1,98 @@
+import { Color, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three'
+import { expect, it } from 'vitest'
+import type { Deck } from '../api/contract'
+import { aim } from './camera'
+import { type Axis, BEYOND, type Box, clearOf, type Framing } from './framing'
+import { hullGeometry } from './hull'
+import { type Ball, glide, hides, lookAt, type Panel, type Scenery, shapeOf } from './look'
+
+const rows = Array.from({ length: 48 }, (_, z) => {
+  const cut = Math.max(0, 10 - Math.min(z, 47 - z))
+  return ' '.repeat(cut) + '#'.repeat(80 - 2 * cut) + ' '.repeat(cut)
+})
+const deck: Deck = { width: 80, depth: 48, rows }
+const geometry = hullGeometry(deck, () => new Color(1, 1, 1))
+const mesh = new Mesh(geometry, new MeshBasicMaterial())
+const hull = shapeOf(geometry.getAttribute('position').array)
+geometry.computeBoundingBox()
+const { min, max } = geometry.boundingBox ?? { min: new Vector3(), max: new Vector3() }
+const ship: Box = { low: [min.x - 0.3, min.y - 0.3, min.z - 0.3], high: [max.x + 0.3, max.y + 0.3, max.z + 0.3] }
+
+const panel = (left: number, top: number, width: number, height: number): Panel => ({ left, top, right: left + width, bottom: top + height })
+const scenery = (width: number, height: number, panels: readonly Panel[]): Scenery => ({ width, height, panels, ship, hull, deck: { width: 20, depth: 12 } })
+const top = (width: number) => [panel(16, 16, 220, 45), panel(width - 616, 16, 600, 45), panel(16, 0, 0, 0)]
+/** The windows, with the panels of the game about where they are. */
+const windows: Record<string, Scenery> = {
+  'a window': scenery(1400, 850, top(1400)),
+  'a window with the course open': scenery(1400, 850, [...top(1400), panel(1044, 270, 340, 524)]),
+  'a wide window with the course open': scenery(2560, 1080, [...top(2560), panel(2204, 500, 340, 524)]),
+  'a phone': scenery(390, 780, [panel(16, 16, 358, 45), panel(16, 73, 358, 90), panel(16, 680, 358, 84)]),
+  'a phone on its side': scenery(844, 390, [panel(16, 16, 220, 45), panel(248, 16, 580, 45), panel(16, 335, 812, 39)]),
+}
+const way = (around: number, high: number): Axis => [Math.cos(high) * Math.cos(around), Math.sin(high), Math.cos(high) * Math.sin(around)]
+const camera = new PerspectiveCamera()
+const raycaster = new Raycaster()
+
+/** The faults of a view, looked for with Three.js and rays: not with what computed it. */
+function faults({ way, radius }: Ball, { width, height, panels }: Scenery, framing: Framing): string[] {
+  const distance = clearOf(ship, framing, framing.azimuth)
+  aim(camera, framing, width / height, framing.azimuth, distance)
+  camera.updateMatrixWorld()
+  const centre = new Vector3(...way)
+  const side = new Vector3(0, 1, 0).cross(centre).normalize()
+  const other = side.clone().cross(centre)
+  const found: string[] = []
+  for (let i = 0; i <= 12; i++) {
+    const edge = i === 12 ? 0 : radius
+    const point = centre.clone().multiplyScalar(Math.cos(edge)).addScaledVector(side, Math.sin(edge) * Math.cos(i)).addScaledVector(other, Math.sin(edge) * Math.sin(i))
+    const seen = point.add(camera.position).project(camera)
+    const [x, y] = [((seen.x + 1) / 2) * width, ((1 - seen.y) / 2) * height]
+    if (seen.z > 1 || x < 0 || x > width || y < 0 || y > height) found.push('out of the window')
+    if (panels.some(({ left, right, top, bottom }) => x > left && x < right && y > top && y < bottom)) found.push('under a panel')
+    raycaster.setFromCamera(new Vector2(seen.x, seen.y), camera)
+    if (raycaster.intersectObject(mesh).length > 0) found.push('behind the ship')
+  }
+  const share = hull.filter((point) => {
+    const seen = new Vector3(...point).project(camera)
+    return Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1 && seen.z < 1
+  }).length / hull.length
+  if (share < 0.14) found.push(`the ship is out of sight: ${share}`)
+  if (framing.x < -BEYOND || framing.x > 20 + BEYOND || framing.z < -BEYOND || framing.z > 12 + BEYOND) found.push('the point looked at is too far')
+  return found
+}
+
+// The planet to reach goes from the horizon to 77 degrees under it, and is the largest at the end.
+it.each(Object.entries(windows))('shows the planet and a part of the ship, in %s', (_, scenery) => {
+  const wrong: string[] = []
+  for (let high = 0; high >= -78; high -= 13)
+    for (let around = -180; around < 180; around += 30) {
+      const ball = { way: way((around * Math.PI) / 180, (high * Math.PI) / 180), radius: high === 0 ? 0.002 : ((high < -40 ? 7.3 : 4.8) * Math.PI) / 180 }
+      const framing = lookAt(ball, scenery, 0)
+      if (!framing) wrong.push(`${high}/${around}: none`)
+      else wrong.push(...faults(ball, scenery, framing).map((fault) => `${high}/${around}: ${fault}`))
+    }
+  expect(wrong).toEqual([])
+})
+it('turns by the shortest side', () => {
+  const ball = { way: way(1, -0.6), radius: 0.08 }
+  const view = windows['a window'] as Scenery
+  for (const shown of [-20, 0, 9]) expect(Math.abs((lookAt(ball, view, shown)?.azimuth ?? NaN) - shown)).toBeLessThanOrEqual(Math.PI)
+})
+it('knows when the ship comes in front', () => {
+  const view = windows['a window'] as Scenery
+  const above: Framing = { x: 10, z: 6, distance: 40, azimuth: 0.7, tilt: 0.6 }
+  expect(hides(above, view, 0, 0)).toBe(true)
+  expect(hides(above, view, -650, 400)).toBe(false)
+})
+it('goes gently from a view to another', () => {
+  const [from, to] = [{ x: 0, z: 0, distance: 30, azimuth: 0, tilt: 0 }, { x: 10, z: -10, distance: 50, azimuth: 2, tilt: -1 }]
+  const shown = { ...from }
+  glide(shown, from, to, 0)
+  expect(shown).toEqual(from)
+  glide(shown, from, to, 0.05)
+  expect(shown.x).toBeLessThan(0.1)
+  glide(shown, from, to, 0.5)
+  expect(shown).toEqual({ x: 5, z: -5, distance: 40, azimuth: 1, tilt: -0.5 })
+  glide(shown, from, to, 1)
+  expect(shown).toEqual(to)
+})

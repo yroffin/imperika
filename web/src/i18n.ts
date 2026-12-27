@@ -1,11 +1,15 @@
-import type { Activity, Cause, EventKind, Place, Planet, SeenVigil, SeenVoyage, ShipTime, Told, Who } from './api/contract'
+import type { Activity, Cause, EventKind, KnownPlanet, Place, Planet, SeenCourse, SeenVigil, SeenVoyage, ShipTime, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
 const two = (value: number) => String(value).padStart(2, '0')
+const decimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const count = new Intl.NumberFormat('fr-FR')
 /** Ticks are real seconds (ADR 0004). */
-const duration = (ticks: number) => (ticks < 60 ? `${ticks} s` : `${Math.floor(ticks / 60)} min ${two(ticks % 60)}`)
+const duration = (ticks: number) => {
+  if (ticks < 60) return `${ticks} s`
+  return ticks < 3600 ? `${Math.floor(ticks / 60)} min ${two(ticks % 60)}` : `${Math.floor(ticks / 3600)} h ${two(Math.floor(ticks / 60) % 60)}`
+}
 
 const events: Record<EventKind, string> = {
   world_born: 'Le monde s’éveille',
@@ -21,12 +25,15 @@ const events: Record<EventKind, string> = {
   morale_back: 'Quelqu’un reprend le moral',
   ark_left: 'L’arche quitte une planète',
   ark_arrived: 'L’arche atteint une planète',
+  course_chosen: 'Cap choisi : une planète',
+  course_dropped: 'Cap abandonné : une planète',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
   presence: 'un joueur est là',
   absence: 'personne ne regarde',
   order: 'intervention',
+  player: 'décision',
   hunger: 'la faim',
   fatigue: 'la fatigue',
   morale: 'le moral est bas',
@@ -60,6 +67,30 @@ export const t = {
     return left === null ? 'L’arche est entre vos mains' : `La Veille revient dans ${duration(left)}`
   },
   voyage: ({ planet, left }: SeenVoyage) => (left === null ? `Près de ${planetName(planet)}` : `Vers ${planetName(planet)}, arrivée dans ${duration(left)}`),
+  next: (planet: Planet) => `Ensuite : ${planetName(planet)}`,
+  planet: planetName,
+  course: {
+    title: 'Cap',
+    open: 'Ouvrir le cap',
+    close: 'Fermer',
+    size: ({ size }: KnownPlanet) => `${decimal.format(size)} fois la Terre`,
+    rank: ({ rank }: KnownPlanet) => (rank === 1 ? '1re depuis l’étoile' : `${rank}e depuis l’étoile`),
+    here: 'L’arche est ici',
+    towards: 'L’arche y va',
+    chosen: 'Choisie',
+    departs: ({ departs, next }: SeenCourse, { left }: SeenVoyage) =>
+      `Départ${left === null ? '' : ', après la prochaine escale,'} dans ${duration(departs)}${next ? '' : ', vers une planète tirée au sort'}.`,
+    drop: 'Annuler le choix',
+    leave: 'Partir maintenant',
+    leaving: ({ leaving, wait }: SeenCourse) => ({
+      ready: '',
+      under_way: 'Partir maintenant : impossible pendant un voyage.',
+      no_course: 'Partir maintenant : choisissez d’abord une planète.',
+      too_soon: `Partir maintenant : possible dans ${duration(wait)}.`,
+    })[leaving],
+    look: 'Voir la planète',
+    failed: 'L’ordre n’est pas parti. Réessayez.',
+  },
   name,
   crew: {
     doing: 'Activité',
@@ -79,7 +110,7 @@ export const t = {
   connecting: 'Connexion à l’arche…',
   lost: 'Liaison perdue. Nouvel essai…',
   crewLate: 'L’équipage n’a pas pu s’afficher. Nouvel essai…',
-  help: 'Glisser : se déplacer. Bouton droit : tourner, et passer dessous. Molette : zoom. A et E : quart de tour. R : vue de départ. Clic, vu du dessus : voir qui c’est.',
+  help: 'Glisser : se déplacer. Bouton droit : tourner, et passer dessous. Molette : zoom. A et E : quart de tour. R : vue de départ. V : voir la planète. Clic, vu du dessus : voir qui c’est.',
   noWebGL: 'Votre navigateur ne peut pas afficher la 3D. Activez l’accélération matérielle, puis rechargez la page.',
   toAdmin: 'Observer',
   toGame: 'Jouer',
@@ -104,6 +135,8 @@ export const t = {
     watched: (watched: boolean) => (watched ? 'Quelqu’un regarde' : 'Personne ne regarde'),
     vigil: 'Veille',
     voyage: 'Voyage',
+    next: 'Ensuite',
+    noNext: 'Au hasard',
     act: 'Intervenir',
     lift: 'Lever la Veille',
     liftHelp: 'L’arche devient vulnérable, même sans joueur, jusqu’à ce que vous la rétablissiez.',

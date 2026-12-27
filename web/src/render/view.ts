@@ -1,19 +1,20 @@
-import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Scene, WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Scene, Vector3, WebGLRenderer, type WebGLRenderTarget } from 'three'
 import crewFile from './crew.glb?url'
 import skyFile from './sky.bin?url'
-import { CELLS_PER_TILE, type Deck, type Seen, type SeenPerson, type SeenSky } from '../api/contract'
+import { CELLS_PER_TILE, type Deck, type Planet, type Seen, type SeenPerson, type SeenSky } from '../api/contract'
 import { insist } from '../retry'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
-import { Drift } from './drift'
+import { Drift, NUMBERS } from './drift'
 import { Dust, underWay } from './dust'
-import { awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameDeck, hold, orbit, type Pointer, slide, zoom } from './framing'
+import { type Axis, awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameDeck, HALF, hold, orbit, type Pointer, slide, zoom } from './framing'
 import { hullGeometry } from './hull'
+import { glide, hides, lookAt, type Panel, type Scenery, shapeOf } from './look'
 import { themeColour } from './palette'
 import { bringPeople, type Clothed } from './people'
 import { nearest } from './pick'
-import { Planets } from './planets'
+import { Planets, SMALLEST } from './planets'
 import { Portrait } from './portrait'
 import { reflections, shining } from './shine'
 import { bringSky, type Stars } from './sky'
@@ -23,6 +24,11 @@ import { VigilMesh } from './vigil-mesh'
 const STILL = 5
 /** Pixels around a body that still choose it: they are small on the screen. */
 const REACH = 12
+
+/** Seconds to turn towards a planet. */
+const TURNS = 1.2
+/** Pixels between a planet and its name. */
+const APART = 6
 
 /** Tiles between the hull and where the camera may be. */
 const MARGIN = 0.3
@@ -45,7 +51,7 @@ function space(): { scene: Scene; around: Group; camera: PerspectiveCamera } {
 }
 
 /** The 3D view: shows the world, never changes it. Throws when the browser has no WebGL. Says when the crew cannot be
- * shown yet, and when it is there. */
+ * shown yet, and when it is there, and which planet has its name written, if any. */
 export class View {
   readonly #canvas: HTMLCanvasElement
   readonly #renderer: WebGLRenderer
@@ -65,6 +71,7 @@ export class View {
   readonly #reflections: WebGLRenderTarget
   readonly #onChoose: (key: string | null) => void
   readonly #onCrew: (there: boolean) => void
+  readonly #onName: (planet: Planet | null) => void
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   /** The size of the deck, in tiles. */
   readonly #width: number
@@ -74,12 +81,19 @@ export class View {
   #framing: Framing
   /** The azimuth shown, on its way to the one of the framing after a quarter turn. */
   #azimuthShown: number
+  /** The way to a planet, null once there. */
+  #turning: { readonly from: Framing; readonly to: Framing; readonly now: { -readonly [K in keyof Framing]: Framing[K] }; made: number } | null = null
+  /** The planet whose name is written: its place in the drift, and where its name was put. */
+  readonly #named = { body: 0, tick: 0, left: 0, top: 0 }
+  readonly #way = new Vector3()
+  readonly #hull: readonly Axis[]
   readonly #gone = new AbortController()
 
-  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void, onCrew: (there: boolean) => void) {
+  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void, onCrew: (there: boolean) => void, onName: (planet: Planet | null) => void) {
     this.#canvas = canvas
     this.#onChoose = onChoose
     this.#onCrew = onCrew
+    this.#onName = onName
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
     this.#reflections = reflections(this.#renderer, themeColour)
@@ -98,6 +112,7 @@ export class View {
     this.#scene.add(this.#dust.mesh, hull, deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#sky.around.add(this.#planets.mesh)
     this.#ship = around(hull.geometry)
+    this.#hull = shapeOf(hull.geometry.getAttribute('position').array)
     this.#listen()
     void this.#bring()
     void this.#bringStars()
@@ -141,8 +156,8 @@ export class View {
   }
 
   /** Draws one image, with the real seconds since the last one. The one chosen is also seen alone through the frame.
-   * Without the link, the dust stops. */
-  show(seen: Seen, sky: SeenSky, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, connected: boolean, seconds: number): void {
+   * The name is the one of a planet, put beside it. Without the link, the dust stops. */
+  show(seen: Seen, sky: SeenSky, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, name: HTMLElement | null, connected: boolean, seconds: number): void {
     this.#chosen = chosen
     this.#portrait.through(frame)
     const width = this.#canvas.clientWidth
@@ -152,6 +167,7 @@ export class View {
       this.#renderer.setPixelRatio(ratio)
       this.#renderer.setSize(width, height, false)
     }
+    this.#turn(seconds)
     const left = this.#framing.azimuth - this.#azimuthShown
     this.#azimuthShown = this.#reducedMotion.matches || Math.abs(left) < 0.001 ? this.#framing.azimuth : this.#azimuthShown + left * Math.min(1, seconds * 10)
     const distance = clearOf(this.#ship, this.#framing, this.#azimuthShown)
@@ -166,6 +182,7 @@ export class View {
     this.#drift.advance(seconds)
     this.#sky.around.rotation.y = this.#drift.bow
     this.#planets.show(this.#drift, FIELD / height)
+    if (this.#named.body > 0) this.#name(name, seen.tick, width, height)
     this.#dust.seenFrom(this.#framing.tilt)
     if (underWay(seen.voyage, connected, this.#reducedMotion.matches)) this.#dust.advance(seconds)
     this.#vigil.show(seen.vigil, seconds)
@@ -173,6 +190,83 @@ export class View {
     if (this.#framing.tilt < 0) this.#crew.mark.visible = false // it is drawn over everything, the hull too
     this.#crew.detail(this.#camera, height)
     this.#draw()
+  }
+
+  /** Turns towards a planet, with a part of the ship, out of the panels. Its name comes with it. The player turns the
+   * camera again as soon as they move it. */
+  look(planet: Planet, sky: SeenSky, panels: readonly Panel[]): void {
+    const body = sky.planets.findIndex((seen) => seen.planet === planet) + 1
+    const to = body > 0 && lookAt({ way: this.#towards(body).toArray(), radius: this.#radius(body) }, this.#scenery(panels), this.#azimuthShown)
+    if (!to) return
+    const from = this.#shown()
+    this.#turning = { from, to, now: { ...from }, made: this.#reducedMotion.matches ? 1 : 0 }
+    Object.assign(this.#named, { body, left: NaN })
+    this.#onName(planet)
+  }
+
+  /** The direction of a planet from the ship, as it is shown. The same vector for ever. */
+  #towards(body: number): Vector3 {
+    const { shown, bow } = this.#drift
+    const [x, y, z] = [shown[body * NUMBERS] as number, shown[body * NUMBERS + 1] as number, shown[body * NUMBERS + 2] as number]
+    return this.#way.set(x * Math.cos(bow) + z * Math.sin(bow), y, z * Math.cos(bow) - x * Math.sin(bow))
+  }
+
+  #radius(body: number): number {
+    return Math.max(this.#drift.shown[body * NUMBERS + 6] as number, (SMALLEST * FIELD) / Math.max(this.#canvas.clientHeight, 1))
+  }
+
+  #scenery(panels: readonly Panel[]): Scenery {
+    const { clientWidth: width, clientHeight } = this.#canvas
+    return { width, height: Math.max(clientHeight, 1), panels, ship: this.#ship, hull: this.#hull, deck: { width: this.#width, depth: this.#depth } }
+  }
+
+  #turn(seconds: number): void {
+    const turning = this.#turning
+    if (!turning) return
+    turning.made = Math.min(1, turning.made + seconds / TURNS)
+    glide(turning.now, turning.from, turning.to, turning.made)
+    this.#framing = turning.made < 1 ? turning.now : turning.to
+    this.#azimuthShown = this.#framing.azimuth
+    if (turning.made >= 1) this.#turning = null
+  }
+
+  /** Puts the name of the planet under it, or takes it away once the planet is out of sight. */
+  #name(name: HTMLElement | null, tick: number, width: number, height: number): void {
+    const named = this.#named
+    // Its direction is on the axes of the ship: the camera of the sky is at their centre.
+    const way = this.#towards(named.body)
+    this.#sky.camera.updateMatrixWorld()
+    const { x, y, z } = way.applyMatrix4(this.#sky.camera.matrixWorldInverse)
+    const pixels = height / 2 / HALF
+    const [right, up] = [(x / -z) * pixels, (y / -z) * pixels]
+    const away = z >= 0 || Math.abs(right) > width / 2 || Math.abs(up) > height / 2
+    if (!this.#turning && (away || (tick !== named.tick && hides(this.#shown(), this.#scenery([]), right, up)))) return this.#forget()
+    named.tick = tick
+    if (!name) return
+    name.hidden = away
+    // Half its width stays in the window. Moved by whole pixels, and only when it does: nothing is written otherwise.
+    const off = Math.atan(Math.hypot(right, up) / pixels)
+    const under = (Math.tan(Math.min(off + this.#radius(named.body), 1.4)) - Math.tan(off)) * pixels + APART
+    const half = name.offsetWidth / 2
+    const left = Math.round(Math.min(width - half - APART, Math.max(half + APART, width / 2 + right)))
+    const top = Math.round(height / 2 - up + under)
+    if (left === named.left && top === named.top) return
+    named.left = left
+    named.top = top
+    name.style.transform = `translate(${left}px, ${top}px) translateX(-50%)`
+  }
+
+  #forget(): void {
+    if (this.#named.body === 0) return
+    this.#named.body = 0
+    this.#onName(null)
+  }
+
+  /** The player moves the camera: it no longer turns by itself, and the name goes. */
+  #move(framing: Framing): void {
+    this.#framing = framing
+    this.#turning = null
+    this.#forget()
   }
 
   #draw(): void {
@@ -188,7 +282,7 @@ export class View {
     const { signal } = this.#gone
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault()
-      this.#framing = zoom(this.#framing, Math.exp(Math.sign(event.deltaY) * 0.1), this.#shown().distance)
+      this.#move(zoom(this.#framing, Math.exp(Math.sign(event.deltaY) * 0.1), this.#shown().distance))
     }, { passive: false, signal })
     /** What the button held does. Without floor held, the view slides. */
     let held: { as: 'move'; floor: { x: number; z: number } | null } | { as: 'turn' } | null = null
@@ -216,23 +310,23 @@ export class View {
       if (held.as === 'turn') {
         // Half a turn for the height of the screen. The picture follows the hand at once.
         const around = (-event.movementX / canvas.clientHeight) * Math.PI
-        this.#framing = orbit(this.#framing, around, (event.movementY / canvas.clientHeight) * Math.PI)
+        this.#move(orbit(this.#framing, around, (event.movementY / canvas.clientHeight) * Math.PI))
         this.#azimuthShown += around
       } else {
         const { x, z } = held.floor
           ? drag(this.#shown(), this.#aspect(), held.floor, this.#pointer(event), this.#width, this.#depth)
           : slide(this.#shown(), event.movementX / canvas.clientHeight, -event.movementY / canvas.clientHeight, this.#width, this.#depth)
-        this.#framing = { ...this.#framing, x, z }
+        this.#move({ ...this.#framing, x, z })
       }
     }, { signal })
     addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
       // The letter, not the place of the key: A and E on every keyboard.
       const letter = event.key.toLowerCase()
-      if (letter === 'a') this.#framing = orbit(this.#framing, -Math.PI / 2, 0)
-      if (letter === 'e') this.#framing = orbit(this.#framing, Math.PI / 2, 0)
+      if (letter === 'a') this.#move(orbit(this.#framing, -Math.PI / 2, 0))
+      if (letter === 'e') this.#move(orbit(this.#framing, Math.PI / 2, 0))
       if (letter === 'r') {
-        this.#framing = this.#opening()
+        this.#move(this.#opening())
         this.#azimuthShown = this.#framing.azimuth
       }
     }, { signal })

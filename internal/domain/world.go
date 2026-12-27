@@ -19,25 +19,38 @@ type World struct {
 	// tells on which side of its planet the ark was when it left.
 	Voyage Voyage `json:"voyage"`
 	Before Voyage `json:"before"`
+	// Next is the planet chosen by a player for the next departure, empty when none is.
+	Next Planet `json:"next"`
 }
 
-// Order is an intervention of an admin. It goes through the rules and leaves an event.
+// Order is an intervention of an admin, or a decision of a player (ADR 0025). It goes through the rules and leaves an
+// event.
 type Order struct {
-	Kind OrderKind `json:"kind"`
-	By   string    `json:"by"`
+	Kind OrderKind
+	By   string
+	// Planet is the one to go to, for ChooseCourse and LeaveNow.
+	Planet Planet
+	// Stop is the one a player decides for, see World.Stop.
+	Stop int64
 }
 
-// OrderKind names an intervention.
+// OrderKind names what is asked.
 type OrderKind string
 
 // Kinds of orders.
 const (
 	LiftVigil    OrderKind = "lift_vigil"
 	RestoreVigil OrderKind = "restore_vigil"
+	ChooseCourse OrderKind = "choose_course"
+	DropCourse   OrderKind = "drop_course"
+	LeaveNow     OrderKind = "leave_now"
 )
 
-// OrderKinds lists them all.
-var OrderKinds = []OrderKind{LiftVigil, RestoreVigil}
+// Who may ask for what: nobody asks for the orders of the others.
+var (
+	AdminOrders  = []OrderKind{LiftVigil, RestoreVigil}
+	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow}
+)
 
 // Input is all that comes from outside during a tick.
 type Input struct {
@@ -100,19 +113,11 @@ func (t *turn) obey(order Order) {
 			t.Vigil = Vigil{Guards: !t.Watched}
 			t.tell(VigilRestored, ByOrder, order.By)
 		}
+	case ChooseCourse, DropCourse, LeaveNow:
+		t.steer(order)
 	default:
-		panic(fmt.Sprintf("domain: unknown order %q", order.Kind)) // refused before, see KnownOrder
+		panic(fmt.Sprintf("domain: unknown order %q", order.Kind)) // refused before, see AdminOrders and PlayerOrders
 	}
-}
-
-// KnownOrder tells whether an order exists.
-func KnownOrder(kind OrderKind) bool {
-	for _, known := range OrderKinds {
-		if kind == known {
-			return true
-		}
-	}
-	return false
 }
 
 func (t *turn) watch(watched bool) {

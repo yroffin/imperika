@@ -1,7 +1,9 @@
 package application
 
 import (
+	"errors"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/yroffin/imperika/internal/domain"
@@ -234,6 +236,45 @@ func TestThePagesKnowWhereTheArkIs(t *testing.T) {
 	}
 	if !told {
 		t.Error("leaving tells which planet")
+	}
+}
+
+func TestThePagesKnowTheCourse(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	welcome, news, stop := l.Follow()
+	defer stop()
+	if p := welcome.Planets; len(p) != 6 || p[0] != (KnownPlanet{domain.PlanetB, 1, 2.2}) || p[5].Rank != 6 {
+		t.Errorf("%+v", p)
+	}
+	if c := welcome.Seen.Course; c.Next != nil || c.Leaving != domain.NoCourse || c.Departs != domain.Mooring || slices.Contains(c.Open, domain.PlanetB) {
+		t.Errorf("%+v", c)
+	}
+	if err := l.Decide(domain.Order{Kind: domain.LiftVigil}); !errors.Is(err, ErrUnknownOrder) {
+		t.Errorf("a player does not lift the Vigil: %v", err)
+	}
+	if err := l.Intervene(domain.Order{Kind: domain.LeaveNow}); !errors.Is(err, ErrUnknownOrder) {
+		t.Errorf("an admin sets the course from the game: %v", err)
+	}
+	if err := l.Decide(domain.Order{Kind: domain.ChooseCourse, Planet: domain.PlanetD}); err != nil {
+		t.Fatal(err)
+	}
+	l.Advance(after(1))
+	if c := (<-news).Seen.Course; c.Next == nil || *c.Next != domain.PlanetD || c.Leaving != domain.TooSoon || c.Wait != domain.Shortest-1 {
+		t.Errorf("%+v", c)
+	}
+	l.world.Tick = domain.Shortest - 1
+	l.Advance(after(2))
+	if c := (<-news).Seen.Course; c.Leaving != domain.Ready || c.Wait != 0 {
+		t.Errorf("%+v", c)
+	}
+	copied := l.Copy()
+	if copied.Next != domain.PlanetD {
+		t.Error("the sandbox keeps the choice")
+	}
+	l.world.Tick = domain.Mooring - 1
+	l.Advance(after(3))
+	if c := (<-news).Seen.Course; c.Next != nil || c.Leaving != domain.StillUnderWay || c.Departs != domain.Crossing+domain.Mooring || slices.Contains(c.Open, domain.PlanetD) {
+		t.Errorf("%+v", c)
 	}
 }
 

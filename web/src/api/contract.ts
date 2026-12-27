@@ -39,18 +39,36 @@ export interface SeenVoyage {
   readonly left: number | null
 }
 
+export type Leaving = 'ready' | 'under_way' | 'no_course' | 'too_soon'
+
+export interface SeenCourse {
+  readonly stop: number
+  readonly next: Planet | null
+  readonly open: readonly Planet[]
+  readonly departs: number
+  readonly leaving: Leaving
+  readonly wait: number
+}
+
 export interface Seen {
   readonly tick: number
   readonly time: ShipTime
   readonly vigil: SeenVigil
   readonly watched: boolean
   readonly voyage: SeenVoyage
+  readonly course: SeenCourse
 }
 
 export interface Deck {
   readonly width: number
   readonly depth: number
   readonly rows: readonly string[]
+}
+
+export interface KnownPlanet {
+  readonly planet: Planet
+  readonly rank: number
+  readonly size: number
 }
 
 export interface Direction {
@@ -112,13 +130,14 @@ export interface SeenPerson {
 export interface Welcome {
   readonly seen: Seen
   readonly deck: Deck
+  readonly planets: readonly KnownPlanet[]
   readonly sky: SeenSky
   readonly crew: readonly SeenPerson[]
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped'
 
-export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company'
+export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company'
 
 export interface Choice {
   readonly who: Who
@@ -155,10 +174,16 @@ export interface Forecast {
   readonly counts: readonly Count[]
 }
 
-export type OrderKind = 'lift_vigil' | 'restore_vigil'
+export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now'
 
 export interface OrderRequest {
   readonly kind: OrderKind
+}
+
+export interface CourseRequest {
+  readonly kind: OrderKind
+  readonly planet: Planet | null
+  readonly stop: number
 }
 
 export interface ForecastRequest {

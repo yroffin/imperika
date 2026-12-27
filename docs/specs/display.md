@@ -61,9 +61,22 @@
   the ship at once. Zooming out starts from what one sees.
 - A and E turn by a quarter, from any angle. The turn is animated, unless the system asks for reduced motion. R gives
   the view of the opening back.
+- **Looking at the planet**: V, or a button of the course, turns the view towards the planet to reach during a voyage, or towards the
+  one the ark is beside. It is whole on the screen, with a part of the ship, which goes aside when needed: neither the ship nor a panel
+  hides it, whatever the moment and the shape of the window. Only the star may pass in front, about once in 20 voyages, for a short while. On a
+  small screen, the panel open closes first: the course or the one of someone aboard. The turn is animated, or at once with reduced motion; moving the camera stops it.
+- Then the name of the planet is written under it, and follows it on the screen. It goes as soon as the player moves the camera, or
+  when the planet is no longer in sight. The view does not follow the planet: V finds it again.
 - **Vigil**: a pale glow of facets surrounds the deck while it guards, and fades as it goes.
 - **Panels**: name and version on the left; day, hour and Vigil on the right, with the time left before it comes
-  or goes; there too, the planet the ark is beside, or the one it goes to and the time left, in real time as for the Vigil; the keys at the bottom.
+  or goes; there too, the planet the ark is beside, or the one it goes to and the time left, in real time as for the Vigil, and the planet chosen for the
+  next departure; the keys at the bottom.
+- **Course**: a click on the voyage, in the panel at the top, opens it. It shows the six planets, from the closest to the star: colour,
+  name, size compared to the Earth, rank; where the ark is or goes; the one chosen; the time before the departure. One chooses
+  a planet, or takes the choice back. "Leave now" says why when it is not possible: a voyage is under way, no planet is chosen, or how long
+  to wait. The page shows a choice once the server has it, and says so when an order could not be sent.
+- The course works with the keyboard and on a small screen. Escape closes it. It and the panel of someone aboard are never open
+  together: opening one closes the other.
 - **Link**: the page opens on the panels, and the deck shows once the server has answered. When the link is
   lost, the last world stays on screen, still, and a message says so. The page tries again by itself, after 1
   second, then less and less often, every 15 seconds at most.

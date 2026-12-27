@@ -72,7 +72,7 @@ export function Admin({ onRefused }: { onRefused: () => void }) {
             </thead>
             <tbody>
               {events.map((event) => (
-                <tr key={event.seq} className={event.by ? 'ordered' : undefined}>
+                <tr key={event.seq} className={event.why === 'order' ? 'ordered' : undefined}>
                   <td className="figures">{t.time(event.time)}</td>
                   <td>{t.admin.told(event)}</td>
                   <td className="quiet">{t.admin.cause(event)}</td>
@@ -97,6 +97,7 @@ function Now({ seen }: { seen: Seen }) {
         <dt>{t.admin.players}</dt><dd>{t.admin.watched(seen.watched)}</dd>
         <dt>{t.admin.vigil}</dt><dd className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</dd>
         <dt>{t.admin.voyage}</dt><dd className="figures">{t.voyage(seen.voyage)}</dd>
+        <dt>{t.admin.next}</dt><dd>{seen.course.next ? t.planet(seen.course.next) : t.admin.noNext}</dd>
       </dl>
     </section>
   )

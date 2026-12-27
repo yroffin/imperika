@@ -82,6 +82,13 @@ func TestWhoMayCallWhat(t *testing.T) {
 	}{
 		{"GET", "/me", "", 200, 200},
 		{"POST", "/presence", "", 204, 204},
+		{"POST", "/orders", `{"kind":"choose_course","planet":"e","stop":0}`, 202, 202},
+		{"POST", "/orders", `{"kind":"drop_course","planet":null,"stop":0}`, 202, 202},
+		{"POST", "/orders", `{"kind":"leave_now","planet":"e","stop":0}`, 202, 202},
+		{"POST", "/orders", `{"kind":"lift_vigil","planet":null,"stop":0}`, 400, 400},
+		{"POST", "/orders", `{"kind":"restore_vigil"}`, 400, 400},
+		{"POST", "/orders", `{"kind":"choose_course","planet":"e","stop":0,"by":"someone@else"}`, 400, 400},
+		{"POST", "/admin/orders", `{"kind":"leave_now"}`, 403, 400},
 		{"GET", "/admin/live", "", 403, 200},
 		{"GET", "/admin/journal", "", 403, 200},
 		{"GET", "/admin/journal?before=9&choices=1", "", 403, 200},
@@ -163,5 +170,33 @@ func TestAnOrderIsSignedByTheSession(t *testing.T) {
 	}
 	if len(events) != 2 || events[0].By != "admin@example.com" {
 		t.Errorf("got %+v", events)
+	}
+}
+
+func TestPlayersSeeTheCourseButNeverWhoSetIt(t *testing.T) {
+	s := newSite(t)
+	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
+	var welcome application.Welcome
+	message(t, stream, &welcome)
+	if len(welcome.Planets) != 6 || welcome.Seen.Course.Next != nil || len(welcome.Seen.Course.Open) != 5 {
+		t.Errorf("welcome: %+v, %+v", welcome.Planets, welcome.Seen.Course)
+	}
+	s.call("admin", "POST", "/orders", `{"kind":"choose_course","planet":"e","stop":0}`)
+	s.world.Advance(start.Add(time.Second))
+	var news json.RawMessage
+	message(t, stream, &news)
+	var read application.News
+	if err := json.Unmarshal(news, &read); err != nil || read.Seen.Course.Next == nil || *read.Seen.Course.Next != domain.PlanetE {
+		t.Errorf("all see the choice: %+v, %v", read.Seen.Course, err)
+	}
+	if strings.Contains(string(news), "@") {
+		t.Errorf("an address reached a player: %s", news)
+	}
+	var events []application.Told
+	if err := json.NewDecoder(s.call("admin", "GET", "/admin/journal", "").Body).Decode(&events); err != nil {
+		t.Fatal(err)
+	}
+	if e := events[0]; e.Kind != domain.CourseChosen || e.Why != domain.ByPlayer || e.By != "admin@example.com" || *e.Planet != domain.PlanetE {
+		t.Errorf("an admin who plays is a player: %+v", e)
 	}
 }

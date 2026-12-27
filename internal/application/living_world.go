@@ -27,7 +27,7 @@ const (
 	unread = 32
 )
 
-// ErrUnknownOrder refuses an order that does not exist.
+// ErrUnknownOrder refuses an order that does not exist, or that is not theirs to give.
 var ErrUnknownOrder = errors.New("unknown order")
 
 // LivingWorld is the one world of the server. It goes on whether someone watches or not.
@@ -107,7 +107,7 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	defer l.mu.Unlock()
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
-	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Sky: seeSky(l.world), Crew: seeCrew(l.world)}, page, func() {
+	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Planets: describe(), Sky: seeSky(l.world), Crew: seeCrew(l.world)}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if _, open := l.pages[page]; open {
@@ -124,9 +124,14 @@ func (l *LivingWorld) Present(now time.Time) {
 	l.lastSeen = now
 }
 
-// Ask takes an order of an admin, obeyed at the next tick.
-func (l *LivingWorld) Ask(order domain.Order) error {
-	if !domain.KnownOrder(order.Kind) {
+// Intervene takes an order of an admin, obeyed at the next tick.
+func (l *LivingWorld) Intervene(order domain.Order) error { return l.ask(order, domain.AdminOrders) }
+
+// Decide takes an order of a player, obeyed at the next tick.
+func (l *LivingWorld) Decide(order domain.Order) error { return l.ask(order, domain.PlayerOrders) }
+
+func (l *LivingWorld) ask(order domain.Order, theirs []domain.OrderKind) error {
+	if !slices.Contains(theirs, order.Kind) {
 		return fmt.Errorf("%w: %q", ErrUnknownOrder, order.Kind)
 	}
 	l.mu.Lock()

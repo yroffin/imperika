@@ -54,6 +54,14 @@ var orbits = map[domain.Planet]orbit{
 	domain.PlanetG: {54.76992, 0.2621, 2.607, 56.0921},
 }
 
+func describe() []KnownPlanet {
+	known := make([]KnownPlanet, len(domain.Planets))
+	for i, p := range domain.Planets {
+		known[i] = KnownPlanet{Planet: p, Rank: i + 1, Size: orbits[p].radius}
+	}
+	return known
+}
+
 // Direction has a length of 1, on axes that do not turn: y is up.
 type Direction struct {
 	X float64 `json:"x"`

@@ -23,6 +23,8 @@ const (
 	Mooring = 5 * TicksPerDay
 	// Crossing is the ticks from a planet to another.
 	Crossing = 2 * TicksPerDay
+	// Shortest is the ticks before a player may leave a planet.
+	Shortest = TicksPerDay
 )
 
 // Voyage goes from a planet to another. Once arrived, the ark stays beside that one until the next voyage.
@@ -43,18 +45,88 @@ func Moor(w World) World {
 // UnderWay tells whether the ark is between two planets.
 func (w World) UnderWay() bool { return w.Tick < w.Voyage.Arrives }
 
-// sail arrives and leaves when it is time. The ark chooses its way alone.
+// Stop names the one the next course is for: the present one, or the one the ark goes to. It is the tick of its arrival.
+func (w World) Stop() int64 { return w.Voyage.Arrives }
+
+// Departs is the tick the ark leaves this stop by itself.
+func (w World) Departs() int64 { return w.Stop() + Mooring }
+
+// Open lists the planets a player may choose: all but the one of this stop.
+func (w World) Open() []Planet {
+	return slices.DeleteFunc(slices.Clone(Planets), func(p Planet) bool { return p == w.Voyage.To })
+}
+
+// Leaving tells whether a player may leave at once, or why not.
+type Leaving string
+
+// What may be said to who wants to leave.
+const (
+	Ready         Leaving = "ready"
+	StillUnderWay Leaving = "under_way"
+	NoCourse      Leaving = "no_course"
+	TooSoon       Leaving = "too_soon"
+)
+
+// Leavings lists them all.
+var Leavings = []Leaving{Ready, StillUnderWay, NoCourse, TooSoon}
+
+// Leaving gives the ticks to wait too, when it is too soon.
+func (w World) Leaving() (Leaving, int64) {
+	wait := w.Stop() + Shortest - w.Tick
+	switch {
+	case w.UnderWay():
+		return StillUnderWay, 0
+	case w.Next == "":
+		return NoCourse, 0
+	case wait > 0:
+		return TooSoon, wait
+	}
+	return Ready, 0
+}
+
+// steer obeys a player. An order for another stop, or that is not possible, changes nothing.
+func (t *turn) steer(order Order) {
+	if order.Stop != t.Stop() {
+		return
+	}
+	switch order.Kind {
+	case ChooseCourse:
+		if order.Planet != t.Next && slices.Contains(t.Open(), order.Planet) {
+			t.Next = order.Planet
+			t.record(Event{Kind: CourseChosen, Why: ByPlayer, By: order.By, Planet: t.Next})
+		}
+	case DropCourse:
+		if t.Next != "" {
+			t.record(Event{Kind: CourseDropped, Why: ByPlayer, By: order.By, Planet: t.Next})
+			t.Next = ""
+		}
+	case LeaveNow:
+		if can, _ := t.Leaving(); can == Ready && order.Planet == t.Next {
+			t.leave(ByPlayer, order.By)
+		}
+	}
+}
+
+// leave goes to the planet chosen, or to one drawn by chance.
+func (t *turn) leave(why Cause, by string) {
+	from, to := t.Voyage.To, t.Next
+	if to == "" {
+		open := t.Open()
+		var lot float64
+		lot, t.Random = Draw(t.Random)
+		to = open[int(lot*float64(len(open)))]
+	}
+	t.Before, t.Next = t.Voyage, ""
+	t.Voyage = Voyage{From: from, To: to, Left: t.Tick, Arrives: t.Tick + Crossing}
+	t.record(Event{Kind: ArkLeft, Why: why, By: by, Planet: from})
+}
+
+// sail arrives and leaves when it is time.
 func (t *turn) sail() {
 	switch t.Tick {
 	case t.Voyage.Arrives:
 		t.record(Event{Kind: ArkArrived, Why: ByTime, Planet: t.Voyage.To})
-	case t.Voyage.Arrives + Mooring:
-		from := t.Voyage.To
-		others := slices.DeleteFunc(slices.Clone(Planets), func(p Planet) bool { return p == from })
-		var lot float64
-		lot, t.Random = Draw(t.Random)
-		t.Before = t.Voyage
-		t.Voyage = Voyage{From: from, To: others[int(lot*float64(len(others)))], Left: t.Tick, Arrives: t.Tick + Crossing}
-		t.record(Event{Kind: ArkLeft, Why: ByTime, Planet: from})
+	case t.Departs():
+		t.leave(ByTime, "")
 	}
 }

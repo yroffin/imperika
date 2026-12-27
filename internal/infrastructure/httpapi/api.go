@@ -66,9 +66,10 @@ func (a API) Handler() http.Handler {
 	player("GET "+Prefix+"/me", func(w http.ResponseWriter, _ *http.Request, me application.Me) { answer(w, me) })
 	player("GET "+Prefix+"/live", a.live)
 	player("POST "+Prefix+"/presence", a.presence)
+	player("POST "+Prefix+"/orders", a.decide)
 	admin("GET "+Prefix+"/admin/live", a.adminLive)
 	admin("GET "+Prefix+"/admin/journal", a.journal)
-	admin("POST "+Prefix+"/admin/orders", a.order)
+	admin("POST "+Prefix+"/admin/orders", a.intervene)
 	admin("POST "+Prefix+"/admin/forecast", a.forecast)
 	return mux
 }
@@ -150,16 +151,40 @@ type OrderRequest struct {
 	Kind domain.OrderKind `json:"kind"`
 }
 
-func (a API) order(w http.ResponseWriter, r *http.Request, me application.Me) {
+func (a API) intervene(w http.ResponseWriter, r *http.Request, me application.Me) {
 	var body OrderRequest
+	if read(w, r, &body) {
+		accept(w, a.World.Intervene(domain.Order{Kind: body.Kind, By: me.Email}))
+	}
+}
+
+// CourseRequest is the body of a decision of a player.
+type CourseRequest struct {
+	Kind domain.OrderKind `json:"kind"`
+	// Planet is the one to go to, null to take the choice back.
+	Planet *domain.Planet `json:"planet"`
+	// Stop is the one of SeenCourse.
+	Stop int64 `json:"stop"`
+}
+
+func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
+	var body CourseRequest
 	if !read(w, r, &body) {
 		return
 	}
-	if err := a.World.Ask(domain.Order{Kind: body.Kind, By: me.Email}); err != nil {
+	order := domain.Order{Kind: body.Kind, By: me.Email, Stop: body.Stop}
+	if body.Planet != nil {
+		order.Planet = *body.Planet
+	}
+	accept(w, a.World.Decide(order))
+}
+
+func accept(w http.ResponseWriter, err error) {
+	if err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	w.WriteHeader(http.StatusAccepted) // obeyed at the next tick, seen in the journal
+	w.WriteHeader(http.StatusAccepted) // obeyed at the next tick, seen in the news
 }
 
 // ForecastRequest is the body of a forecast.

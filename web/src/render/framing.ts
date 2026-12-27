@@ -143,14 +143,14 @@ export function slide(framing: Framing, right: number, up: number, width: number
 }
 
 /** Keeps the point looked at around the deck. */
-function within(value: number, size: number): number {
+export function within(value: number, size: number): number {
   return clamp(value, -BEYOND, size + BEYOND)
 }
 
-type Axis = readonly [x: number, y: number, z: number]
+export type Axis = readonly [x: number, y: number, z: number]
 
 /** The directions of the screen in the world. */
-function axes({ azimuth, tilt }: Pick<Framing, 'azimuth' | 'tilt'>): { right: Axis; up: Axis; ahead: Axis } {
+export function axes({ azimuth, tilt }: Pick<Framing, 'azimuth' | 'tilt'>): { right: Axis; up: Axis; ahead: Axis } {
   const [sinA, cosA, sinT, cosT] = [Math.sin(azimuth), Math.cos(azimuth), Math.sin(tilt), Math.cos(tilt)]
   return { right: [cosA, 0, -sinA], up: [-sinA * sinT, cosT, -cosA * sinT], ahead: [-sinA * cosT, -sinT, -cosA * cosT] }
 }

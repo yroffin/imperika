@@ -12,6 +12,31 @@ type Seen struct {
 	// Watched is true while a player looks.
 	Watched bool       `json:"watched"`
 	Voyage  SeenVoyage `json:"voyage"`
+	Course  SeenCourse `json:"course"`
+}
+
+// SeenCourse is where the ark goes next, and what a player may do about it. It never tells who chose.
+type SeenCourse struct {
+	// Stop goes back with an order: the one it is for.
+	Stop int64 `json:"stop"`
+	// Next is the planet chosen, null when none is.
+	Next *domain.Planet `json:"next"`
+	// Open lists the planets that may be chosen.
+	Open []domain.Planet `json:"open"`
+	// Departs is the number of ticks before the ark leaves this stop by itself.
+	Departs int `json:"departs"`
+	// Leaving tells whether it may leave at once, and Wait the ticks to wait when it is too soon.
+	Leaving domain.Leaving `json:"leaving"`
+	Wait    int            `json:"wait"`
+}
+
+// KnownPlanet is what never changes of a planet.
+type KnownPlanet struct {
+	Planet domain.Planet `json:"planet"`
+	// Rank counts from the star: 1 is the closest.
+	Rank int `json:"rank"`
+	// Size is its width compared to the one of the Earth.
+	Size float64 `json:"size"`
 }
 
 // SeenVoyage tells where the ark is.
@@ -36,7 +61,9 @@ type SeenVigil struct {
 type Welcome struct {
 	Seen Seen        `json:"seen"`
 	Deck domain.Deck `json:"deck"`
-	Sky  SeenSky     `json:"sky"`
+	// Planets goes from the closest to the star to the farthest.
+	Planets []KnownPlanet `json:"planets"`
+	Sky     SeenSky       `json:"sky"`
 	// Crew is everyone aboard.
 	Crew []SeenPerson `json:"crew"`
 }
@@ -126,7 +153,7 @@ type Told struct {
 	Choice *Choice `json:"choice"`
 	// Who is whose morale changed, null for the rest.
 	Who *domain.Who `json:"who"`
-	// Planet is the one left or reached, null for the rest.
+	// Planet is the one left, reached, chosen or no longer chosen, null for the rest.
 	Planet *domain.Planet `json:"planet"`
 }
 
@@ -145,7 +172,7 @@ func tell(events []domain.Event) []Told {
 			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
 		case domain.MoraleLow, domain.MoraleBack:
 			out[i].Who = &e.Who
-		case domain.ArkLeft, domain.ArkArrived:
+		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped:
 			out[i].Planet = &e.Planet
 		}
 	}
@@ -173,9 +200,18 @@ type Count struct {
 	Events int              `json:"events"`
 }
 
+func seeCourse(w domain.World) SeenCourse {
+	leaving, wait := w.Leaving()
+	seen := SeenCourse{Stop: w.Stop(), Open: w.Open(), Departs: int(w.Departs() - w.Tick), Leaving: leaving, Wait: int(wait)}
+	if next := w.Next; next != "" {
+		seen.Next = &next
+	}
+	return seen
+}
+
 func see(w domain.World) Seen {
 	seen := Seen{Tick: w.Tick, Time: domain.TimeAt(w.Tick), Watched: w.Watched,
-		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, Voyage: SeenVoyage{Planet: w.Voyage.To}}
+		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, Voyage: SeenVoyage{Planet: w.Voyage.To}, Course: seeCourse(w)}
 	if w.UnderWay() {
 		arrives := int(w.Voyage.Arrives - w.Tick)
 		seen.Voyage.Left = &arrives

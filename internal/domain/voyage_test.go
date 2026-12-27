@@ -77,3 +77,113 @@ func TestEveryOtherPlanetIsAsLikely(t *testing.T) {
 		}
 	}
 }
+
+const player = "p@example.com"
+
+// ordered lives one tick with these orders, and gives the events of the ark.
+func ordered(w World, orders ...Order) (World, []Event) {
+	w, told := Step(w, Input{Orders: orders})
+	return w, slices.DeleteFunc(told, func(e Event) bool { return e.Kind == DayBegan })
+}
+
+func TestAPlayerChoosesTheNextPlanet(t *testing.T) {
+	w, told := ordered(sailing(1), Order{ChooseCourse, player, PlanetE, 0})
+	if want := []Event{{Seq: 1, Tick: 1, Kind: CourseChosen, Why: ByPlayer, By: player, Planet: PlanetE}}; w.Next != PlanetE || !reflect.DeepEqual(told, want) {
+		t.Fatalf("%q, %+v", w.Next, told)
+	}
+	// Changed by another player: the last one wins, in a same tick too.
+	w, told = ordered(w, Order{ChooseCourse, "other@example.com", PlanetC, 0}, Order{ChooseCourse, player, PlanetG, 0})
+	if w.Next != PlanetG || len(told) != 2 || told[0].By != "other@example.com" {
+		t.Errorf("%q, %+v", w.Next, told)
+	}
+	lot := w.Random
+	w, told = live(w, Mooring-3, alone)
+	if w.Next != PlanetG || w.UnderWay() || len(voyages(told)) != 0 {
+		t.Fatalf("a choice waits for the departure: %+v", w.Voyage)
+	}
+	w, told = ordered(w)
+	if w.Voyage.To != PlanetG || w.Next != "" || w.Random != lot || len(told) != 1 || told[0].Why != ByTime || told[0].By != "" {
+		t.Errorf("due, it goes to the planet chosen, by no lot: %+v, %+v", w, told)
+	}
+}
+
+func TestAChoiceIsTakenBack(t *testing.T) {
+	w, _ := ordered(sailing(1), Order{ChooseCourse, player, PlanetE, 0})
+	w, told := ordered(w, Order{DropCourse, player, "", 0}, Order{DropCourse, player, "", 0})
+	if w.Next != "" || len(told) != 1 || told[0].Kind != CourseDropped || told[0].Planet != PlanetE || told[0].By != player || told[0].Why != ByPlayer {
+		t.Errorf("%q, %+v", w.Next, told)
+	}
+	free, _ := live(sailing(1), Mooring, alone)
+	if w, _ = live(w, Mooring-2, alone); w.Voyage != free.Voyage {
+		t.Error("then chance draws as if nobody had chosen")
+	}
+}
+
+func TestDuringAVoyageTheChoiceIsForTheStopAfter(t *testing.T) {
+	w, _ := live(sailing(1), Mooring+10, alone)
+	under := w.Voyage
+	w, _ = ordered(w, Order{ChooseCourse, player, under.From, w.Stop()})
+	if w.Voyage != under || w.Next != under.From {
+		t.Fatalf("%+v, %q", w.Voyage, w.Next)
+	}
+	if w, _ = live(w, int(under.Arrives-w.Tick)+Mooring, alone); w.Voyage.From != under.To || w.Voyage.To != under.From {
+		t.Errorf("%+v", w.Voyage)
+	}
+}
+
+func TestWhatCannotBeChosenChangesNothing(t *testing.T) {
+	chosen, _ := ordered(sailing(1), Order{ChooseCourse, player, PlanetE, 0})
+	travels, _ := live(sailing(1), Mooring+10, alone)
+	for name, c := range map[string]struct {
+		world World
+		order Order
+	}{
+		"the same again":           {chosen, Order{ChooseCourse, player, PlanetE, 0}},
+		"where it is":              {chosen, Order{ChooseCourse, player, PlanetB, 0}},
+		"where it goes":            {travels, Order{ChooseCourse, player, travels.Voyage.To, travels.Stop()}},
+		"no planet":                {chosen, Order{ChooseCourse, player, "", 0}},
+		"an unknown planet":        {chosen, Order{ChooseCourse, player, "z", 0}},
+		"too late, already gone":   {travels, Order{ChooseCourse, player, PlanetB, 0}},
+		"taken back too late":      {travels, Order{DropCourse, player, "", 0}},
+		"leaving during a voyage":  {travels, Order{LeaveNow, player, "", travels.Stop()}},
+		"leaving too soon":         {chosen, Order{LeaveNow, player, PlanetE, 0}},
+		"leaving without a choice": {sailing(1), Order{LeaveNow, player, "", 0}},
+	} {
+		want, _ := ordered(c.world)
+		if got, told := ordered(c.world, c.order); !reflect.DeepEqual(got, want) || len(told) != 0 {
+			t.Errorf("%s: %+v", name, told)
+		}
+	}
+}
+
+func TestAPlayerLeavesAfterADay(t *testing.T) {
+	w, _ := ordered(sailing(1), Order{ChooseCourse, player, PlanetE, 0})
+	w, _ = live(w, Shortest-3, alone)
+	if can, wait := w.Leaving(); can != TooSoon || wait != 2 {
+		t.Errorf("%s, %d", can, wait)
+	}
+	leave := Order{LeaveNow, player, PlanetE, 0}
+	if w, _ = ordered(w, leave); w.UnderWay() {
+		t.Fatal("a minute too soon")
+	}
+	if other, told := ordered(w, Order{LeaveNow, player, PlanetC, 0}); other.UnderWay() || len(told) != 0 {
+		t.Error("the choice had changed: it must not leave for another planet")
+	}
+	w, told := ordered(w, leave, leave)
+	want := []Event{{Seq: 3, Tick: Shortest, Kind: ArkLeft, Why: ByPlayer, By: player, Planet: PlanetB}}
+	if w.Voyage != (Voyage{PlanetB, PlanetE, Shortest, Shortest + Crossing}) || w.Next != "" || !reflect.DeepEqual(told, want) {
+		t.Errorf("%+v, %+v", w.Voyage, told)
+	}
+	w, told = live(w, Crossing+Mooring, alone)
+	if got := voyages(told); len(got) != 2 || got[0].Kind != ArkArrived || got[1].Tick != Shortest+Crossing+Mooring || got[1].Why != ByTime {
+		t.Errorf("then all goes on as before: %+v", got)
+	}
+}
+
+func TestAPlayerLeavesWhateverTheVigil(t *testing.T) {
+	w := sailing(1)
+	w.Tick, w.Next = Shortest, PlanetC
+	if w, _ = ordered(w, Order{LeaveNow, player, PlanetC, 0}); !w.UnderWay() || !w.Vigil.Guards {
+		t.Errorf("%+v, %+v", w.Voyage, w.Vigil)
+	}
+}

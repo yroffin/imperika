@@ -257,6 +257,42 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 	}
 }
 
+//go:embed testdata/world-format-5.json
+var worldFormat5 string
+
+func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 5)
+	record.Set("reached", time.Date(2026, 12, 28, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat5)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat5), &old))
+	if !found || saved.World.Next != "" || !saved.World.UnderWay() || !reflect.DeepEqual(saved.World, old) {
+		t.Errorf("it goes on with its voyage, with no choice made: %q, %+v", saved.World.Next, saved.World.Voyage)
+	}
+
+	// A choice is found again after a stop, and so is its event.
+	chosen, told := domain.Step(saved.World, domain.Input{Orders: []domain.Order{
+		{Kind: domain.ChooseCourse, By: "p@example.com", Planet: domain.PlanetD, Stop: saved.World.Stop()}}})
+	must(t, store.Save(ctx, domain.Saved{World: chosen, At: saved.At}, told))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if again.World.Next != domain.PlanetD || !reflect.DeepEqual(again.World, chosen) {
+		t.Errorf("saved again, it differs: %q", again.World.Next)
+	}
+	events, err := store.Events(ctx, math.MaxInt64, 100, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(told)) || !slices.ContainsFunc(events, func(e domain.Event) bool { return e.Kind == domain.CourseChosen && e.By == "p@example.com" }) {
+		t.Errorf("got %+v", events)
+	}
+}
+
 // The floor of the old plan, in tiles, is still floor in the same room, but for the doors: nobody can wake up in a wall.
 func TestTheOldFloorIsStillFloor(t *testing.T) {
 	var old struct {

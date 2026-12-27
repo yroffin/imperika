@@ -16,13 +16,21 @@
 
 - The ark is in a real system: the star HD 110067, 105 light-years from the Sun, and its six planets, named b to g from
   the closest to the farthest. It never lands nor enters an atmosphere.
-- It stays 5 days beside a planet, then takes 2 days to reach another: 2 hours and 48 minutes of real time in all. The
-  next planet is drawn by chance among the five others, at the departure.
-- It does so alone, watched or not. Nobody aboard chooses, and nothing aboard depends on where the ark is.
-- Leaving and arriving are events, with the planet left or reached. Their cause: it was due.
+- It stays 5 days beside a planet, then takes 2 days to reach another: 2 hours and 48 minutes of real time in all. Watched
+  or not, it goes on alone: nothing aboard depends on where the ark is.
+- **Course**: a player may choose the next planet, among the five others than the one the ark is beside, or goes to. They may
+  change it or take it back until the departure. During a voyage, the choice is for the stop after: nothing changes the voyage
+  under way. At the departure the choice is used up. Without one, the planet is drawn by chance.
+- **Leaving at once**: a player may, once a planet is chosen and 1 day has passed beside the present one. Nothing else shortens a
+  stay, and nothing makes it longer.
+- There is one choice for all, kept when the players leave and when the server stops. The last order wins.
+- A player acts by an order, obeyed at the next tick. It tells for which stop it is, and leaving at once also tells to which
+  planet: when the ark has left meanwhile, or the choice has changed, it does nothing. One that changes nothing leaves no event.
+- Leaving and arriving are events, with the planet left or reached. Their cause: it was due, or a player for a departure at
+  once. Choosing and taking back are events too, with the planet and the player.
 - A new world starts beside planet b, and leaves 5 days later. So does a world saved before there were voyages, 5 days
   after the tick it was saved at: it loses nothing.
-- The world only knows its last two voyages: from which planet, to which one, and the ticks of departure and arrival. Where the
+- The world only knows its last two voyages: from which planet, to which one, and the ticks of departure and arrival, and the planet chosen for the next one. Where the
   ark, the star and the planets are is computed from the tick to be shown, never saved, and no rule uses it.
 
 ### Where things are

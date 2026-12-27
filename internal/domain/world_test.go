@@ -12,9 +12,23 @@ func story(tick int64) Input {
 	in := Input{Watched: tick%2000 < 700}
 	switch tick % 5000 {
 	case 1500:
-		in.Orders = []Order{{LiftVigil, "a@example.com"}}
+		in.Orders = []Order{{Kind: LiftVigil, By: "a@example.com"}}
 	case 1900:
-		in.Orders = []Order{{RestoreVigil, "a@example.com"}, {RestoreVigil, "a@example.com"}}
+		in.Orders = []Order{{Kind: RestoreVigil, By: "a@example.com"}, {Kind: RestoreVigil, By: "a@example.com"}}
+	}
+	// Beside planet b, then on the way: the choices are for the stop after, at 1500 + Crossing.
+	const by, soon, reached = "p@example.com", 1500, 1500 + Crossing
+	switch tick {
+	case 100:
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetE, 0}, Order{ChooseCourse, by, PlanetE, 0}, Order{ChooseCourse, by, PlanetB, 0})
+	case 200:
+		in.Orders = append(in.Orders, Order{DropCourse, by, "", 0}, Order{DropCourse, by, "", 0})
+	case 300:
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, 0}, Order{LeaveNow, by, PlanetF, 0})
+	case soon:
+		in.Orders = append(in.Orders, Order{LeaveNow, by, PlanetF, 0}, Order{ChooseCourse, by, PlanetC, 0})
+	case 2000:
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetG, reached})
 	}
 	return in
 }
@@ -61,13 +75,25 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 	want, journal := live(first, 20_000, story)
 
 	inputs, watched := map[int64]Input{}, false
+	var stop int64
+	var next Planet
 	for _, e := range journal {
 		in := inputs[e.Tick]
 		switch e.Kind {
+		case CourseChosen:
+			next = e.Planet
+			in.Orders = append(in.Orders, Order{ChooseCourse, e.By, next, stop})
+		case CourseDropped:
+			in.Orders = append(in.Orders, Order{DropCourse, e.By, "", stop})
+		case ArkLeft:
+			if e.Why == ByPlayer {
+				in.Orders = append(in.Orders, Order{LeaveNow, e.By, next, stop})
+			}
+			stop = e.Tick + Crossing
 		case VigilLifted:
-			in.Orders = append(in.Orders, Order{LiftVigil, e.By})
+			in.Orders = append(in.Orders, Order{Kind: LiftVigil, By: e.By})
 		case VigilRestored:
-			in.Orders = append(in.Orders, Order{RestoreVigil, e.By})
+			in.Orders = append(in.Orders, Order{Kind: RestoreVigil, By: e.By})
 		}
 		inputs[e.Tick] = in
 	}
@@ -111,13 +137,13 @@ func TestAWorldSurvivesJSON(t *testing.T) {
 
 func TestAnAdminLiftsAndRestoresTheVigil(t *testing.T) {
 	world, _ := NewWorld(1)
-	world, told := Step(world, Input{Orders: []Order{{LiftVigil, "a@example.com"}}})
+	world, told := Step(world, Input{Orders: []Order{{Kind: LiftVigil, By: "a@example.com"}}})
 	told = slices.DeleteFunc(told, func(e Event) bool { return e.Kind == RoomChosen })
 	if world.Vigil.Guards || len(told) != 1 || told[0].By != "a@example.com" || told[0].Why != ByOrder {
 		t.Errorf("lifted: %+v, %+v", world.Vigil, told)
 	}
 	world, _ = live(world, 1000, func(int64) Input { return Input{} })
-	world, _ = Step(world, Input{Orders: []Order{{RestoreVigil, "a@example.com"}}})
+	world, _ = Step(world, Input{Orders: []Order{{Kind: RestoreVigil, By: "a@example.com"}}})
 	if !world.Vigil.Guards {
 		t.Error("restored with nobody watching, it must guard at once")
 	}

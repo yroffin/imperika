@@ -9,13 +9,9 @@ export interface Point {
   readonly z: number
 }
 
-/** The outline of what is built, without its steps: the smallest shape without hollows that holds every cell. */
-export function outline(deck: Deck): Point[] {
-  const corners = deck.rows.flatMap((row, z) => {
-    const built = Array.from(row, (sign) => (SIGNS[sign] ?? 'void') !== 'void')
-    const [first, last] = [built.indexOf(true), built.lastIndexOf(true) + 1]
-    return first < 0 ? [] : [[first, z], [first, z + 1], [last, z], [last, z + 1]]
-  }).map(([x = 0, z = 0]) => ({ x: x / CELLS_PER_TILE, z: z / CELLS_PER_TILE })).sort((a, b) => a.x - b.x || a.z - b.z)
+/** The smallest shape without hollows that holds every point. It sorts the points given. */
+export function enclose(points: Point[]): Point[] {
+  points.sort((a, b) => a.x - b.x || a.z - b.z)
   const half = (points: Point[]) => {
     const kept: Point[] = []
     for (const point of points) {
@@ -28,7 +24,17 @@ export function outline(deck: Deck): Point[] {
     }
     return kept.slice(0, -1)
   }
-  return [...half(corners), ...half(corners.reverse())]
+  return [...half(points), ...half(points.reverse())]
+}
+
+/** The outline of what is built, without its steps. */
+export function outline(deck: Deck): Point[] {
+  const corners = deck.rows.flatMap((row, z) => {
+    const built = Array.from(row, (sign) => (SIGNS[sign] ?? 'void') !== 'void')
+    const [first, last] = [built.indexOf(true), built.lastIndexOf(true) + 1]
+    return first < 0 ? [] : [[first, z], [first, z + 1], [last, z], [last, z + 1]]
+  }).map(([x = 0, z = 0]) => ({ x: x / CELLS_PER_TILE, z: z / CELLS_PER_TILE }))
+  return enclose(corners)
 }
 
 /** One line of the profile: how far out of the outline, how high, and how much the prow draws it out. */
