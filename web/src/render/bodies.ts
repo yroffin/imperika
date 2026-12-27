@@ -2,12 +2,12 @@ import { BoxGeometry, type BufferGeometry, CapsuleGeometry, type Color, Cylinder
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // The shapes of who lives aboard, made of simple ones (ADR 0015). Feet at height 0, facing +z, in tiles of 2 metres:
-// a human of 1.70 m, a robot of 80 cm. Both hold in a cell.
+// a human of 1.70 m, a robot of 80 cm (robot.ts). Both hold in a cell.
 export const HUMAN = 0.85
 export const ROBOT = 0.4
 
 /** Gives a colour of the theme. */
-type Paint = (name: string) => Color
+export type Paint = (name: string) => Color
 
 export function humanBody(paint: Paint): BufferGeometry {
   const pair = (side: number) => [
@@ -27,19 +27,6 @@ export function humanBody(paint: Paint): BufferGeometry {
   ])
 }
 
-export function robotBody(paint: Paint): BufferGeometry {
-  const wheels = [-1, 1].flatMap((side) => [-0.06, 0.06].map((z) =>
-    part(new CylinderGeometry(0.05, 0.05, 0.03, 12).rotateZ(Math.PI / 2).translate(side * 0.1, 0.05, z), paint('robot-dark'))))
-  return merge([
-    ...wheels,
-    part(new BoxGeometry(0.17, 0.18, 0.21).translate(0, 0.16, 0), paint('robot')),
-    part(new CylinderGeometry(0.03, 0.03, 0.05, 8).translate(0, 0.265, 0), paint('robot-dark')),
-    part(new BoxGeometry(0.15, 0.12, 0.13).translate(0, ROBOT - 0.06, 0.01), paint('robot')),
-    part(new BoxGeometry(0.13, 0.07, 0.02).translate(0, ROBOT - 0.06, 0.077), paint('robot-dark')),
-    part(new SphereGeometry(0.028, 10, 8).translate(0, ROBOT - 0.06, 0.087), paint('robot-eye')),
-  ])
-}
-
 const part = (geometry: BufferGeometry, colour: Color) => painted(geometry, [colour.r, colour.g, colour.b], 0)
 /** What takes the colour of each one. */
 const suit = (geometry: BufferGeometry) => painted(geometry, [1, 1, 1], 1)
@@ -52,7 +39,7 @@ function painted(geometry: BufferGeometry, colour: readonly number[], tinted: nu
 }
 
 /** One geometry, so one draw call. */
-function merge(parts: BufferGeometry[]): BufferGeometry {
+export function merge(parts: BufferGeometry[]): BufferGeometry {
   const whole = mergeGeometries(parts)
   for (const one of parts) one.dispose()
   return whole

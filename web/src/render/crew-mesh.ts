@@ -1,10 +1,11 @@
-import { type BufferGeometry, Euler, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, type PerspectiveCamera, RingGeometry, Vector3 } from 'three'
+import { type BufferGeometry, Euler, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, type PerspectiveCamera, RingGeometry, type Texture, Vector3 } from 'three'
 import { CELLS_PER_TILE, type SeenPerson } from '../api/contract'
 import { keyOf, SUITS } from '../api/crew'
-import { HUMAN, humanBody, ROBOT, robotBody } from './bodies'
+import { HUMAN, humanBody, ROBOT } from './bodies'
 import { HALF } from './framing'
 import { themeColour } from './palette'
 import type { Body } from './pick'
+import { robotBody, robotMaterial } from './robot'
 import { Walk } from './walk'
 
 /** Around a body, to know who is clicked. */
@@ -17,7 +18,7 @@ const middle = (cell: number) => (cell + 0.5) / CELLS_PER_TILE
 /** Everyone aboard: one draw call for the humans, one for the robots, one for the mark of who is chosen. */
 export class CrewMesh {
   readonly humans = instances(humanBody(themeColour), suited())
-  readonly robots = instances(robotBody(themeColour), new MeshLambertMaterial({ vertexColors: true }))
+  readonly robots: InstancedMesh
   readonly mark: Mesh
   readonly #matrix = new Matrix4()
   readonly #turned = new Euler(0, 0, 0, 'YXZ')
@@ -26,7 +27,9 @@ export class CrewMesh {
   /** The keys, in the order of the crew: making them for each image would allocate. */
   #keys: readonly string[] = []
 
-  constructor() {
+  /** Around is what the robots reflect. */
+  constructor(around: Texture) {
+    this.robots = instances(robotBody(themeColour), robotMaterial(around))
     // The place of a human in the crew never changes, so neither does their suit.
     for (let i = 0; i < MOST; i++) this.humans.setColorAt(i, themeColour(`suit-${(i % SUITS) + 1}`))
     const ring = new RingGeometry(0.17, 0.24, 24).rotateX(-Math.PI / 2)
@@ -106,7 +109,7 @@ function suited(): MeshLambertMaterial {
   return material
 }
 
-function instances(geometry: BufferGeometry, material: MeshLambertMaterial): InstancedMesh {
+function instances(geometry: BufferGeometry, material: Material): InstancedMesh {
   const mesh = new InstancedMesh(geometry, material, MOST)
   mesh.frustumCulled = false // they move: the sphere around them would be out of date
   mesh.count = 0

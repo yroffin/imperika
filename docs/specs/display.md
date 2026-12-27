@@ -2,8 +2,10 @@
 
 - **View**: the deck in perspective, without roof, on a sky of stars that turns with the camera. Walls are low.
   Each kind of tile has its colour. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
-- **Crew**: everyone aboard stands on their cell, humans tall, with a head, arms and legs, robots low, on
-  wheels, with an eye at the front. Each human has a suit of their own colour, always the same. Robots are all alike. Who walks slides from cell to cell, four per second, and waits when they waited
+- **Crew**: everyone aboard stands on their cell, humans tall, with a head, arms and legs, each with
+  a suit of their own colour, always the same. Robots are low and round, all alike: an ivory shell in one piece, a dark
+  visor with one glowing eye at the front, two large wheels under cyan fenders, an orange belt and fin. Their shell and
+  metal catch the light, their eye shines in the shade. Who walks slides from cell to cell, four per second, and waits when they waited
   aboard: two bodies never cross. With reduced motion, they go from
   cell to cell at once.
   They face the way they go, and keep facing it once there. Before a first step, all face the same way. Humans sway a

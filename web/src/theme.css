@@ -30,7 +30,10 @@
   --color-skin: #e8b08c;
   --color-hair: #3b2a25;
   --color-boots: #2b303c;
-  --color-robot: #38d6f0;
+  --color-robot-shell: #e4d6b9;
+  --color-robot: #1fb4d2;
+  --color-robot-trim: #e8701f;
+  --color-robot-metal: #7d8796;
   --color-robot-dark: #1d2836;
   --color-robot-eye: #fff6c9;
   --color-chosen: #ffffff;

@@ -1,4 +1,4 @@
-import { AmbientLight, BufferGeometry, DirectionalLight, Float32BufferAttribute, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, PointsMaterial, Scene, WebGLRenderer } from 'three'
+import { AmbientLight, BufferGeometry, DirectionalLight, Float32BufferAttribute, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, PointsMaterial, Scene, WebGLRenderer, type WebGLRenderTarget } from 'three'
 import { CELLS_PER_TILE, type Deck, type SeenPerson, type SeenVigil } from '../api/contract'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
@@ -6,6 +6,7 @@ import { cellLines, deckMesh } from './deck-mesh'
 import { drag, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
 import { themeColour } from './palette'
 import { nearest } from './pick'
+import { reflections } from './robot'
 import { VigilMesh } from './vigil-mesh'
 
 /** Pixels the pointer may move and still be a click. */
@@ -36,7 +37,8 @@ export class View {
   readonly #camera = new PerspectiveCamera()
   readonly #sky = sky()
   readonly #vigil: VigilMesh
-  readonly #crew = new CrewMesh()
+  readonly #crew: CrewMesh
+  readonly #reflections: WebGLRenderTarget
   readonly #onChoose: (key: string | null) => void
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   /** The size of the deck, in tiles. */
@@ -52,6 +54,8 @@ export class View {
     this.#onChoose = onChoose
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
+    this.#reflections = reflections(this.#renderer, themeColour)
+    this.#crew = new CrewMesh(this.#reflections.texture)
     this.#width = deck.width / CELLS_PER_TILE
     this.#depth = deck.depth / CELLS_PER_TILE
     this.#framing = this.#opening()
@@ -175,6 +179,7 @@ export class View {
         object.material.dispose()
         if (object instanceof InstancedMesh) object.dispose()
       })
+    this.#reflections.dispose()
     this.#renderer.dispose()
   }
 }

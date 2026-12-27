@@ -86,6 +86,7 @@ Copilot...). CLAUDE.md only imports it.
   starts, and the sandbox lives a year in 525 600.
 - Nothing is allocated per image in `render`. What repeats is an `InstancedMesh`: one mesh per tile, robot or
   person is refused. What leaves the scene is disposed of.
+- A material that shines goes through ADR 0017: how each part shines is in its points, with its cost measured.
 - A path is computed when its destination or the deck changes, or when someone is in the way, never at each tick.
 
 ### Secrets (ADR 0003)

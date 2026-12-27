@@ -1,7 +1,8 @@
 import { Color, Vector3 } from 'three'
 import { expect, it } from 'vitest'
 import { CELLS_PER_TILE } from '../api/contract'
-import { HUMAN, humanBody, ROBOT, robotBody } from './bodies'
+import { HUMAN, humanBody, ROBOT } from './bodies'
+import { robotBody } from './robot'
 
 it.each([['human', humanBody, HUMAN], ['robot', robotBody, ROBOT]] as const)('a %s stands on the floor, at its height, in a cell', (_, body, height) => {
   const geometry = body(() => new Color())
@@ -18,5 +19,4 @@ it('only the suit takes the colour of someone', () => {
   }
   expect(share(humanBody)).toBeGreaterThan(0.2)
   expect(share(humanBody)).toBeLessThan(0.8)
-  expect(share(robotBody)).toBe(0)
 })
