@@ -2,6 +2,12 @@
 
 - **View**: the deck in perspective, without roof, on a sky of stars that turns with the camera. Walls are low.
   Each kind of tile has its colour. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
+- **Hull**: a smooth hull of metal plates goes around the ship, whatever its plan: a rounded rim on the outer walls, a belt
+  with a line of lit portholes, a belly that narrows under the deck. The bow is drawn out to a prow, the stern is almost
+  flat. The metal catches the light. It never hides the inside, and one cannot walk on it.
+- **Under way**: streaks of dust go by around and under the ship, from its bow, at the end of the larger x, to its stern,
+  always at the same speed. They never cross the ship nor the Vigil, and the far stars stay still. It is only shown: the
+  world knows no speed nor course. Nothing goes by with reduced motion, nor while the link is lost.
 - **Crew**: everyone aboard stands on their cell, humans tall, with a head, arms and legs, each with
   a suit, a skin, a hair and a haircut of their own, always the same: no two humans aboard look alike. All wear light
   shoulders, boots, gloves, a belt and a backpack. Robots are low and round, all alike: an ivory shell in one piece, a dark

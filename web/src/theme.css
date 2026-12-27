@@ -19,6 +19,9 @@
   --color-vigil: #7fe3d4;
   --color-sunlight: #fff1dc;
   --color-ambient: #8fa6d8;
+  --color-hull: #cfcdc8;
+  --color-hull-dark: #2c3445;
+  --color-hull-light: #ffd98a; /* the portholes */
   --color-wall: #8e99ae;
   --color-grid: #0b0f18; /* between two cubes of the floor */
   --color-door: #f2b84b;

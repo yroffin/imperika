@@ -3,11 +3,13 @@ import { CELLS_PER_TILE, type Deck, type SeenPerson, type SeenVigil } from '../a
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
+import { Dust } from './dust'
 import { drag, floorAt, type Framing, frameDeck, orbit, type Pointer, zoom } from './framing'
+import { hullGeometry } from './hull'
 import { themeColour } from './palette'
 import { nearest } from './pick'
 import { Portrait } from './portrait'
-import { reflections } from './shine'
+import { reflections, shining } from './shine'
 import { VigilMesh } from './vigil-mesh'
 
 /** Pixels the pointer may move and still be a click. */
@@ -38,6 +40,7 @@ export class View {
   readonly #camera = new PerspectiveCamera()
   readonly #sky = sky()
   readonly #vigil: VigilMesh
+  readonly #dust: Dust
   readonly #crew: CrewMesh
   readonly #portrait: Portrait
   /** Who was chosen in the last image. */
@@ -69,7 +72,9 @@ export class View {
     const sun = new DirectionalLight(themeColour('sunlight'), 2.2)
     sun.position.set(3, 8, 5)
     this.#vigil = new VigilMesh(this.#width, this.#depth)
-    this.#scene.add(deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.humans, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    this.#dust = new Dust(this.#width, this.#depth)
+    const hull = new Mesh(hullGeometry(deck, themeColour), shining(this.#reflections.texture))
+    this.#scene.add(this.#dust.mesh, hull, deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.humans, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#listen()
   }
 
@@ -81,8 +86,9 @@ export class View {
     return frameDeck(this.#width, this.#depth, this.#aspect())
   }
 
-  /** Draws one image, with the real seconds since the last one. The one chosen is also seen alone through the frame. */
-  show(vigil: SeenVigil, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, seconds: number): void {
+  /** Draws one image, with the real seconds since the last one. The one chosen is also seen alone through the frame.
+   * The ship goes on while it is under way. */
+  show(vigil: SeenVigil, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, underWay: boolean, seconds: number): void {
     this.#chosen = chosen
     this.#portrait.through(frame)
     const width = this.#canvas.clientWidth
@@ -100,6 +106,7 @@ export class View {
     this.#sky.camera.aspect = this.#camera.aspect
     this.#sky.camera.updateProjectionMatrix()
 
+    if (underWay && !this.#reducedMotion.matches) this.#dust.advance(seconds)
     this.#vigil.show(vigil, seconds)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
     this.#draw()

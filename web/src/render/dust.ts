@@ -1,0 +1,64 @@
+import { BufferGeometry, Float32BufferAttribute, LineSegments, ShaderMaterial } from 'three'
+import { themeColour } from './palette'
+
+/** How fast the ship seems to go, and how long a streak is, in tiles. */
+const SPEED = 9
+const STREAK = 1.6
+/** The dust is a tube along the ship, as long as this. What leaves by the stern comes back by the bow. */
+export const LONG = 200
+const WIDE = 60
+const COUNT = 700
+
+/** Where the streaks start, along the ship and across it. None is in the way of the ship, nor of its Vigil. */
+export function grains(depth: number, chance: () => number = Math.random): { x: number; y: number; z: number }[] {
+  // The Vigil is 5 high and a little wider than the deck.
+  const [high, wide] = [6, depth * 0.72 + 1]
+  return Array.from({ length: COUNT }, () => {
+    // Around the lower half, and a little higher: the camera never looks from under the floor.
+    const angle = -Math.PI * 0.05 + chance() * Math.PI * 1.1
+    const far = 1 + chance() ** 1.5 * (WIDE / wide - 1)
+    return { x: chance() * LONG, y: -Math.sin(angle) * high * far, z: depth / 2 + Math.cos(angle) * wide * far }
+  })
+}
+
+/** Dust going by, all in one draw call: the shader moves it. It is what tells that the ship is under way. */
+export class Dust {
+  readonly mesh: LineSegments
+  readonly #gone = { value: 0 }
+
+  /** Around a deck of this size, in tiles. */
+  constructor(width: number, depth: number) {
+    const all = grains(depth)
+    const geometry = new BufferGeometry()
+      .setAttribute('position', new Float32BufferAttribute(all.flatMap(({ x, y, z }) => [x, y, z, x, y, z]), 3))
+      .setAttribute('tail', new Float32BufferAttribute(all.flatMap(() => [0, 1]), 1))
+    this.mesh = new LineSegments(geometry, new ShaderMaterial({
+      uniforms: { gone: this.#gone, middle: { value: width / 2 }, colour: { value: themeColour('star') } },
+      vertexShader: `
+        attribute float tail;
+        uniform float gone;
+        uniform float middle;
+        varying float vSeen;
+        void main() {
+          float along = mod(position.x - gone, ${LONG.toFixed(1)}) - ${(LONG / 2).toFixed(1)};
+          // It comes and goes slowly at both ends, and thins out behind.
+          vSeen = (1.0 - smoothstep(${(LONG * 0.25).toFixed(1)}, ${(LONG * 0.48).toFixed(1)}, abs(along))) * (1.0 - tail);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(middle + along + tail * ${STREAK.toFixed(1)}, position.yz, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 colour;
+        varying float vSeen;
+        void main() {
+          gl_FragColor = vec4(colour, 0.55 * vSeen);
+          #include <colorspace_fragment>
+        }`,
+      transparent: true,
+      depthWrite: false,
+    }))
+    this.mesh.frustumCulled = false // the shader moves it
+  }
+
+  advance(seconds: number): void {
+    this.#gone.value = (this.#gone.value + seconds * SPEED) % LONG
+  }
+}

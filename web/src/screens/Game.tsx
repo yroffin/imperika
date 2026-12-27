@@ -32,8 +32,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
-      const { live: { seen, crew }, chosen } = last.current
-      if (seen) view.show(seen.vigil, crew, chosen, portrait.current, Math.max(0, now - before) / 1000)
+      const { live: { seen, crew, connected }, chosen } = last.current
+      if (seen) view.show(seen.vigil, crew, chosen, portrait.current, connected, Math.max(0, now - before) / 1000)
       before = now
       request = requestAnimationFrame(image)
     })
