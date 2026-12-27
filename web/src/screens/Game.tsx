@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Me, SeenPerson } from '../api/contract'
-import { keyOf } from '../api/crew'
+import { keyOf, suitOf } from '../api/crew'
 import { useLive } from '../api/live'
 import { t } from '../i18n'
 import { View } from '../render/view'
@@ -57,17 +57,17 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {seen && connected && <span className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</span>}
           <span role="status" className="quiet">{connected ? '' : seen ? t.lost : t.connecting}</span>
         </div>
-        {person && <Person person={person} />}
+        {person && <Person person={person} suit={suitOf(live.crew, person.who)} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{t.help}</p>}
       </div>
     </>
   )
 }
 
-function Person({ person }: { person: SeenPerson }) {
+function Person({ person, suit }: { person: SeenPerson; suit: number | null }) {
   return (
     <section className="panel person">
-      <h2>{t.name(person.who)}</h2>
+      <h2>{suit !== null && <span className="suit" style={{ background: `var(--color-suit-${suit})` }} />}{t.name(person.who)}</h2>
       <dl>
         <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person)}</dd>
         <dt>{t.crew.where}</dt><dd>{t.crew.place(person.place)}</dd>

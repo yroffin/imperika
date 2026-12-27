@@ -46,3 +46,34 @@ it('is put in place when ticks were missed', () => {
     expect([walk.x, walk.z]).toEqual([9, 9])
   }
 })
+
+it('faces the way it goes, turns smoothly by the shortest side, and keeps facing it', () => {
+  const walk = new Walk(person(cell(0, 0)))
+  expect(walk.heading).toBe(0)
+  walk.follow(person(cell(-1, -1), [cell(-1, 0), cell(-1, -1)])) // towards -x, then -z
+  const seen: number[] = []
+  for (let image = 0; image < 120; image++) {
+    const before = walk.heading
+    walk.advance(1 / 60)
+    seen.push(walk.heading)
+    expect(Math.abs(walk.heading - before)).toBeLessThan(0.5)
+  }
+  expect(Math.min(...seen)).toBeCloseTo(-Math.PI)
+  expect(Math.max(...seen)).toBeLessThan(0) // never by the other side
+  expect(Math.cos(walk.heading)).toBeCloseTo(-1)
+  walk.follow(person(cell(0, -1), [cell(0, -1)])) // from -z to +x
+  walk.advance(0.01)
+  expect(walk.facing).toBeCloseTo(Math.PI / 2)
+  expect(walk.heading).toBeLessThan(-Math.PI) // still by the shortest side
+})
+it('leans to both sides on the way, and stands straight once there', () => {
+  const walk = new Walk(person(cell(0, 0)))
+  walk.advance(1)
+  expect(walk.lean).toBe(0)
+  walk.follow(person(cell(4, 0), [cell(1, 0), cell(2, 0), cell(3, 0), cell(4, 0)]))
+  const leans = Array.from({ length: 60 }, () => (walk.advance(1 / 60), walk.lean))
+  expect(Math.max(...leans)).toBeGreaterThan(0.03)
+  expect(Math.min(...leans)).toBeLessThan(-0.03)
+  for (let image = 0; image < 60; image++) walk.advance(1 / 60)
+  expect(walk.lean).toBeCloseTo(0, 10)
+})

@@ -32,6 +32,7 @@ input { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding:
 .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; }
 .message { margin: 20vh auto 0; max-width: 420px; }
 .person { position: absolute; right: 16px; bottom: 56px; display: block; min-width: 260px; }
+.suit { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; }
 .help { position: absolute; left: 16px; right: 16px; bottom: 16px; margin: 0; }
 
 .admin { max-width: 1200px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 24px; }

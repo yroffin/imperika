@@ -27,7 +27,24 @@
   --color-greenhouse: #4f9a63;
   --color-infirmary: #cfd8e3;
   --color-engines: #b5603f;
-  --color-human: #ffc2d1;
+  --color-skin: #e8b08c;
+  --color-hair: #3b2a25;
+  --color-boots: #2b303c;
   --color-robot: #38d6f0;
+  --color-robot-dark: #1d2836;
+  --color-robot-eye: #fff6c9;
   --color-chosen: #ffffff;
+  /* The suits, one for each human */
+  --color-suit-1: #f0524f;
+  --color-suit-2: #ff9a3c;
+  --color-suit-3: #ffd84a;
+  --color-suit-4: #b4e04a;
+  --color-suit-5: #3fbf6b;
+  --color-suit-6: #1f6f5c;
+  --color-suit-7: #4a7dff;
+  --color-suit-8: #8a5cf0;
+  --color-suit-9: #e056c8;
+  --color-suit-10: #ffb3d1;
+  --color-suit-11: #f4efe6;
+  --color-suit-12: #7b4b33;
 }
