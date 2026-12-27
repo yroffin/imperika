@@ -17,8 +17,8 @@ const (
 	Patience = 5
 )
 
-// Rooms lists the tiles one chooses to go to.
-var Rooms = []Tile{Dormitory, Greenhouse, Infirmary, Engines}
+// Rooms lists the places one chooses to go to.
+var Rooms = []Place{Dormitory, Greenhouse, Infirmary, Engines}
 
 // Who tells someone from the others: a name for a human, a number from 1 for a robot.
 type Who struct {
@@ -31,7 +31,7 @@ type Person struct {
 	Who Who  `json:"who"`
 	At  Cell `json:"at"`
 	// Room is where they stay, or where they walk to.
-	Room Tile `json:"room"`
+	Room Place `json:"room"`
 	// Path is the cells left to walk, nil once there. Copies of the world share it: never write in it.
 	Path []Cell `json:"path"`
 	// Walked is where they were after each step of the last tick, twice the same cell for a wait. It stops when they
@@ -149,9 +149,9 @@ func (t *turn) others(p *Person) []Cell {
 
 // choose sends someone to another room. When there is none to go to, they stay a while more.
 func (t *turn) choose(p *Person) {
-	var others []Tile
+	var others []Place
 	for _, room := range Rooms {
-		if room != p.Room && slices.Contains(t.Deck.Tiles, room) {
+		if room != p.Room && t.Deck.count(room) > 0 {
 			others = append(others, room)
 		}
 	}
@@ -169,26 +169,14 @@ func (t *turn) choose(p *Person) {
 }
 
 // freeCell draws a cell of a room where nobody stands nor will.
-func (t *turn) freeCell(room Tile) (Cell, bool) {
-	var tiles []int
-	for i, tile := range t.Deck.Tiles {
-		if tile == room {
-			tiles = append(tiles, i)
-		}
-	}
-	const perTile = CellsPerTile * CellsPerTile
-	count := len(tiles) * perTile
-	if count == 0 {
+func (t *turn) freeCell(room Place) (Cell, bool) {
+	cells := t.Deck.cells(room)
+	if len(cells) == 0 {
 		return Cell{}, false
 	}
-	first := t.draw(count)
-	for i := range count {
-		n := (first + i) % count
-		tile, inside := tiles[n/perTile], n%perTile
-		cell := Cell{
-			X: tile%t.Deck.Width*CellsPerTile + inside%CellsPerTile,
-			Z: tile/t.Deck.Width*CellsPerTile + inside/CellsPerTile,
-		}
+	first := t.draw(len(cells))
+	for i := range cells {
+		cell := cells[(first+i)%len(cells)]
 		if !slices.ContainsFunc(t.Crew, func(p Person) bool { return p.stop() == cell }) {
 			return cell, true
 		}

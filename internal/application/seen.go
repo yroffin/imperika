@@ -45,9 +45,9 @@ type SeenPerson struct {
 	Who     domain.Who `json:"who"`
 	Walking bool       `json:"walking"`
 	// Room is where they stay, or where they walk to.
-	Room domain.Tile `json:"room"`
+	Room domain.Place `json:"room"`
 	// Place is what they stand on.
-	Place domain.Tile     `json:"place"`
+	Place domain.Place    `json:"place"`
 	Since domain.ShipTime `json:"since"`
 	At    domain.Cell     `json:"at"`
 	// Walked is where they were after each step of the last tick, twice the same cell for a wait, so that a page
@@ -98,8 +98,8 @@ type Told struct {
 
 // Choice is the room someone goes to.
 type Choice struct {
-	Who  domain.Who  `json:"who"`
-	Room domain.Tile `json:"room"`
+	Who  domain.Who   `json:"who"`
+	Room domain.Place `json:"room"`
 }
 
 func tell(events []domain.Event) []Told {

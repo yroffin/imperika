@@ -7,8 +7,8 @@ func distances(d Deck, to Cell) map[Cell]int {
 	far := map[Cell]int{to: 0}
 	for changed := true; changed; {
 		changed = false
-		for z := range d.Depth * CellsPerTile {
-			for x := range d.Width * CellsPerTile {
+		for z := range d.Depth {
+			for x := range d.Width {
 				cell := Cell{x, z}
 				if !d.Under(cell).Walkable() {
 					continue
@@ -26,17 +26,15 @@ func distances(d Deck, to Cell) map[Cell]int {
 }
 
 func TestAPathIsTheShortest(t *testing.T) {
-	maze, err := ParseDeck("D..#G", "##.#.", "D....", ".###.", "....E")
+	// The same maze with passages of a tile, then of a single cell.
+	plan := []string{"D..#G", "##.#.", "D....", ".###.", "....E"}
+	thin, err := ParseDeck(plan...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, deck := range []Deck{maze, FirstDeck()} {
-		var to Cell
-		for i, tile := range deck.Tiles {
-			if tile == Engines {
-				to = Cell{i%deck.Width*CellsPerTile + 1, i/deck.Width*CellsPerTile + 2}
-			}
-		}
+	for _, deck := range []Deck{tiled(plan...), thin, FirstDeck()} {
+		engines := deck.cells(Engines)
+		to := engines[len(engines)/2]
 		for from, far := range distances(deck, to) {
 			path := deck.Path(from, to)
 			if len(path) != far {
@@ -57,8 +55,8 @@ func TestAPathIsTheShortest(t *testing.T) {
 }
 
 func TestNoPath(t *testing.T) {
-	deck, _ := ParseDeck("D#G")
-	for _, to := range []Cell{{8, 0}, {4, 0}, {-1, 0}, {0, 0}} {
+	deck, _ := ParseDeck("D#G") // a wall of one cell is enough
+	for _, to := range []Cell{{2, 0}, {1, 0}, {-1, 0}, {0, 0}} {
 		if path := deck.Path(Cell{0, 0}, to); path != nil {
 			t.Errorf("to %+v: %v", to, path)
 		}

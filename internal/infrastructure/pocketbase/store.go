@@ -18,7 +18,8 @@ const (
 	// convert the older ones in Load, with a test.
 	//   1: nobody aboard
 	//   2: a crew
-	format = 2
+	//   3: a deck in cells, and no more in tiles
+	format = 3
 	// longestJournal is the number of events kept, the oldest go first. The choices of a room have as many for
 	// themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000
@@ -48,6 +49,10 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 	var saved domain.Saved
 	if err := record.UnmarshalJSONField("state", &saved.World); err != nil {
 		return saved, false, fmt.Errorf("read the world: %w", err)
+	}
+	if found < 3 {
+		// Every world had the same plan, which nobody could change. Its floor is still floor: people keep their cells.
+		saved.World.Deck = domain.FirstDeck()
 	}
 	if found < 2 {
 		saved.World = domain.Board(saved.World)
@@ -137,7 +142,7 @@ func (s Store) Events(_ context.Context, before int64, limit int, withChoices bo
 	for i, r := range records {
 		events[i] = domain.Event{Seq: int64(r.GetInt("seq")), Tick: int64(r.GetInt("tick")), Kind: domain.EventKind(r.GetString("kind")),
 			Why: domain.Cause(r.GetString("why")), By: r.GetString("author"),
-			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Tile(r.GetString("room"))}
+			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Place(r.GetString("room"))}
 	}
 	return events, nil
 }

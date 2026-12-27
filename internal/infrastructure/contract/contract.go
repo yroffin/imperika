@@ -16,7 +16,7 @@ var sent = []any{application.Me{}, application.Welcome{}, application.News{}, ap
 
 // values gives the possible values of the types made of a few words.
 var values = map[reflect.Type][]string{
-	reflect.TypeFor[domain.Tile]():      words(domain.Tiles),
+	reflect.TypeFor[domain.Place]():     words(domain.Places),
 	reflect.TypeFor[domain.EventKind](): words(domain.EventKinds),
 	reflect.TypeFor[domain.Cause]():     words(domain.Causes),
 	reflect.TypeFor[domain.OrderKind](): words(domain.OrderKinds),
@@ -38,8 +38,14 @@ func TypeScript() (string, error) {
 			return "", err
 		}
 	}
+	signs := ""
+	for i, place := range domain.Places {
+		signs += fmt.Sprintf("  '%c': '%s',\n", domain.Signs[i], place)
+	}
 	return "// Generated from the Go types by `make contract`. Do not edit.\n\n" +
-		fmt.Sprintf("export const CELLS_PER_TILE = %d\n", domain.CellsPerTile) + strings.Join(w.out, ""), nil
+		fmt.Sprintf("export const CELLS_PER_TILE = %d\n", domain.CellsPerTile) +
+		"\n/** What each sign of the rows of a deck means. */\nexport const SIGNS: Readonly<Record<string, Place>> = {\n" + signs + "}\n" +
+		strings.Join(w.out, ""), nil
 }
 
 type writer struct {

@@ -68,8 +68,8 @@ Copilot...). CLAUDE.md only imports it.
     (storage, sign-in, host of the routes), `contract` (TypeScript types), `lock`, `settings`.
   - `main.go`: composition root, the only place that builds adapters.
 - Time is in ticks: 1 tick = 1 minute aboard = 1 real second (ADR 0004). No pause, no speed.
-- Two sizes of cubes (ADR 0011): `Tile`, 2 m, for what the ship is built of; `Cell`, 50 cm, for where people,
-  robots and things stand. x along the ship, z across. Height only exists in the 3D view.
+- All is on cubes of 50 cm, the `Cell` (ADR 0016): walls, doors, rooms, people, robots, things. A tile, 4 cells or 2 m,
+  is only a measure, and the unit of the 3D view. x along the ship, z across. Height only exists in the 3D view.
 - `Step` returns a new world: never write in the slices of the one given (`slices.Clone` first).
 - Chance is drawn with `Draw`, and its state goes back into the world.
 - A `World` that changes shape: raise `format` in pocketbase/store.go and convert the saved one, with a test.

@@ -10,17 +10,18 @@ func (d Deck) Path(from, to Cell, taken ...Cell) []Cell {
 	// The search spreads from the end, so that each cell knows the next one of the way. A closed edge of one cell
 	// surrounds the grid: a neighbour always exists.
 	const closed, unknown = -1, 0
-	row := d.Width*CellsPerTile + 2
-	next := make([]int32, row*(d.Depth*CellsPerTile+2))
+	row := d.Width + 2
+	next := make([]int32, row*(d.Depth+2))
+	number := func(c Cell) int32 { return int32((c.Z+1)*row + c.X + 1) }
+	void, wall := Void.sign(), Wall.sign()
 	for i := range next {
 		next[i] = closed
 	}
-	number := func(c Cell) int32 { return int32((c.Z+1)*row + c.X + 1) }
-	for i, tile := range d.Tiles {
-		if tile.Walkable() {
-			corner := int(number(Cell{X: i % d.Width * CellsPerTile, Z: i / d.Width * CellsPerTile}))
-			for line := range CellsPerTile {
-				clear(next[corner+line*row:][:CellsPerTile])
+	for z, signs := range d.Rows {
+		line := next[number(Cell{0, z}):][:len(signs)]
+		for x := range line {
+			if sign := signs[x]; sign != void && sign != wall {
+				line[x] = unknown
 			}
 		}
 	}

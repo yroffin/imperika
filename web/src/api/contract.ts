@@ -2,6 +2,18 @@
 
 export const CELLS_PER_TILE = 4
 
+/** What each sign of the rows of a deck means. */
+export const SIGNS: Readonly<Record<string, Place>> = {
+  ' ': 'void',
+  '#': 'wall',
+  '+': 'door',
+  '.': 'corridor',
+  'D': 'dormitory',
+  'G': 'greenhouse',
+  'I': 'infirmary',
+  'E': 'engines',
+}
+
 export interface Me {
   readonly email: string
   readonly admin: boolean
@@ -27,18 +39,18 @@ export interface Seen {
   readonly watched: boolean
 }
 
-export type Tile = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines'
-
 export interface Deck {
   readonly width: number
   readonly depth: number
-  readonly tiles: readonly Tile[]
+  readonly rows: readonly string[]
 }
 
 export interface Who {
   readonly name: string
   readonly robot: number
 }
+
+export type Place = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines'
 
 export interface Cell {
   readonly x: number
@@ -48,8 +60,8 @@ export interface Cell {
 export interface SeenPerson {
   readonly who: Who
   readonly walking: boolean
-  readonly room: Tile
-  readonly place: Tile
+  readonly room: Place
+  readonly place: Place
   readonly since: ShipTime
   readonly at: Cell
   readonly walked: readonly Cell[]
@@ -67,7 +79,7 @@ export type Cause = 'time' | 'presence' | 'absence' | 'order'
 
 export interface Choice {
   readonly who: Who
-  readonly room: Tile
+  readonly room: Place
 }
 
 export interface Told {

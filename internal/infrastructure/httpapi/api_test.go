@@ -121,7 +121,7 @@ func TestTheStreamWelcomesThenTellsTheNews(t *testing.T) {
 	adminRes := s.call("admin", "GET", "/admin/live", "")
 	player, admin := bufio.NewReader(res.Body), bufio.NewReader(adminRes.Body)
 	var welcome application.Welcome
-	if name := message(t, player, &welcome); name != "welcome" || welcome.Deck.Width != 20 {
+	if name := message(t, player, &welcome); name != "welcome" || welcome.Deck.Width != 80 {
 		t.Errorf("%s: %+v", name, welcome.Seen)
 	}
 	var adminWelcome application.Welcome

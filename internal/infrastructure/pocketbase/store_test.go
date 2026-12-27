@@ -127,6 +127,7 @@ func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
 	must(t, json.Unmarshal([]byte(worldFormat1), &old))
 	kept := saved.World
 	kept.Crew, kept.Random = nil, old.Random // the lots drawn for the crew
+	old.Deck = domain.FirstDeck()
 	if !reflect.DeepEqual(kept, old) {
 		t.Errorf("something was lost: %+v", kept)
 	}
@@ -134,6 +135,67 @@ func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
 	must(t, store.Save(ctx, domain.Saved{World: next, At: at}, told))
 	if again, _, err := store.Load(ctx); err != nil || !reflect.DeepEqual(again.World, next) {
 		t.Errorf("saved again, it differs: %v", err)
+	}
+}
+
+//go:embed testdata/world-format-2.json
+var worldFormat2 string
+
+func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 2)
+	record.Set("reached", time.Date(2026, 12, 27, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat2)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	var want domain.World
+	must(t, json.Unmarshal([]byte(worldFormat2), &want))
+	want.Deck = domain.FirstDeck()
+	if !found || !reflect.DeepEqual(saved.World, want) {
+		t.Errorf("only the deck must change: %+v", saved.World)
+	}
+	walking := 0
+	for _, p := range saved.World.Crew {
+		if p.Walking() {
+			walking++
+		} else if saved.World.Deck.Under(p.At) != p.Room {
+			t.Errorf("%+v is no longer in their room", p)
+		}
+		for _, cell := range append([]domain.Cell{p.At}, p.Path...) {
+			if !saved.World.Deck.Under(cell).Walkable() {
+				t.Errorf("%+v is in a wall at %+v", p.Who, cell)
+			}
+		}
+	}
+	if walking == 0 {
+		t.Error("the saved world must have people on their way")
+	}
+}
+
+// The floor of the old plan, in tiles, is still floor in the same room, but for the doors: nobody can wake up in a wall.
+func TestTheOldFloorIsStillFloor(t *testing.T) {
+	var old struct {
+		Deck struct {
+			Width int            `json:"width"`
+			Tiles []domain.Place `json:"tiles"`
+		} `json:"deck"`
+	}
+	must(t, json.Unmarshal([]byte(worldFormat2), &old))
+	if len(old.Deck.Tiles) != 240 {
+		t.Fatalf("%d tiles", len(old.Deck.Tiles))
+	}
+	deck := domain.FirstDeck()
+	for i, was := range old.Deck.Tiles {
+		for inside := range 16 {
+			cell := domain.Cell{X: i%old.Deck.Width*4 + inside%4, Z: i/old.Deck.Width*4 + inside/4}
+			if now := deck.Under(cell); was.Walkable() && (!now.Walkable() || was != domain.Door && now != was) {
+				t.Errorf("%+v was %s, and is %s", cell, was, now)
+			}
+		}
 	}
 }
 

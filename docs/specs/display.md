@@ -1,7 +1,7 @@
 # Spec: Display
 
 - **View**: the deck in perspective, without roof, on a sky of stars that turns with the camera. Walls are low.
-  Each kind of tile has its colour. Lines on the floors show the small cubes, stronger ones the big cubes. The deck is entirely visible when the game opens, in any shape of window.
+  Each kind of tile has its colour. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
 - **Crew**: everyone aboard stands on their cell, humans tall, with a head, arms and legs, robots low, on
   wheels, with an eye at the front. Each human has a suit of their own colour, always the same. Robots are all alike. Who walks slides from cell to cell, four per second, and waits when they waited
   aboard: two bodies never cross. With reduced motion, they go from

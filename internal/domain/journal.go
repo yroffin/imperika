@@ -43,6 +43,6 @@ type Event struct {
 	// By is the admin who intervened, empty when the world did it alone.
 	By string `json:"by"`
 	// Who chose, and which room: for RoomChosen only.
-	Who  Who  `json:"who"`
-	Room Tile `json:"room"`
+	Who  Who   `json:"who"`
+	Room Place `json:"room"`
 }

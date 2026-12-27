@@ -33,13 +33,13 @@ func TestANewWorldHasItsPeople(t *testing.T) {
 // Everyone is followed tick by tick: rooms, stays, steps and events.
 func TestTheyGoFromRoomToRoom(t *testing.T) {
 	world, _ := NewWorld(3)
-	stays, visited := map[int64]int{}, map[Tile]bool{}
+	stays, visited := map[int64]int{}, map[Place]bool{}
 	arrived := map[Who]bool{} // seen arriving: the first stay began before the world
 	for range 20_000 {
 		before := world
 		var told []Event
 		world, told = Step(world, Input{})
-		chosen := map[Who]Tile{}
+		chosen := map[Who]Place{}
 		for _, e := range told {
 			if e.Kind == RoomChosen {
 				chosen[e.Who] = e.Room
@@ -156,7 +156,7 @@ func TestNobodyWalksThroughAnybody(t *testing.T) {
 
 // meeting is a passage of 16 by 4 cells.
 func meeting(crew ...Person) World {
-	deck, _ := ParseDeck("D..G")
+	deck := tiled("D..G")
 	return World{Deck: deck, Crew: crew}
 }
 
@@ -248,8 +248,8 @@ func TestBoardingLeavesPeopleAlreadyThere(t *testing.T) {
 }
 
 func TestWithNowhereToGoTheyStay(t *testing.T) {
-	apart, _ := ParseDeck("D#G")
-	single, _ := ParseDeck("DD")
+	apart := tiled("D#G")
+	single := tiled("DD")
 	for _, deck := range []Deck{apart, single} {
 		world := World{Deck: deck, Crew: []Person{{Who: Who{Robot: 1}, Room: Dormitory, Left: 1}}}
 		world, told := live(world, 500, alone)

@@ -1,5 +1,5 @@
 import { AmbientLight, BufferGeometry, DirectionalLight, Float32BufferAttribute, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, PointsMaterial, Scene, WebGLRenderer } from 'three'
-import type { Deck, SeenPerson, SeenVigil } from '../api/contract'
+import { CELLS_PER_TILE, type Deck, type SeenPerson, type SeenVigil } from '../api/contract'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
@@ -39,7 +39,9 @@ export class View {
   readonly #crew = new CrewMesh()
   readonly #onChoose: (key: string | null) => void
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-  readonly #deck: Deck
+  /** The size of the deck, in tiles. */
+  readonly #width: number
+  readonly #depth: number
   #framing: Framing
   /** The azimuth shown, on its way to the one of the framing after a quarter turn. */
   #azimuthShown: number
@@ -50,13 +52,14 @@ export class View {
     this.#onChoose = onChoose
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
-    this.#deck = deck
+    this.#width = deck.width / CELLS_PER_TILE
+    this.#depth = deck.depth / CELLS_PER_TILE
     this.#framing = this.#opening()
     this.#azimuthShown = this.#framing.azimuth
 
     const sun = new DirectionalLight(themeColour('sunlight'), 2.2)
     sun.position.set(3, 8, 5)
-    this.#vigil = new VigilMesh(deck)
+    this.#vigil = new VigilMesh(this.#width, this.#depth)
     this.#scene.add(deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.humans, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#listen()
   }
@@ -66,7 +69,7 @@ export class View {
   }
 
   #opening(): Framing {
-    return frameDeck(this.#deck.width, this.#deck.depth, this.#aspect())
+    return frameDeck(this.#width, this.#depth, this.#aspect())
   }
 
   /** Draws one image, with the real seconds since the last one. */
@@ -130,7 +133,7 @@ export class View {
         this.#framing = orbit(this.#framing, around, (event.movementY / canvas.clientHeight) * Math.PI)
         this.#azimuthShown += around
       } else if (held.floor) {
-        const { x, z } = drag(this.#shown(), this.#aspect(), held.floor, this.#pointer(event), this.#deck.width, this.#deck.depth)
+        const { x, z } = drag(this.#shown(), this.#aspect(), held.floor, this.#pointer(event), this.#width, this.#depth)
         this.#framing = { ...this.#framing, x, z }
       }
     }, { signal })

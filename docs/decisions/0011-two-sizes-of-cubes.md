@@ -1,6 +1,6 @@
 # ADR 0011: Two sizes of cubes
 
-Status: accepted (2026-12-27)
+Status: superseded by ADR 0016 (2026-12-27)
 
 ## Context
 One size of cube is too coarse for people, furniture and machines, and a finer one for everything would make walls

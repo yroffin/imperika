@@ -1,5 +1,5 @@
 import { AdditiveBlending, IcosahedronGeometry, Mesh, MeshBasicMaterial } from 'three'
-import type { Deck, SeenVigil } from '../api/contract'
+import type { SeenVigil } from '../api/contract'
 import { themeColour } from './palette'
 
 const OPACITY = 0.16
@@ -9,13 +9,14 @@ export class VigilMesh {
   readonly mesh: Mesh
   readonly #material: MeshBasicMaterial
 
-  constructor(deck: Deck) {
+  /** Around a deck of this size, in tiles. */
+  constructor(width: number, depth: number) {
     this.#material = new MeshBasicMaterial({
       color: themeColour('vigil'), wireframe: true, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false,
     })
     this.mesh = new Mesh(new IcosahedronGeometry(1, 5), this.#material)
-    this.mesh.scale.set(deck.width * 0.66, 5, deck.depth * 0.72)
-    this.mesh.position.set(deck.width / 2, 0, deck.depth / 2)
+    this.mesh.scale.set(width * 0.66, 5, depth * 0.72)
+    this.mesh.position.set(width / 2, 0, depth / 2)
   }
 
   /** Goes smoothly towards the strength of the Vigil. */

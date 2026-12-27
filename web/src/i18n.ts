@@ -1,4 +1,4 @@
-import type { Cause, EventKind, SeenPerson, SeenVigil, ShipTime, Tile, Told, Who } from './api/contract'
+import type { Cause, EventKind, Place, SeenPerson, SeenVigil, ShipTime, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -25,8 +25,8 @@ const causes: Record<Cause, string> = {
   order: 'intervention',
 }
 
-/** Each tile alone, then as a destination. */
-const places: Record<Tile, readonly [string, string]> = {
+/** Each place alone, then as a destination. */
+const places: Record<Place, readonly [string, string]> = {
   void: ['Vide', 'le vide'],
   wall: ['Mur', 'le mur'],
   door: ['Porte', 'la porte'],
@@ -53,7 +53,7 @@ export const t = {
     where: 'Où',
     since: 'Depuis',
     activity: ({ walking, room }: Pick<SeenPerson, 'walking' | 'room'>) => (walking ? `Va vers ${places[room][1]}` : 'Reste sur place'),
-    place: (tile: Tile) => places[tile][0],
+    place: (place: Place) => places[place][0],
   },
   connecting: 'Connexion à l’arche…',
   lost: 'Liaison perdue. Nouvel essai…',
