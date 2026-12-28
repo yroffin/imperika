@@ -30,6 +30,8 @@ pre-commit install
 ```
 
 Sans `.env`, `make dev` tourne en mode démo. Son monde est dans `dev_data/` : supprimer ce dossier pour repartir de zéro.
+Il crée aussi, à chaque démarrage, un compte pour l'interface de PocketBase, http://localhost:8090/_/ : son adresse et son mot de
+passe sont ceux de `DEV_SUPERUSER`, dans le `Makefile`.
 
 ## Installer
 

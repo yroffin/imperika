@@ -11,3 +11,5 @@
 - A session lasts 30 days, renewed when a page opens.
 - With `DEMO=1`, there is one account, an admin, with a password told at the start of the server and kept in
   `demo-password.txt` in the data folder.
+- The admin UI of PocketBase (`/_/`) has accounts of its own, its superusers, which do not play. `make dev` makes one at each start, or gives it its password back: always the same, written in the `Makefile`. It is only
+  in `dev_data/`, behind a server that only answers the machine it runs on.

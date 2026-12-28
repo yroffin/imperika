@@ -5,6 +5,9 @@ WITH_VERSION = version=$$(../scripts/version.sh) && VITE_APP_VERSION="$$version"
 
 AIR = go run github.com/air-verse/air@v1.68.0
 
+# The superuser of /_/ in dev_data/, and nowhere else: its password is known to all (ADR 0030).
+DEV_SUPERUSER = admin@example.com adminadmin
+
 # The settings of .env, or the demo without them.
 WITH_SETTINGS = if test -f .env; then set -a; . ./.env; set +a; else export DEMO=1; fi
 
@@ -26,6 +29,7 @@ dev: ## http://localhost:5173, page and server reloaded on each change (demo wit
 	$(MAKE) --no-print-directory -j2 dev-server dev-front
 
 dev-server: # part of `make dev`: the world is in dev_data/, delete it to start a new one
+	-go build -o bin/imperika . && ./bin/imperika superuser upsert $(DEV_SUPERUSER) --dir dev_data
 	$(WITH_SETTINGS); $(AIR) -c .air.toml
 
 dev-front: # part of `make dev`; keeps the messages of the server on screen

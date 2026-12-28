@@ -94,7 +94,7 @@ Copilot...). CLAUDE.md only imports it.
 
 ### Secrets (ADR 0003)
 - Never write a password, key, token or connection string with credentials in a
-  file, even for a test or an example.
+  file, even for a test or an example. The only exception is the superuser of `make dev` (ADR 0030).
 - Use an environment variable and add its name to .env.example with the value CHANGE_ME.
 - Never bypass the gitleaks pre-commit hook. A false positive goes into the allowlist of
   `.gitleaks.toml`, never a whole file.
