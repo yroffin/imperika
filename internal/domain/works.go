@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 // The works bring the deck to its target, cell by cell (ADR 0029). Nothing lists them: who is free looks for a cell that
 // differs, changes it, and looks again.
 
@@ -8,6 +10,9 @@ const (
 	// and to make one there.
 	AwayLasts = 2
 	MakeLasts = 4
+	// WallAwayLasts and WallMakeLasts are the same for a wall and for a door.
+	WallAwayLasts = 15
+	WallMakeLasts = 30
 )
 
 // order gives the deck another target, the one of a player. The deck itself does not change yet.
@@ -43,10 +48,29 @@ func (t *turn) next(c Cell) Place {
 	return ""
 }
 
+// lasts gives the ticks of the work of someone, once beside their site.
+func (t *turn) lasts(p *Person) int {
+	away := p.Making == ""
+	what := p.Making
+	if away {
+		what = t.Deck.Under(p.Site)
+	}
+	switch heavy := what == Wall || what == Door; {
+	case heavy && away:
+		return WallAwayLasts
+	case heavy:
+		return WallMakeLasts
+	case away:
+		return AwayLasts
+	}
+	return MakeLasts
+}
+
 // useful tells whether the work of someone still is: the target may have changed since they took it.
 func (t *turn) useful(p *Person) bool { return t.differs(p.Site) && t.next(p.Site) == p.Making }
 
-// change ends the work of someone. The floor never changes under anybody: it is false while there is someone.
+// change ends the work of someone. The floor never changes under anybody: it is false while there is someone. Those whose
+// way goes through a new wall get another one: the floor is still in one piece.
 func (t *turn) change(p *Person) bool {
 	if t.taken(nil, p.Site) {
 		return false
@@ -56,12 +80,20 @@ func (t *turn) change(p *Person) bool {
 		as = Corridor
 	}
 	t.Deck = t.Deck.with(p.Site, as)
+	if as == Wall {
+		for i := range t.Crew {
+			if other := &t.Crew[i]; slices.Contains(other.Path, p.Site) {
+				other.Path = t.Deck.Path(other.At, other.stop())
+			}
+		}
+	}
 	t.end()
 	return true
 }
 
 // takeWork sends someone to the nearest work that can be done: nobody else stands on the cell, will stop there or works on
-// it, and there is a cell beside it where they can stand. It is false when there is none.
+// it, and there is a cell beside it where they can stand. A wall must also leave the floor in one piece, those that others
+// are making being there already. It is false when there is none.
 func (t *turn) takeWork(p *Person) bool {
 	if t.Deck.same(t.Target) {
 		return false
@@ -71,11 +103,16 @@ func (t *turn) takeWork(p *Person) bool {
 	wide := t.Deck.Width
 	number := func(c Cell) int { return c.Z*wide + c.X }
 	busy, seen := make([]bool, wide*t.Deck.Depth), make([]bool, wide*t.Deck.Depth)
+	var walls []Cell
+	var cuts []bool // only looked for when a wall may close a way
 	for i := range t.Crew {
 		if other := &t.Crew[i]; other != p {
 			busy[number(other.stop())] = true
 			if other.Task == Works {
 				busy[number(other.Site)] = true
+				if other.Making == Wall {
+					walls = append(walls, other.Site)
+				}
 			}
 		}
 	}
@@ -86,10 +123,19 @@ func (t *turn) takeWork(p *Person) bool {
 		// The hull has two cells: beside a cell of floor, there is always one.
 		beside := [4]Cell{{at.X + 1, at.Z}, {at.X - 1, at.Z}, {at.X, at.Z + 1}, {at.X, at.Z - 1}}
 		for _, cell := range beside {
-			if !busy[number(at)] && !busy[number(cell)] && t.differs(cell) {
-				t.start(p, at, cell)
-				return true
+			if busy[number(at)] || busy[number(cell)] || !t.differs(cell) {
+				continue
 			}
+			if t.next(cell) == Wall && !t.Deck.joined(cell, walls) {
+				if cuts == nil {
+					cuts = t.Deck.cuts(walls)
+				}
+				if cuts[number(cell)] {
+					continue
+				}
+			}
+			t.start(p, at, cell)
+			return true
 		}
 		for _, cell := range beside {
 			if !seen[number(cell)] && t.Deck.Under(cell).Walkable() {

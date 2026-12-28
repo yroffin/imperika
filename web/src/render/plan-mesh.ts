@@ -1,5 +1,6 @@
 import { type Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, type Scene } from 'three'
 import type { Cell, Deck, Strip } from '../api/contract'
+import type { Shape } from './aim'
 import { CELL, high, placeOf, WALL } from './deck-mesh'
 import { themeColour } from './palette'
 
@@ -11,8 +12,8 @@ export interface Plan {
   readonly changes: readonly Strip[]
   /** Where the draft is refused. */
   readonly refused: readonly Strip[]
-  /** Whether a stroke may be drawn. */
-  readonly draws: boolean
+  /** What a stroke draws, null when none may be drawn. */
+  readonly shape: Shape | null
 }
 
 /** Over the lines of the floor, the marks first. */

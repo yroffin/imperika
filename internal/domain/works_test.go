@@ -33,10 +33,12 @@ func finished(t *testing.T, w World, most int) (World, []Event, int) {
 
 func checkWorks(t *testing.T, was, now World) {
 	t.Helper()
+	opened := false // or closed: a zone made changes no way
 	for _, s := range was.Deck.Differs(now.Deck) {
 		for x := s.X; x < s.X+s.Long; x++ {
 			c := Cell{x, s.Z}
 			before := was.Deck.Under(c)
+			opened = opened || before.Walkable() != s.As.Walkable()
 			if before != Corridor && s.As != Corridor {
 				t.Fatalf("tick %d: %s made over %s at %+v", now.Tick, s.As, before, c)
 			}
@@ -50,12 +52,18 @@ func checkWorks(t *testing.T, was, now World) {
 			}
 		}
 	}
+	if opened && len(now.Deck.cutOff()) > 0 {
+		t.Fatalf("tick %d: the floor is in pieces: %+v", now.Tick, now.Deck.cutOff())
+	}
 	sites, stops := map[Cell]bool{}, map[Cell]bool{}
 	for _, p := range now.Crew {
 		if !now.Deck.Under(p.At).Walkable() || stops[p.stop()] {
 			t.Fatalf("tick %d: %+v is not alone on a floor", now.Tick, p)
 		}
 		stops[p.stop()] = true
+		if slices.ContainsFunc(p.Path, func(c Cell) bool { return !now.Deck.Under(c).Walkable() }) {
+			t.Fatalf("tick %d: the way of %+v goes through a wall", now.Tick, p)
+		}
 		if p.Doing() != Walks && p.Room != now.Deck.Under(p.At) {
 			t.Fatalf("tick %d: %+v is on %s", now.Tick, p, now.Deck.Under(p.At))
 		}
@@ -215,47 +223,201 @@ func TestTheWholeOfTwoRoomsIsExchanged(t *testing.T) {
 	}
 }
 
+// lot draws whole numbers from 0, under n, apart from the chance of the world.
+func lot(seed uint64) func(n int) int {
+	return func(n int) int {
+		value, next := Draw(seed)
+		seed = next
+		return int(value * float64(n))
+	}
+}
+
+// anyTarget draws strokes on the target of a world until they give another one to live on.
+func anyTarget(t *testing.T, w World, draw func(n int) int) Deck {
+	t.Helper()
+	for {
+		var strokes []Stroke
+		for range 1 + draw(8) {
+			s := anyStroke(draw)
+			s.To = Cell{min(s.To.X, s.From.X+25), min(s.To.Z, s.From.Z+15)} // or most of them would be refused
+			if s.As == Door {
+				// On a wall, or none would ever fit.
+				walls := w.Target.cells(Wall)
+				if len(walls) == 0 {
+					continue
+				}
+				s.From = walls[draw(len(walls))]
+				s.To = s.From
+			}
+			strokes = append(strokes, s)
+		}
+		target, _, err := w.Target.Draw(strokes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, refused := w.Refuses(target); !refused && !target.same(w.Target) {
+			return target
+		}
+	}
+}
+
 // Targets drawn by chance, one in three changed on the way: all are reached, and nothing happens that must not.
 func TestAnyTargetIsReached(t *testing.T) {
 	t.Parallel()
-	world, _ := NewWorld(4)
-	lot := uint64(4)
-	draw := func(from, to int) int {
-		value, next := Draw(lot)
-		lot = next
-		return from + int(value*float64(to-from+1))
-	}
-	zones := []Place{Dormitory, Greenhouse, Infirmary, Engines, Common, Brig, Corridor}
-	longest, reached := 0, 0
-	for tries := 0; tries < 40; {
-		target := world.Target
-		for range draw(1, 8) {
-			x, z := draw(0, 79), draw(0, 47)
-			target = paint(target, zones[draw(0, len(zones)-1)], Cell{x, z}, Cell{min(79, x+draw(0, 25)), min(47, z+draw(0, 15))})
-		}
-		if _, refused := target.Refuses(36); refused || target.same(world.Target) {
-			continue
-		}
-		tries++
-		world, _ = orderWorks(world, target)
-		if !world.Target.same(target) || world.Target.Count(Hull) != 456 || world.Target.Count(Void) != FirstDeck().Count(Void) {
-			t.Fatal("an order was not taken as it was")
-		}
-		if tries%3 == 0 {
-			for range draw(1, 200) {
-				next, _ := Step(world, Input{})
-				checkWorks(t, world, next)
-				world = next
+	for seed := range uint64(2) {
+		world, _ := NewWorld(seed)
+		draw, longest, reached, walls, doors := lot(seed+4), 0, 0, 0, 0
+		for tries := range 30 {
+			target := anyTarget(t, world, draw)
+			walls, doors = max(walls, target.Count(Wall)), max(doors, target.Count(Door))
+			world, _ = orderWorks(world, target)
+			if !world.Target.same(target) || world.Target.Count(Hull) != 456 || world.Target.Count(Void) != FirstDeck().Count(Void) {
+				t.Fatal("an order was not taken as it was")
 			}
-			continue
+			if tries%3 == 0 {
+				for range 1 + draw(200) {
+					next, _ := Step(world, Input{})
+					checkWorks(t, world, next)
+					world = next
+				}
+				continue
+			}
+			var ticks int
+			world, _, ticks = finished(t, world, 5000)
+			longest, reached = max(longest, ticks), reached+1
 		}
-		var ticks int
-		world, _, ticks = finished(t, world, 5000)
-		longest, reached = max(longest, ticks), reached+1
+		t.Logf("%d reached, the longest in %d ticks, with up to %d cells of wall and %d of door", reached, longest, walls, doors)
+		if _, refused := world.Deck.Refuses(36); refused {
+			t.Error("the deck is not one to live on")
+		}
 	}
-	t.Logf("%d reached, the longest in %d ticks", reached, longest)
-	if _, refused := world.Deck.Refuses(36); refused {
-		t.Error("the deck is not one to live on")
+}
+
+// A year with an order each day: nobody is ever in a wall, nor cut off, and needs are seen to.
+// It is not run beside others: the limits of time of the other packages, measured meanwhile, would be missed.
+func TestAYearOfWorks(t *testing.T) {
+	const days = 365
+	world, _ := NewWorld(1)
+	draw, did := lot(1), make([]map[Activity]int, len(world.Crew))
+	for i := range did {
+		did[i] = map[Activity]int{}
+	}
+	for day := range days {
+		world, _ = orderWorks(world, anyTarget(t, world, draw))
+		for range TicksPerDay - 1 {
+			next, _ := Step(world, Input{})
+			checkWorks(t, world, next)
+			world = next
+			for i, p := range world.Crew {
+				did[i][p.Doing()]++
+			}
+		}
+		if !world.Deck.same(world.Target) {
+			t.Fatalf("day %d: the target is not reached: %+v", day, world.Deck.Differs(world.Target))
+		}
+	}
+	for i, p := range world.Crew {
+		meals, sleeps := float64(did[i][Eats])/MealLasts/days, float64(did[i][Sleeps])/SleepLasts/days
+		if did[i][Works] == 0 || p.Who.Human() && (meals < 2.5 || sleeps < 0.8) {
+			t.Errorf("%+v: %.2f meals and %.2f sleeps a day, %d ticks at work", p.Who, meals, sleeps, did[i][Works])
+		}
+	}
+}
+
+// A wall takes 15 ticks to go and 30 to come, a door too, and one never comes over the other.
+func TestAWallBecomesADoor(t *testing.T) {
+	site := Cell{39, 10}
+	for _, c := range []struct{ was, is Place }{{Wall, Door}, {Door, Wall}, {Dormitory, Wall}, {Wall, Greenhouse}} {
+		w := quiet(Person{Who: Who{Robot: 1}, Room: Dormitory})
+		w.Deck = w.Deck.with(site, c.was).with(Cell{39, 12}, Door) // another way, or the wall would wait
+		w.Target = w.Deck.with(site, c.is)
+		w.Crew[0].At, w.Crew[0].Left = Cell{38, 10}, 1
+		got := map[Place]int{}
+		for w.Deck.Under(site) != c.is {
+			next, _ := Step(w, Input{})
+			checkWorks(t, w, next)
+			got[w.Deck.Under(site)]++
+			w = next
+			if got[Corridor] > 100 {
+				t.Fatalf("%s never comes: %+v", c.is, w.Crew[0])
+			}
+		}
+		away, made := WallAwayLasts, WallMakeLasts
+		if c.was == Dormitory {
+			away = AwayLasts
+		}
+		if c.is == Greenhouse {
+			made = MakeLasts
+		}
+		if got[c.was] != away+1 || got[Corridor] != made { // the first tick is the one of the choice
+			t.Errorf("from %s to %s: %v", c.was, c.is, got)
+		}
+	}
+}
+
+// A wall waits for who passes, then those whose way went through it walk around it, from the same tick.
+func TestAWallWaitsAndTurnsPeopleAway(t *testing.T) {
+	site := Cell{40, 24}
+	path := func(from, to int) (cells []Cell) {
+		for x := from; x >= to; x-- {
+			cells = append(cells, Cell{x, 24})
+		}
+		return cells
+	}
+	w := World{Deck: FirstDeck(), Target: FirstDeck().with(site, Wall), Crew: []Person{
+		{Who: Who{Robot: 1}, At: Cell{40, 25}, Room: Corridor, Task: Works, Site: site, Making: Wall, Left: 1},
+		{Who: Who{Robot: 2}, At: site, Room: Dormitory, Path: path(39, 20)},
+		{Who: Who{Robot: 3}, At: Cell{47, 24}, Room: Dormitory, Path: path(46, 21)},
+	}}
+	w, _ = Step(w, Input{})
+	if w.Deck.Under(site) != Corridor || w.Crew[0].Left != 1 || w.Crew[2].At != (Cell{43, 24}) {
+		t.Fatalf("someone is on the cell: %+v", w.Crew)
+	}
+	w, _ = Step(w, Input{})
+	if p := w.Crew[2]; w.Deck.Under(site) != Wall || slices.Contains(p.Path, site) || slices.Contains(p.Walked, site) || len(p.Walked) != CellsPerTick || p.stop() != (Cell{21, 24}) {
+		t.Errorf("free: the wall is there, and they go around it to the same cell: %+v", p)
+	}
+	for w.Crew[2].Walking() {
+		w, _ = Step(w, Input{})
+	}
+	if w.Crew[2].At != (Cell{21, 24}) {
+		t.Errorf("got %+v", w.Crew[2])
+	}
+}
+
+// Two gaps are left between the two halves of a room: only one is closed, and the second waits for the door to come.
+func TestAWallNeverClosesTheLastWay(t *testing.T) {
+	deck, _, _ := FirstDeck().Draw([]Stroke{{Wall, Cell{20, 29}, Cell{20, 45}}, {Corridor, Cell{20, 33}, Cell{20, 33}}, {Corridor, Cell{20, 40}, Cell{20, 40}}})
+	target, _, _ := deck.Draw([]Stroke{{Wall, Cell{20, 29}, Cell{20, 45}}, {Door, Cell{20, 36}, Cell{20, 36}}})
+	robot := func(number, x, z int) Person {
+		return Person{Who: Who{Robot: number}, At: Cell{x, z}, Room: Engines, Left: 1}
+	}
+	w := World{Deck: deck, Target: target, Crew: []Person{robot(1, 19, 33), robot(2, 19, 40)}}
+	w, _ = Step(w, Input{})
+	if a, b := w.Crew[0], w.Crew[1]; a.Making != Wall || a.Site != (Cell{20, 33}) || b.Making == Wall || b.Task != Works {
+		t.Fatalf("both close a gap: %+v, %+v", a, b)
+	}
+	w, _, _ = finished(t, w, 2000)
+	if !w.Deck.same(target) {
+		t.Error("it is not the target")
+	}
+}
+
+// Who sleeps where a wall is to come goes to the end, and the wall waits.
+func TestAWallWaitsForWhoSleeps(t *testing.T) {
+	w := quiet(human("A", Dormitory, 0, 0, 70), Person{Who: Who{Robot: 1}, Room: Greenhouse})
+	at := w.Crew[0].At
+	w.Crew[0].Task, w.Crew[0].Left, w.Crew[1].Left = Sleeps, 300, 1
+	w.Target = w.Deck.with(at, Wall)
+	for range 299 {
+		next, _ := Step(w, Input{})
+		checkWorks(t, w, next)
+		if w = next; w.Crew[0].At != at || w.Deck.Under(at) == Wall {
+			t.Fatalf("got %+v", w.Crew[0])
+		}
+	}
+	if w, _, _ = finished(t, w, 1000); w.Deck.Under(at) != Wall {
+		t.Error("it comes once they are up")
 	}
 }
 
@@ -531,4 +693,31 @@ func BenchmarkWorks(b *testing.B) {
 		}
 		world, _ = Step(world, Input{})
 	}
+}
+
+// Rooms cut into 12 by walls, each with its door.
+func BenchmarkWalls(b *testing.B) {
+	var strokes []Stroke
+	for _, x := range []int{10, 20, 30, 48, 58, 68} {
+		strokes = append(strokes, Stroke{Wall, Cell{x, 2}, Cell{x, 45}})
+	}
+	for _, x := range []int{10, 20, 30, 48, 58, 68} {
+		strokes = append(strokes, Stroke{Door, Cell{x, 10}, Cell{x, 10}}, Stroke{Door, Cell{x, 36}, Cell{x, 36}}, Stroke{Door, Cell{x, 24}, Cell{x, 24}})
+	}
+	target, refusal, err := FirstDeck().Draw(strokes)
+	if _, refused := target.Refuses(36); refused || err != nil || refusal.Why != "" {
+		b.Fatal("not a target")
+	}
+	first, _ := NewWorld(1)
+	first, _ = live(first, 1500, alone)
+	world, _ := orderWorks(first, target)
+	turns := 0
+	for b.Loop() {
+		if world.Deck.same(world.Target) {
+			world, _ = orderWorks(first, target)
+			turns++
+		}
+		world, _ = Step(world, Input{})
+	}
+	b.ReportMetric(float64(b.N)/float64(turns+1), "ticks/works")
 }

@@ -1,7 +1,7 @@
 import { Color, Matrix4, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three'
 import { expect, it, vi } from 'vitest'
 import type { Cell, Deck } from '../api/contract'
-import { cellAt, rectangle } from './aim'
+import { cellAt, rectangle, stroked } from './aim'
 import { aim } from './camera'
 import { CELL, DeckMesh, WALL } from './deck-mesh'
 import { floorAt, type Framing, frameAbove, HIGHEST, type Pointer } from './framing'
@@ -77,4 +77,19 @@ it('makes a rectangle between two cells, whichever comes first, cut at the edges
   expect(made({ x: -5, z: 40 }, { x: 4, z: 60 })).toEqual([{ x: 0, z: 40 }, { x: 4, z: 47 }])
   expect(made({ x: 75, z: -9 }, { x: 99, z: 1 })).toEqual([{ x: 75, z: 0 }, { x: 79, z: 1 }])
   expect([made({ x: -5, z: 3 }, { x: -1, z: 9 }), made({ x: 3, z: 48 }, { x: 8, z: 50 })]).toEqual([null, null])
+})
+
+it('makes a line from the first cell, along the longer side, and a single cell where the pointer is', () => {
+  const first = { x: 10, z: 20 }
+  const line = (x: number, z: number) => stroked('line', deck, first, { x, z })
+  expect(line(16, 23)).toEqual([first, { x: 16, z: 20 }])
+  expect(line(4, 23)).toEqual([{ x: 4, z: 20 }, first])
+  expect(line(13, 9)).toEqual([{ x: 10, z: 9 }, first])
+  expect(line(10, 20)).toEqual([first, first])
+  expect(line(12, 22)).toEqual([first, { x: 12, z: 20 }]) // as long both ways: along the ship
+  expect(line(99, 20)).toEqual([first, { x: 79, z: 20 }])
+  expect(stroked('line', deck, { x: 10, z: -3 }, { x: 40, z: 2 })).toBeNull() // all of it is beside the deck
+  expect(stroked('cell', deck, first, { x: 12, z: 25 })).toEqual([{ x: 12, z: 25 }, { x: 12, z: 25 }])
+  expect(stroked('cell', deck, first, { x: 80, z: 25 })).toBeNull()
+  expect(stroked('rectangle', deck, first, { x: 12, z: 5 })).toEqual([{ x: 10, z: 5 }, { x: 12, z: 20 }])
 })

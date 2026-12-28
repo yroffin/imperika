@@ -179,3 +179,54 @@ it('keeps the strokes when the order does not leave, and says so until the next 
   expect(ordered).toHaveLength(2)
   expect(drafting.state().failed).toBe(false)
 })
+
+const door: Stroke = { as: 'door', from: { x: 1, z: 0 }, to: { x: 1, z: 0 } }
+const noDoor: Draft = { ...drafted(empty), refusal: { why: 'no_door', room: null, least: 0, strips: [{ x: 1, z: 0, long: 1, as: 'corridor' }] } }
+
+it('takes a door that does not fit out of the draft, and says why until the next move', async () => {
+  const { drafting, asked } = await drawn()
+  drafting.draw(door)
+  asked[2]?.answer(noDoor)
+  await settle()
+  // What was drawn before stays shown, and is asked again: it may have a refusal of its own.
+  expect(drafting.state()).toMatchObject({ strokes: [cell(0)], missed: noDoor.refusal, known: false, answer: { target: one, refusal: null } })
+  expect(asked[3]?.strokes).toEqual([cell(0)])
+  asked[3]?.answer(drafted(one))
+  await settle()
+  expect(drafting.state()).toMatchObject({ missed: noDoor.refusal, known: true })
+  drafting.draw(cell(1))
+  expect(drafting.state().missed).toBeNull()
+})
+
+it('takes it out also when something was drawn since, and never another stroke', async () => {
+  const { drafting, asked } = await drawn()
+  drafting.draw(door)
+  drafting.draw(cell(2))
+  asked[2]?.answer(noDoor)
+  await settle()
+  expect(drafting.state().strokes).toEqual([cell(0), cell(2)])
+  expect(asked[3]?.strokes).toEqual([cell(0), cell(2)])
+  // Undone before the answer: there is nothing to take out.
+  asked[3]?.answer(drafted(one))
+  await settle()
+  drafting.draw(door)
+  drafting.undo()
+  asked[4]?.answer(noDoor)
+  await settle()
+  expect(drafting.state()).toMatchObject({ strokes: [cell(0), cell(2)], missed: null })
+})
+
+it('keeps a door that no longer fits under other strokes, and says why', async () => {
+  const { drafting, asked } = await drawn()
+  drafting.draw(door)
+  asked[2]?.answer(drafted(one))
+  await settle()
+  drafting.draw(cell(2))
+  asked[3]?.answer(noDoor) // its wall is gone from the target meanwhile
+  await settle()
+  expect(drafting.state()).toMatchObject({ strokes: [cell(0), door, cell(2)], missed: null, known: true, answer: { refusal: { why: 'no_door' } } })
+  drafting.undo()
+  asked[4]?.answer(noDoor)
+  await settle()
+  expect(drafting.state()).toMatchObject({ strokes: [cell(0)], missed: noDoor.refusal })
+})

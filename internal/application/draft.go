@@ -32,7 +32,7 @@ type SeenRefusal struct {
 // Draft tries strokes on the present target. It changes nothing, and is not a presence.
 func (l *LivingWorld) Draft(strokes []domain.Stroke) (Draft, error) {
 	world := l.Copy() // the world goes on meanwhile
-	target, err := world.Target.Draw(strokes)
+	target, refusal, err := world.Target.Draw(strokes)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -40,7 +40,11 @@ func (l *LivingWorld) Draft(strokes []domain.Stroke) (Draft, error) {
 	for i, zone := range domain.Zones {
 		draft.Areas[i] = Area{Place: zone, SquareMetres: squareMetres(target.Count(zone))}
 	}
-	if refusal, refused := world.Refuses(target); refused {
+	refused := refusal.Why != ""
+	if !refused {
+		refusal, refused = world.Refuses(target)
+	}
+	if refused {
 		draft.Refusal = &SeenRefusal{Why: refusal.Why, Least: squareMetres(refusal.Least), Strips: refusal.Strips}
 		if refusal.Room != "" {
 			draft.Refusal.Room = &refusal.Room

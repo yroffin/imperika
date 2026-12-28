@@ -460,7 +460,7 @@ func TestATargetThatFitsNoDeckIsRefused(t *testing.T) {
 	deck := domain.FirstDeck()
 	hole := painted(deck, "C")
 	hole.Rows[30] = strings.ReplaceAll(hole.Rows[30], "H", "E")
-	for name, target := range map[string]domain.Deck{"none": {}, "a hole in the hull": hole, "walls": painted(deck, "#"), "another sign": painted(deck, "Z")} {
+	for name, target := range map[string]domain.Deck{"none": {}, "a hole in the hull": hole, "another sign": painted(deck, "Z")} {
 		if err := l.Decide(domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: target}); !errors.Is(err, ErrTarget) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -582,6 +582,20 @@ func TestADraftTellsWhyItIsRefused(t *testing.T) {
 	// A stroke that makes it too small, mended by the next.
 	if draft, _ := l.Draft([]domain.Stroke{{As: domain.Brig, From: domain.Cell{X: 0, Z: 0}, To: domain.Cell{X: 38, Z: 18}}, {As: domain.Dormitory, From: domain.Cell{X: 50, Z: 30}, To: domain.Cell{X: 58, Z: 33}}}); draft.Refusal != nil {
 		t.Errorf("36 cells elsewhere are enough: %+v", draft.Refusal)
+	}
+	// A room closed on all sides, then its door, which must fit.
+	box := []domain.Stroke{{As: domain.Wall, From: domain.Cell{X: 20, Z: 34}, To: domain.Cell{X: 31, Z: 34}}, {As: domain.Wall, From: domain.Cell{X: 31, Z: 34}, To: domain.Cell{X: 31, Z: 45}}, {As: domain.Wall, From: domain.Cell{X: 20, Z: 34}, To: domain.Cell{X: 20, Z: 45}}}
+	if draft, _ := l.Draft(box); draft.Refusal == nil || draft.Refusal.Why != domain.CutOff || draft.Refusal.Room != nil || domain.Cells(draft.Refusal.Strips) != 110 {
+		t.Errorf("no way in: %+v", draft.Refusal)
+	}
+	door := func(x int) domain.Stroke {
+		return domain.Stroke{As: domain.Door, From: domain.Cell{X: x, Z: 34}, To: domain.Cell{X: x, Z: 34}}
+	}
+	if draft, _ := l.Draft(append(slices.Clone(box), door(25))); draft.Refusal != nil || draft.Target.Count(domain.Door) != 20 {
+		t.Errorf("with a door: %+v", draft.Refusal)
+	}
+	if draft, _ := l.Draft(append(slices.Clone(box), door(33))); !reflect.DeepEqual(draft.Refusal, &SeenRefusal{Why: domain.NoDoor, Strips: []domain.Strip{{X: 33, Z: 34, Long: 1, As: domain.Engines}}}) || draft.Target.Count(domain.Wall) != 170+34 {
+		t.Errorf("no wall there: it comes before the rest: %+v", draft.Refusal)
 	}
 	if _, err := l.Draft([]domain.Stroke{{As: domain.Hull}}); !errors.Is(err, domain.ErrDraft) {
 		t.Errorf("hull: %v", err)

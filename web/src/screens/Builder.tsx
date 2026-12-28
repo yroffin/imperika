@@ -3,6 +3,9 @@ import { LONGEST_DRAFT, type Place, ZONES } from '../api/contract'
 import type { Drafted } from '../api/draft'
 import { t } from '../i18n'
 
+/** The zones, then what separates them, then what clears all of it. */
+const TOOLS: readonly Place[] = [...ZONES.filter((zone) => zone !== 'corridor'), 'wall', 'door', 'corridor']
+
 /** The tools to draw a target, and the order to build it (ADR 0029). The server says what the draft gives, and whether one could live there. */
 export function Builder({ drafted, tool, connected, onTool, onUndo, onDrop, onOrder, onClose }: {
   drafted: Drafted
@@ -14,11 +17,12 @@ export function Builder({ drafted, tool, connected, onTool, onUndo, onDrop, onOr
   onOrder: () => void
   onClose: () => void
 }) {
-  const { strokes, answer, known, ordering, failed } = drafted
+  const { strokes, answer, missed, known, ordering, failed } = drafted
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
   const full = strokes.length >= LONGEST_DRAFT
   const unchanged = answer !== null && answer.changes.length === 0
+  const refusals = [missed, answer?.refusal ?? null].flatMap((refusal) => (refusal ? [t.builder.refused(refusal, answer?.areas ?? [])] : []))
   return (
     <section ref={panel} className="panel builder" tabIndex={-1} aria-label={t.builder.title}>
       <header>
@@ -26,7 +30,7 @@ export function Builder({ drafted, tool, connected, onTool, onUndo, onDrop, onOr
         <button type="button" onClick={onClose}>{t.builder.close}</button>
       </header>
       <div className="tools" role="group" aria-label={t.builder.tools}>
-        {ZONES.map((place) => {
+        {TOOLS.map((place) => {
           const area = answer?.areas.find((one) => one.place === place)
           return (
             <button key={place} type="button" aria-pressed={tool === place} disabled={full} onClick={() => onTool(place)}>
@@ -36,7 +40,7 @@ export function Builder({ drafted, tool, connected, onTool, onUndo, onDrop, onOr
           )
         })}
       </div>
-      <p role="status">{answer?.refusal ? t.builder.refused(answer.refusal, answer.areas) : unchanged && strokes.length > 0 ? t.builder.unchanged : ''}</p>
+      <p role="status">{refusals.length > 0 ? refusals.join(' ') : unchanged && strokes.length > 0 ? t.builder.unchanged : ''}</p>
       <p className="quiet">{full && t.builder.full(LONGEST_DRAFT)}</p>
       <div className="actions">
         <button type="button" className="primary" disabled={!known || !answer || unchanged || answer.refusal !== null || ordering || !connected} onClick={onOrder}>{t.builder.order}</button>

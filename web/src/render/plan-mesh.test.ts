@@ -16,7 +16,7 @@ beforeEach(() => { names.length = 0 })
 
 const deckOf = (...rows: string[]): Deck => ({ width: rows[0]?.length ?? 0, depth: rows.length, rows })
 const deck = deckOf(' HHHHH', ' H...H', ' HHHHH')
-const planOf = (target: Deck, more: Partial<Plan> = {}): Plan => ({ target, changes: [], refused: [], draws: true, ...more })
+const planOf = (target: Deck, more: Partial<Plan> = {}): Plan => ({ target, changes: [], refused: [], shape: 'rectangle', ...more })
 
 /** What a mesh lights: its colour, by cell. */
 function lit(mesh: InstancedMesh | undefined): Record<string, string | undefined> {
@@ -98,4 +98,15 @@ it('writes nothing for the same plan, the same deck nor the same cells', () => {
   mesh.show(deck, plan)
   mesh.aim([{ x: 2, z: 1 }, { x: 3, z: 1 }])
   expect(versions()).toEqual(before)
+})
+
+it('marks the walls to come on their top, and those to go on the floor', () => {
+  const walled = deckOf(' HHHHH', ' H.#.H', ' HHHHH')
+  const scene = new Scene()
+  const mesh = new PlanMesh(scene, 17)
+  mesh.show(walled, planOf(deckOf(' HHHHH', ' H#.+H', ' HHHHH')))
+  const marks = scene.children[0] as InstancedMesh
+  const [matrix, at] = [new Matrix4(), new Vector3()]
+  const heights = Array.from({ length: marks.count }, (_, i) => { marks.getMatrixAt(i, matrix); return [Math.floor(at.setFromMatrixPosition(matrix).x / CELL), at.y > 0.5] })
+  expect(heights).toEqual([[2, true], [3, false], [4, false]])
 })

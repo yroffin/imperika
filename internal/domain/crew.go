@@ -188,10 +188,8 @@ func (t *turn) step(p *Person) {
 func (t *turn) settle(p *Person) {
 	p.Room = t.Deck.Under(p.At)
 	switch {
-	case p.Task == Works && p.Making == "":
-		p.Left = AwayLasts
 	case p.Task == Works:
-		p.Left = MakeLasts
+		p.Left = t.lasts(p)
 	case p.Task == Eats:
 		p.Left = MealLasts
 	case p.Task == Sleeps:

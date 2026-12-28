@@ -4,7 +4,7 @@ import skyOfHD110067 from './sky.bin?url'
 import skyOfHD136352 from './sky-hd136352.bin?url'
 import { type Cell, CELLS_PER_TILE, type Deck, type Planet, type Seen, type SeenPerson, type SeenSky, type System } from '../api/contract'
 import { insist } from '../retry'
-import { cellAt, rectangle } from './aim'
+import { cellAt, stroked } from './aim'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
 import { DeckMesh } from './deck-mesh'
@@ -191,7 +191,7 @@ export class View {
     this.#deck.build(this.#shownDeck)
     if (plan !== this.#plan) {
       this.#plan = plan
-      if (!plan?.draws) this.#aim(null)
+      if (!plan?.shape) this.#aim(null)
       if (!plan && this.#named.body === 0) this.#turning = null // the camera stays where it is, unless it goes to a planet
       this.#canvas.classList.toggle('draws', this.#draws())
     }
@@ -208,7 +208,7 @@ export class View {
 
   /** Whether the left button draws. */
   #draws(): boolean {
-    return this.#plan?.draws === true && !this.#space
+    return Boolean(this.#plan?.shape) && !this.#space
   }
 
   /** Aims at the cell under the pointer, or at those from the beginning of the stroke. Without a pointer, the stroke under way is
@@ -217,7 +217,7 @@ export class View {
     if (!pointer) this.#from = null
     const cell = pointer && (this.#from || this.#draws()) ? cellAt(this.#shownDeck, this.#shown(), this.#aspect(), pointer) : null
     if (!cell && this.#from) return
-    this.#aimed = cell && rectangle(this.#shownDeck, this.#from ?? cell, cell)
+    this.#aimed = cell && stroked(this.#plan?.shape ?? 'cell', this.#shownDeck, this.#from ?? cell, cell)
     this.#planned.aim(this.#aimed)
   }
 

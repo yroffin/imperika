@@ -19,7 +19,7 @@
 - A player orders a target, most often the one of a draft (`deck.md`), at any time. It is obeyed at the next tick and changes nothing of the deck by itself. The last one wins, as a whole: the works of the one before that are no longer needed are not done, and those already done
   are undone if the new one wants it.
 - An order whose target cannot be one for this deck is refused at once. One that is refused by the rules of `deck.md`, or that is the present target, changes nothing and leaves no event.
-- Nothing limits the works: neither resources, nor a number of cells. A zone of 100 cells takes a little more than a minute of real time.
+- Nothing limits the works: neither resources, nor a number of cells. A zone of 100 cells takes a little more than a minute of real time, and the same one with walls and a door around, two.
 - The order is an event, with the player, the target and the number of cells by which it differs from the one before. So is the end of the works, at the tick when the deck becomes the target.
 - What is taken away can be made again, and nobody can be hurt: the works do not ask the Vigil.
 

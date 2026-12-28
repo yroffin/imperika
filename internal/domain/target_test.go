@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// paint puts a place on a rectangle of a plan, but on what no works change.
+// paint puts a place on the floor of a rectangle of a plan.
 func paint(d Deck, as Place, from, to Cell) Deck {
 	for z := from.Z; z <= to.Z; z++ {
 		for x := from.X; x <= to.X; x++ {
-			if under := d.Under(Cell{x, z}); under != as && !slices.Contains(fixed, under) {
+			if under := d.Under(Cell{x, z}); under != as && slices.Contains(Zones, under) {
 				d = d.with(Cell{x, z}, as)
 			}
 		}
@@ -36,26 +36,32 @@ func TestATargetKeepsWhatIsFixed(t *testing.T) {
 	if zones := paint(deck, Common, Cell{0, 0}, Cell{79, 47}); !deck.MayBecome(zones) || zones.Count(Common) != 2978 {
 		t.Errorf("zones may go anywhere on the floor: %d", zones.Count(Common))
 	}
+	for name, target := range map[string]Deck{
+		"a wall more":            deck.with(Cell{40, 24}, Wall),
+		"a wall taken away":      deck.with(Cell{39, 10}, Corridor),
+		"a door more":            deck.with(Cell{39, 10}, Door),
+		"a door taken away":      deck.with(Cell{20, 19}, Corridor),
+		"a wall instead of door": deck.with(Cell{20, 19}, Wall),
+	} {
+		if !deck.MayBecome(target) {
+			t.Errorf("%s: refused", name)
+		}
+	}
 	shifted := Deck{Width: 80, Depth: 48, Rows: slices.Clone(deck.Rows)}
 	shifted.Rows[20], shifted.Rows[21] = strings.Repeat(".", 81), strings.Repeat(".", 79)
 	unknown := Deck{Width: 80, Depth: 48, Rows: slices.Clone(deck.Rows)}
 	unknown.Rows[20] = strings.Replace(deck.Rows[20], ".", "?", 1)
 	for name, target := range map[string]Deck{
-		"nothing":                 {},
-		"another size":            {Width: 80, Depth: 47, Rows: deck.Rows[:47]},
-		"a size it has not":       {Width: 48, Depth: 80, Rows: deck.Rows},
-		"rows of other lengths":   shifted,
-		"an unknown sign":         unknown,
-		"less hull":               deck.with(Cell{1, 20}, Corridor),
-		"more hull":               deck.with(Cell{2, 20}, Hull),
-		"floor outside":           deck.with(Cell{0, 0}, Corridor),
-		"void inside":             deck.with(Cell{40, 24}, Void),
-		"a wall for a hull":       deck.with(Cell{0, 20}, Wall),
-		"a wall more":             deck.with(Cell{40, 24}, Wall),
-		"a wall taken away":       deck.with(Cell{39, 10}, Corridor),
-		"a door more":             deck.with(Cell{39, 10}, Door),
-		"a door taken away":       deck.with(Cell{20, 19}, Corridor),
-		"a wall instead of doors": deck.with(Cell{20, 19}, Wall),
+		"nothing":               {},
+		"another size":          {Width: 80, Depth: 47, Rows: deck.Rows[:47]},
+		"a size it has not":     {Width: 48, Depth: 80, Rows: deck.Rows},
+		"rows of other lengths": shifted,
+		"an unknown sign":       unknown,
+		"less hull":             deck.with(Cell{1, 20}, Corridor),
+		"more hull":             deck.with(Cell{2, 20}, Hull),
+		"floor outside":         deck.with(Cell{0, 0}, Corridor),
+		"void inside":           deck.with(Cell{40, 24}, Void),
+		"a wall for a hull":     deck.with(Cell{0, 20}, Wall),
 	} {
 		if deck.MayBecome(target) {
 			t.Errorf("%s: accepted", name)
@@ -131,5 +137,70 @@ func TestEachHasTheirCell(t *testing.T) {
 		if after, told := Step(before, Input{Orders: []Order{{Kind: OrderWorks, By: player, Target: small}}}); !reflect.DeepEqual(after.Target, small) || told[0].Kind != WorksOrdered {
 			t.Errorf("36 cells of %s, ordered: %+v", room, told)
 		}
+	}
+}
+
+// Closing a cell one by one, on small plans drawn by chance, tells the same.
+func TestWhichCellsWouldCutTheFloor(t *testing.T) {
+	chance, both := uint64(3), [2]int{}
+	draw := func(n int) int {
+		value, next := Draw(chance)
+		chance = next
+		return int(value * float64(n))
+	}
+	for range 300 {
+		rows := []string{"HHHHHHHHH"}
+		for range 5 {
+			row := []byte("H.......H")
+			for x := 1; x < 8; x++ {
+				row[x] = "..D+.#."[draw(7)]
+			}
+			rows = append(rows, string(row))
+		}
+		plan, _ := ParseDeck(append(rows, "HHHHHHHHH")...)
+		var closed []Cell
+		shut := plan
+		for range draw(3) {
+			c := Cell{1 + draw(7), 1 + draw(5)}
+			closed, shut = append(closed, c), shut.with(c, Wall)
+		}
+		if len(shut.cutOff()) > 0 {
+			continue // the works always start from one piece
+		}
+		cuts := plan.cuts(closed)
+		for z := range plan.Depth {
+			for x := range plan.Width {
+				want := shut.Under(Cell{x, z}).Walkable() && len(shut.with(Cell{x, z}, Wall).cutOff()) > 0
+				if cuts[z*plan.Width+x] != want {
+					t.Fatalf("at %d,%d of %q, %v closed: %v", x, z, plan.Rows, closed, !want)
+				}
+				if want && plan.joined(Cell{x, z}, closed) {
+					t.Fatalf("at %d,%d of %q, %v closed: not joined around it", x, z, plan.Rows, closed)
+				}
+				if want {
+					both[1]++
+				} else {
+					both[0]++
+				}
+			}
+		}
+	}
+	if both[0] < 1000 || both[1] < 100 {
+		t.Errorf("not enough of each: %v", both)
+	}
+}
+
+// All the floor to come is inside walls of today, which stay: nobody could ever go there.
+func TestATargetOutOfReachIsRefused(t *testing.T) {
+	deck, _ := ParseDeck("HHHHHHH", "H...#.H", "H#####H", "H#####H", "H#####H", "HHHHHHH")
+	inside, _ := ParseDeck("HHHHHHH", "H#####H", "H#####H", "H#DGE#H", "H#####H", "HHHHHHH")
+	beside, _ := ParseDeck("HHHHHHH", "H#####H", "H#DGE#H", "H#####H", "H#####H", "HHHHHHH")
+	robot := Person{Who: Who{Robot: 1}, At: Cell{1, 1}, Room: Corridor, Left: 1}
+	w := World{Deck: deck, Target: deck, Crew: []Person{robot}}
+	if got, refused := w.Refuses(inside); !refused || !reflect.DeepEqual(got, Refusal{Why: CutOff, Strips: []Strip{{2, 3, 1, Dormitory}, {3, 3, 1, Greenhouse}, {4, 3, 1, Engines}}}) {
+		t.Errorf("got %+v, %v", got, refused)
+	}
+	if _, refused := w.Refuses(beside); refused {
+		t.Error("one begins it from the cells of floor beside")
 	}
 }

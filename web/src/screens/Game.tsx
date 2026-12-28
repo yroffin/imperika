@@ -5,6 +5,7 @@ import { keyOf, suitOf } from '../api/crew'
 import { Drafting } from '../api/draft'
 import { useLive } from '../api/live'
 import { t } from '../i18n'
+import type { Shape } from '../render/aim'
 import type { Plan } from '../render/plan-mesh'
 import { type Target, View } from '../render/view'
 import { Builder } from './Builder'
@@ -15,6 +16,8 @@ const SMALL = '(max-width: 640px), (max-height: 560px)'
 /** The main pointer is a finger: one does not draw on the deck with it. */
 const FINGER = '(pointer: coarse)'
 const NOTHING: readonly Strip[] = []
+
+const shapeOf = (tool: Place): Shape => (tool === 'wall' ? 'line' : tool === 'door' ? 'cell' : 'rectangle')
 
 /** What is at the right: one at a time. */
 type Panel = 'course' | 'builder' | { readonly chosen: string } | null
@@ -46,12 +49,12 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const { target } = live
   useEffect(() => drafting.follow(building, target, live.seen?.tick ?? 0), [building, target, live.seen?.tick])
   useEffect(() => () => drafting.follow(false, null, 0), [])
-  const { answer } = drafted
-  const draws = drafted.strokes.length < LONGEST_DRAFT
+  const { answer, missed } = drafted
+  const shape = drafted.strokes.length < LONGEST_DRAFT ? shapeOf(tool) : null
   const plan = useMemo<Plan | null>(() => {
     const shown = answer?.target ?? target
-    return building && shown ? { target: shown, changes: answer?.changes ?? NOTHING, refused: answer?.refusal?.strips ?? NOTHING, draws } : null
-  }, [building, answer, target, draws])
+    return building && shown ? { target: shown, changes: answer?.changes ?? NOTHING, refused: [...(missed?.strips ?? NOTHING), ...(answer?.refusal?.strips ?? NOTHING)], shape } : null
+  }, [building, answer, missed, target, shape])
 
   const last = useRef({ live, chosen, plan, tool })
   useEffect(() => { last.current = { live, chosen, plan, tool } })

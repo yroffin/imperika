@@ -24,9 +24,11 @@ Humans and robots bring the deck to its target, cell by cell (`simulation.md` te
 
 - At the end of a free stay or of a work, they see to their needs, then look for the company a low morale lacks, then take a work, and choose a room only when there is none for them. An order interrupts nobody
   by itself.
-- A work is one cell that differs from the target. What is there is taken away first, in 2 minutes, down to the corridor. Then what is wanted is made, in 4. They are two works, and nothing is ever made over something else.
+- A work is one cell that differs from the target. What is there is taken away first, down to the corridor: in 2 minutes for a zone, 15 for a wall or a door. Then what is wanted is made: in 4 minutes for a zone, 30 for a wall or a door. They are two works, and nothing is ever made over something else: a wall that becomes a door is bare floor in between.
 - They take the nearest one, by the steps to walk, where nobody else stands, is going to stop nor works. They stand on the cell beside it, not across a corner, where nobody else is either. The time counts once they are there.
 - The floor never changes under anybody: at the end of the time, the work waits as long as someone is on the cell, or passes on it.
+- The floor is always in one piece: a wall that would close the last way to somewhere is not begun, the walls being made by others counted as there already. It waits for the door or the gap, and the other works go on.
+- Those whose way goes through a new wall get another one, to the same cell.
 - Who stays freely on a cell to be changed leaves it at once: most often to work on it from the cell beside, otherwise for another room, because of the works. A meal or a sleep goes to its end.
 - To stop somewhere, a cell that is not to be changed comes first, and another one only when there is none. In the right room already, but on a cell to be changed, they go to another cell of it if one is not.
 - When the target changes, who is at a work that is no longer needed, or that would make something else, stops at once, on the way too, and looks again.

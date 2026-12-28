@@ -96,14 +96,14 @@
 - When the course is too high for the window, only the list of the planets scrolls: the speeds and the buttons stay in sight. In a window less than
   560 pixels high or 640 wide, such as a phone, there is no room for both: all of it scrolls.
 - The course works with the keyboard and on a small screen. Escape closes it.
-- **Builder**: "Aménager", in the panel at the top, or B, opens the tools at the right: the six zones, each with its colour and its square metres in the plan drawn, and "Effacer", which puts the corridor back. The view goes
+- **Builder**: "Aménager", in the panel at the top, or B, opens the tools at the right: the six zones, each with its colour and its square metres in the plan drawn, "Mur", "Porte", and "Effacer", which puts the corridor back in place of zones, walls and doors. The view goes
   straight above the deck, the bow to the right, the whole deck beside the tools, or in the whole window when they take more than half of it. The way is animated, or at once with reduced motion. Closing leaves the
   camera where it is.
-- One draws by dragging: a rectangle from the cell taken to the one under the pointer, cut at the edges of the grid. Its cells light up at once, and so does the one under the pointer before that. The cell aimed at is the
+- One draws by dragging: a rectangle from the cell taken to the one under the pointer, cut at the edges of the grid. A wall is a line from the first cell, along the longer of the two sides. A door goes where the pointer is when the button is released: a click on a wall is enough. The cells light up at once, and so does the one under the pointer before that. The cell aimed at is the
   one seen: the top of a wall when there is one. In the sky and from below, there is none. The right button turns and the wheel zooms as elsewhere. The middle button, or the left one with Space held, moves the
   deck; Space then does nothing else. A click chooses nobody.
-- While it is open, the deck shown is the plan drawn. A small square marks each cell that is not so yet: yellow when it is ordered, pink when it is only drawn. The yellow ones go as the works go on. The cells for which a plan
-  is refused are red, and the panel says why.
+- While it is open, the deck shown is the plan drawn. A small square marks each cell that is not so yet: yellow when it is ordered, pink when it is only drawn, on top of the walls to come. The yellow ones go as the works go on. The cells for which a plan
+  is refused are red, and the panel says why. A door that does not fit goes out of the draft by itself: its cell stays red, and the reason written, until the next stroke.
 - "Lancer les travaux" orders that plan. It waits for the answer of the server, and is not possible when the draft changes nothing, is refused, or when the link is lost. The strokes then go: they are the target of
   all. If the order does not leave, they stay, and a message says to try again. The last stroke can be taken back, or all of them. After 100, one can only order or take back.
 - The draft and the tool stay while the page is open, also when the builder is closed. When another player orders, the same strokes are drawn again on their target.

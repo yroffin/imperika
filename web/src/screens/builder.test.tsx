@@ -19,7 +19,7 @@ const draft = (more: Partial<Draft> = {}): Draft => ({
   areas: [{ place: 'dormitory', squareMetres: 6 }, { place: 'common', squareMetres: 146.25 }, { place: 'corridor', squareMetres: 152 }], ...more,
 })
 function page(more: Partial<Drafted> = {}, connected = true) {
-  const drafted: Drafted = { strokes: [stroke], answer: draft(), known: true, ordering: false, failed: false, ...more }
+  const drafted: Drafted = { strokes: [stroke], answer: draft(), missed: null, known: true, ordering: false, failed: false, ...more }
   const nothing = () => {}
   return renderToStaticMarkup(<Builder drafted={drafted} tool="common" connected={connected} onTool={nothing} onUndo={nothing} onDrop={nothing} onOrder={nothing} onClose={nothing} />)
 }
@@ -29,7 +29,7 @@ const may = (html: string, name: string) => buttons(html).get(name)
 
 it('shows each tool with what it has, and the one chosen', () => {
   const html = page()
-  expect([...buttons(html).keys()]).toEqual(['Fermer', 'Dortoir|6 m²', 'Serre', 'Infirmerie', 'Machines', 'Salle commune|146 m²', 'Prison', 'Effacer|Couloir : 152 m²', 'Lancer les travaux', 'Annuler le dernier trait', 'Abandonner le brouillon'])
+  expect([...buttons(html).keys()]).toEqual(['Fermer', 'Dortoir|6 m²', 'Serre', 'Infirmerie', 'Machines', 'Salle commune|146 m²', 'Prison', 'Mur', 'Porte', 'Effacer|Couloir : 152 m²', 'Lancer les travaux', 'Annuler le dernier trait', 'Abandonner le brouillon'])
   expect(html.match(/aria-pressed="true"[^>]*>.*?Salle commune/)).not.toBeNull()
   expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
 })
@@ -45,6 +45,15 @@ it('says why a draft is refused, and lets it be undone', () => {
   const html = page({ answer: draft({ refusal }) })
   expect(html).toContain('<p role="status">Trop petit : le dortoir a 6 m², il en faut 9.</p>')
   expect([may(html, 'Lancer les travaux'), may(html, 'Annuler le dernier trait'), may(html, 'Abandonner le brouillon')]).toEqual([false, true, true])
+})
+it('says why a door did not fit, and still orders the rest', () => {
+  const missed: SeenRefusal = { why: 'no_door', room: null, least: 0, strips: [] }
+  const html = page({ missed })
+  expect(html).toContain('<p role="status">Une porte prend 2 m de mur droit, à l’intérieur, avec du sol des deux côtés.</p>')
+  expect(may(html, 'Lancer les travaux')).toBe(true)
+  const both = page({ missed, answer: draft({ refusal: { why: 'cut_off', room: null, least: 0, strips: [] } }) })
+  expect(both).toContain('des deux côtés. On ne peut pas aller partout')
+  expect(may(both, 'Lancer les travaux')).toBe(false)
 })
 it('has nothing to undo without a stroke, nor while an order leaves', () => {
   for (const html of [page({ strokes: [] }), page({ ordering: true })]) expect([may(html, 'Annuler le dernier trait'), may(html, 'Abandonner le brouillon')]).toEqual([false, false])

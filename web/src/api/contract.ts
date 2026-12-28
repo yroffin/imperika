@@ -271,7 +271,7 @@ export interface Area {
   readonly squareMetres: number
 }
 
-export type Refused = 'cut_off' | 'too_small'
+export type Refused = 'cut_off' | 'too_small' | 'no_door'
 
 export interface SeenRefusal {
   readonly why: Refused

@@ -57,7 +57,7 @@ func (d Deck) with(c Cell, p Place) Deck {
 }
 
 // fixed lists what no works change: a target has them on the same cells as the deck.
-var fixed = []Place{Void, Hull, Wall, Door}
+var fixed = []Place{Void, Hull}
 
 // MayBecome tells whether a plan can be a target for this deck: of the same size, drawn with the signs known, and with
 // the same cells for what is fixed. It does not tell whether one can live there: see Refuses.
@@ -83,10 +83,11 @@ type Refused string
 const (
 	CutOff   Refused = "cut_off"   // the floor is in several pieces
 	TooSmall Refused = "too_small" // a room that everyone needs has not a cell for each
+	NoDoor   Refused = "no_door"   // a door drawn does not fit there: only for a draft
 )
 
 // Reasons lists them all.
-var Reasons = []Refused{CutOff, TooSmall}
+var Reasons = []Refused{CutOff, TooSmall, NoDoor}
 
 // Refusal is a reason, and where.
 type Refusal struct {
@@ -94,7 +95,7 @@ type Refusal struct {
 	// Room is the one too small, which should have Least cells. For TooSmall only.
 	Room  Place
 	Least int
-	// Strips are the pieces that cannot be reached from the largest one, or what the room has.
+	// Strips are the pieces that cannot be reached from the largest one, what the room has, or the cell of the door.
 	Strips []Strip
 }
 
@@ -116,8 +117,35 @@ func (d Deck) Refuses(people int) (Refusal, bool) {
 	return Refusal{}, false
 }
 
-// Refuses judges a plan for those aboard now: the same way for a draft and for an order.
-func (w World) Refuses(plan Deck) (Refusal, bool) { return plan.Refuses(len(w.Crew)) }
+// Refuses judges a plan for those aboard now: the same way for a draft and for an order. Besides, they must be able to
+// begin it: when all its floor is inside walls of today that stay, nobody can ever go there.
+func (w World) Refuses(plan Deck) (Refusal, bool) {
+	if refusal, refused := plan.Refuses(len(w.Crew)); refused {
+		return refusal, true
+	}
+	if !w.Deck.leadsTo(plan) {
+		return Refusal{Why: CutOff, Strips: plan.strips(func(c Cell) bool { return plan.Under(c).Walkable() })}, true
+	}
+	return Refusal{}, false
+}
+
+// leadsTo tells whether some floor of another plan is floor here too, or beside it. Its floor being in one piece, one can
+// then make all of it, cell by cell.
+func (d Deck) leadsTo(plan Deck) bool {
+	for z, row := range plan.Rows {
+		for x := range len(row) {
+			if !floor[row[x]] {
+				continue
+			}
+			for _, c := range [5]Cell{{x, z}, {x + 1, z}, {x - 1, z}, {x, z + 1}, {x, z - 1}} {
+				if d.open(c) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
 
 // cutOff gives the floor that cannot be reached from its largest piece. Between two of the same size, the first by rows
 // is the one kept.
@@ -125,7 +153,7 @@ func (d Deck) cutOff() []Strip {
 	piece := make([]int, d.Width*d.Depth) // the number of the piece of each cell, 0 for what is not floor
 	sizes := []int{0}
 	for start := range piece {
-		if piece[start] != 0 || !d.Under(Cell{start % d.Width, start / d.Width}).Walkable() {
+		if piece[start] != 0 || !d.open(Cell{start % d.Width, start / d.Width}) {
 			continue
 		}
 		number := len(sizes)
@@ -134,7 +162,7 @@ func (d Deck) cutOff() []Strip {
 		for i := 0; i < len(todo); i++ {
 			at := Cell{todo[i] % d.Width, todo[i] / d.Width}
 			for _, next := range [4]Cell{{at.X + 1, at.Z}, {at.X - 1, at.Z}, {at.X, at.Z + 1}, {at.X, at.Z - 1}} {
-				if d.Under(next).Walkable() && piece[next.Z*d.Width+next.X] == 0 {
+				if d.open(next) && piece[next.Z*d.Width+next.X] == 0 {
 					piece[next.Z*d.Width+next.X] = number
 					todo = append(todo, next.Z*d.Width+next.X)
 				}
@@ -144,4 +172,86 @@ func (d Deck) cutOff() []Strip {
 	}
 	largest := slices.Index(sizes, slices.Max(sizes))
 	return d.strips(func(c Cell) bool { n := piece[c.Z*d.Width+c.X]; return n != 0 && n != largest })
+}
+
+// open tells whether a cell is floor, faster than its place.
+func (d Deck) open(c Cell) bool {
+	return c.X >= 0 && c.Z >= 0 && c.X < d.Width && c.Z < d.Depth && floor[d.Rows[c.Z][c.X]]
+}
+
+// joined tells whether the floor beside a cell stays in one piece around it, once it is closed as those given already
+// are. When it is not, a longer way may still join it: see cuts.
+func (d Deck) joined(c Cell, closed []Cell) bool {
+	var around [8]bool // the cells around, in turn: those beside have an even number
+	for i, step := range [8]Cell{{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}} {
+		cell := Cell{c.X + step.X, c.Z + step.Z}
+		around[i] = d.open(cell) && !slices.Contains(closed, cell)
+	}
+	pieces := 0
+	for i := 0; i < 8; i += 2 {
+		if around[i] && !(around[i+1] && around[(i+2)%8]) {
+			pieces++
+		}
+	}
+	return pieces <= 1
+}
+
+// cuts tells, by its number row by row, which cell of floor would leave it in several pieces once closed, while those
+// given already are. It goes everywhere once, and notes how far back each cell leads without the one it came from
+// (Tarjan). The hull is all around: beside a cell of floor, there is always one.
+func (d Deck) cuts(closed []Cell) []bool {
+	const shut, unseen = -1, 0
+	size, wide := d.Width*d.Depth, int32(d.Width)
+	seen, back, from := make([]int32, size), make([]int32, size), make([]int32, size)
+	side, cut := make([]uint8, size), make([]bool, size)
+	for z, row := range d.Rows {
+		for x := range len(row) {
+			if !floor[row[x]] {
+				seen[z*d.Width+x] = shut
+			}
+		}
+	}
+	for _, c := range closed {
+		seen[c.Z*d.Width+c.X] = shut
+	}
+	count := int32(0)
+	reach := func(cell, last int32) {
+		count++
+		seen[cell], back[cell], from[cell] = count, count, last
+	}
+	for start := range seen {
+		if seen[start] != unseen {
+			continue
+		}
+		ways := 0 // from the first cell, which leads to nothing before it
+		at := int32(start)
+		for reach(at, -1); at >= 0; {
+			if side[at] < 4 {
+				next := at + [4]int32{1, -1, wide, -wide}[side[at]]
+				side[at]++
+				switch {
+				case seen[next] == unseen:
+					reach(next, at)
+					at = next
+				case seen[next] != shut:
+					back[at] = min(back[at], seen[next])
+				}
+				continue
+			}
+			last := from[at]
+			switch {
+			case last < 0:
+			case from[last] < 0:
+				ways++
+			case back[at] >= seen[last]:
+				cut[last] = true
+			}
+			if last >= 0 {
+				back[last] = min(back[last], back[at])
+			}
+			at = last
+		}
+		cut[start] = ways > 1
+	}
+	return cut
 }

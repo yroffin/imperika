@@ -31,6 +31,18 @@ export function cellAt(deck: Deck, framing: Framing, aspect: number, pointer: Po
   return last
 }
 
+/** What a stroke draws: a rectangle, a line one cell thick, or a single cell. */
+export type Shape = 'rectangle' | 'line' | 'cell'
+
+/** The cells of a stroke from its first cell to the one under the pointer. A line starts at the first, and goes along the longer
+ * of the two sides. A single cell is the one under the pointer. */
+export function stroked(shape: Shape, deck: Deck, first: Cell, last: Cell): readonly [from: Cell, to: Cell] | null {
+  if (shape === 'rectangle') return rectangle(deck, first, last)
+  if (shape === 'cell') return rectangle(deck, last, last)
+  const along = Math.abs(last.x - first.x) >= Math.abs(last.z - first.z)
+  return rectangle(deck, first, along ? { x: last.x, z: first.z } : { x: first.x, z: last.z })
+}
+
 /** The cells from one to another, both included, cut at the edges of the deck: the first corner, then the last. Null when they are all beside it. */
 export function rectangle(deck: Deck, one: Cell, other: Cell): readonly [from: Cell, to: Cell] | null {
   const from = { x: Math.max(0, Math.min(one.x, other.x)), z: Math.max(0, Math.min(one.z, other.z)) }
