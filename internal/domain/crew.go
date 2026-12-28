@@ -87,7 +87,7 @@ func Board(w World) World {
 		return w
 	}
 	t := turn{World: w}
-	rooms := slices.DeleteFunc(slices.Clone(Rooms), func(room Place) bool { return t.Deck.count(room) == 0 })
+	rooms := slices.DeleteFunc(slices.Clone(Rooms), func(room Place) bool { return t.Deck.Count(room) == 0 })
 	for _, name := range names {
 		t.board(Who{Name: name}, rooms)
 	}

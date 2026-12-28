@@ -5,6 +5,7 @@
   account is refused, and leaves no trace.
 - Playing is also setting the course: choosing the next planet, taking it back, leaving at once, changing the speed, preparing a jump or calling it off. It is also ordering works on the deck. Those orders have a route of their
   own, which takes nothing else. The one of the admins does not take them: an admin sets the course from the game.
+- Trying a draft is for those who play. It is neither an order nor a presence: it wakes nobody, and leaves no trace.
 - The address of a player who set the course or the speed, asked for a jump or ordered works, is only told to admins, in the journal.
 - The lists are checked on each request. A change applies at the next start of the server.
 - A session lasts 30 days, renewed when a page opens.

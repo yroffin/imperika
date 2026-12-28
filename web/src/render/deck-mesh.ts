@@ -4,15 +4,15 @@ import { themeColour } from './palette'
 
 const FLOOR = 0.2
 /** Low walls: the inside must stay in sight. */
-const WALL = 0.9
+export const WALL = 0.9
 /** A cell, in tiles: the unit of the view. */
-const CELL = 1 / CELLS_PER_TILE
+export const CELL = 1 / CELLS_PER_TILE
 /** Just above the floor, or both would flicker. */
 const LIFT = 0.01
 
-const placeOf = (sign: string | undefined): Place => SIGNS[sign ?? ' '] ?? 'void'
+export const placeOf = (sign: string | undefined): Place => SIGNS[sign ?? ' '] ?? 'void'
 /** What stands above the floor. The hull is seen as a wall: its metal is outside. */
-const high = (place: Place) => place === 'wall' || place === 'hull'
+export const high = (place: Place) => place === 'wall' || place === 'hull'
 
 /** The deck: one box per cell, void excepted, all in one draw call (ADR 0015), and the lines of its floors. It is changed in
  * place, as it is built: void stays void, and the number of boxes too. */

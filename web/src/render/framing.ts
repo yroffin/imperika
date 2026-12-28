@@ -53,6 +53,16 @@ export function frameDeck(width: number, depth: number, aspect: number): Framing
   return { ...view, distance: Math.min(distance, FARTHEST) }
 }
 
+/** From straight above, the bow to the right: the whole deck in the middle of what the tools leave of the window, at their left.
+ * When they take more than half of it, in the whole window. The turn is the shortest from the azimuth shown. */
+export function frameAbove(width: number, depth: number, window: { readonly width: number; readonly height: number }, toolsLeft: number, shown: number): Framing {
+  const room = toolsLeft < window.width / 2 ? window.width : toolsLeft
+  const pixels = window.height / 2 / HALF // for a tangent of 1
+  const distance = Math.min(FARTHEST, TOP + pixels * Math.max(width / (room * FILLED), depth / (window.height * FILLED)))
+  const aside = ((room - window.width) / 2 / pixels) * (distance - TOP)
+  return { x: width / 2 - aside, z: depth / 2, distance, azimuth: Math.round(shown / (2 * Math.PI)) * 2 * Math.PI, tilt: HIGHEST }
+}
+
 /** Comes closer or goes farther. Going farther starts from the distance shown, when the ship keeps the camera away. */
 export function zoom(framing: Framing, factor: number, shown = framing.distance): Framing {
   return { ...framing, distance: clamp((factor > 1 ? shown : framing.distance) * factor, CLOSEST, FARTHEST) }
@@ -97,14 +107,14 @@ export function orbit(framing: Framing, around: number, over: number): Framing {
   return { ...framing, azimuth: framing.azimuth + around, tilt: clamp(framing.tilt + over, LOWEST, HIGHEST) }
 }
 
-/** The point of the floor under the pointer, null in the sky and from below. */
-export function floorAt(framing: Framing, aspect: number, pointer: Pointer): { x: number; z: number } | null {
+/** The point of the floor under the pointer, or the one at some height above it. Null in the sky and from below. */
+export function floorAt(framing: Framing, aspect: number, pointer: Pointer, height = 0): { x: number; z: number } | null {
   const { right, up, ahead } = axes(framing)
   const across = pointer.right * HALF * aspect
   const tall = pointer.up * HALF
   const down = -(ahead[1] + up[1] * tall)
   if (framing.tilt <= 0 || down <= 1e-6) return null
-  const far = (Math.sin(framing.tilt) * framing.distance) / down
+  const far = Math.max(0, Math.sin(framing.tilt) * framing.distance - height) / down // the camera itself when it is lower
   return {
     x: framing.x - ahead[0] * framing.distance + (ahead[0] + right[0] * across + up[0] * tall) * far,
     z: framing.z - ahead[2] * framing.distance + (ahead[2] + right[2] * across + up[2] * tall) * far,

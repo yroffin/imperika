@@ -1,4 +1,4 @@
-import type { Activity, Cause, EventKind, KnownPlanet, KnownSystem, Place, Planet, SeenCourse, SeenJump, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, Told, Who } from './api/contract'
+import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Place, Planet, SeenCourse, SeenJump, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -70,6 +70,8 @@ const systems: Record<System, string> = { hd110067: 'HD 110067', hd136352: 'HD 1
 /** The planets have no name of ours: their star, then their letter. */
 const planetName = (system: System, planet: Planet) => `${systems[system]} ${planet}`
 const cells = (number: number) => `${count.format(number)} ${number > 1 ? 'cellules' : 'cellule'}`
+/** Rounded down: a room a little too small must not look large enough. */
+const area = (squareMetres: number) => (squareMetres > 0 && squareMetres < 1 ? 'moins de 1 m²' : `${count.format(Math.floor(squareMetres))} m²`)
 const worksLeft = ({ left, hands }: SeenWorks) => `${cells(left)}, ${count.format(hands)} au travail`
 const name = ({ name, robot }: Who) => name || `Robot ${robot}`
 
@@ -155,6 +157,28 @@ export const t = {
     },
     failed: 'L’ordre n’est pas parti. Réessayez.',
   },
+  builder: {
+    open: 'Aménager',
+    title: 'Aménagement',
+    close: 'Fermer',
+    tools: 'Outils',
+    /** What a tool paints. The last one clears: the bare floor is the corridor. */
+    tool: (place: Place) => (place === 'corridor' ? 'Effacer' : places[place][0]),
+    area: (place: Place, squareMetres: number) => (place === 'corridor' ? `${places.corridor[0]} : ${area(squareMetres)}` : area(squareMetres)),
+    /** Why the target may not be ordered. */
+    refused: ({ why, room, least }: SeenRefusal, areas: readonly Area[]) => {
+      if (why === 'cut_off' || !room) return 'On ne peut pas aller partout : il manque une porte ou un passage.'
+      const has = areas.find(({ place }) => place === room)?.squareMetres ?? 0
+      return `Trop petit : ${places[room][1]} ${room === 'engines' ? 'ont' : 'a'} ${area(has)}, il en faut ${count.format(Math.ceil(least))}.`
+    },
+    full: (most: number) => `${most} traits au plus : lancez les travaux, ou annulez-en.`,
+    unchanged: 'Le brouillon ne change rien.',
+    undo: 'Annuler le dernier trait',
+    drop: 'Abandonner le brouillon',
+    order: 'Lancer les travaux',
+    failed: 'L’ordre n’est pas parti. Réessayez.',
+    help: 'Glisser : dessiner. Bouton droit : tourner. Molette : zoom. Bouton du milieu, ou Espace et glisser : se déplacer. Échap ou B : fermer.',
+  },
   name,
   crew: {
     doing: 'Activité',
@@ -175,7 +199,8 @@ export const t = {
   connecting: 'Connexion à l’arche…',
   lost: 'Liaison perdue. Nouvel essai…',
   crewLate: 'L’équipage n’a pas pu s’afficher. Nouvel essai…',
-  help: 'Glisser : se déplacer. Bouton droit : tourner, et passer dessous. Molette : zoom. A et E : quart de tour. R : vue de départ. V : voir la planète. Clic, vu du dessus : voir qui c’est.',
+  /** Without the builder where the main pointer is a finger. */
+  help: (builds: boolean) => `Glisser : se déplacer. Bouton droit : tourner, et passer dessous. Molette : zoom. A et E : quart de tour. R : vue de départ. V : voir la planète. ${builds ? 'B : aménager. ' : ''}Clic, vu du dessus : voir qui c’est.`,
   noWebGL: 'Votre navigateur ne peut pas afficher la 3D. Activez l’accélération matérielle, puis rechargez la page.',
   toAdmin: 'Observer',
   toGame: 'Jouer',

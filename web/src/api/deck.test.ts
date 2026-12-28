@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Deck } from './contract'
-import { rebuilt } from './deck'
+import { kept, rebuilt } from './deck'
 
 const deck: Deck = { width: 5, depth: 3, rows: ['HHHHH', 'HDD.H', 'HHHHH'] }
 
@@ -11,4 +11,9 @@ it('joins what was built to the deck', () => {
 })
 it('is the same deck when nothing was built', () => {
   expect(rebuilt(deck, [])).toBe(deck)
+})
+it('keeps the plan it has when a welcome brings the same one again', () => {
+  expect(kept(deck, { ...deck, rows: [...deck.rows] })).toBe(deck)
+  const other = { ...deck, rows: ['HHHHH', 'HDDDH', 'HHHHH'] }
+  expect([kept(deck, other), kept(null, other)]).toEqual([other, other])
 })

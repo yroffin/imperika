@@ -505,6 +505,109 @@ func TestAStopDuringTheWorksIsLivedAgain(t *testing.T) {
 	}
 }
 
+// common is a zone of 10 by 5 cells in the corridor.
+var common = domain.Stroke{As: domain.Common, From: domain.Cell{X: 30, Z: 21}, To: domain.Cell{X: 39, Z: 25}}
+
+func area(d Draft, place domain.Place) float64 {
+	return d.Areas[slices.IndexFunc(d.Areas, func(a Area) bool { return a.Place == place })].SquareMetres
+}
+
+// What a draft shows is what the deck becomes, once ordered. Trying it changes nothing, not even what chance will give.
+func TestADraftShowsWhatAnOrderWouldDo(t *testing.T) {
+	l, alone := wake(t, &memory{}, start), wake(t, &memory{}, start)
+	pass(l, 0, 5, false)
+	pass(alone, 0, 5, false)
+	empty, err := l.Draft(nil)
+	if err != nil || !reflect.DeepEqual(empty.Target, domain.FirstDeck()) || empty.Changes == nil || len(empty.Changes) != 0 || empty.Refusal != nil {
+		t.Errorf("an empty draft: %+v, %v", empty.Changes, err)
+	}
+	if len(empty.Areas) != len(domain.Zones) || area(empty, domain.Common) != 0 || area(empty, domain.Corridor) != 608./4 {
+		t.Errorf("areas: %+v", empty.Areas)
+	}
+	draft, err := l.Draft([]domain.Stroke{common})
+	if err != nil || !reflect.DeepEqual(draft.Target, painted(domain.FirstDeck(), "C")) || domain.Cells(draft.Changes) != 50 || draft.Refusal != nil {
+		t.Errorf("a common zone: %+v, %v", draft.Changes, err)
+	}
+	if area(draft, domain.Common) != 12.5 || area(draft, domain.Corridor) != 558./4 {
+		t.Errorf("areas: %+v", draft.Areas)
+	}
+	if !reflect.DeepEqual(l.Copy(), alone.Copy()) {
+		t.Error("a draft changed the world")
+	}
+	pass(l, 5, 100, false)
+	pass(alone, 5, 100, false)
+	if !reflect.DeepEqual(l.Copy(), alone.Copy()) || l.Copy().Vigil != alone.Copy().Vigil {
+		t.Error("a draft changed what comes after")
+	}
+	if err := l.Decide(domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: draft.Target}); err != nil {
+		t.Fatal(err)
+	}
+	pass(l, 105, 300, false)
+	if !reflect.DeepEqual(l.Copy().Deck, draft.Target) {
+		t.Error("the deck is not the one shown")
+	}
+	// The next draft is on what was ordered.
+	if next, _ := l.Draft(nil); !reflect.DeepEqual(next.Target, draft.Target) || len(next.Changes) != 0 {
+		t.Errorf("the draft after: %+v", next.Changes)
+	}
+}
+
+func TestADraftTellsWhyItIsRefused(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	// All of the dormitory, but its first 3 rows and a half: 24 cells of its lowest rows.
+	draft, err := l.Draft([]domain.Stroke{{As: domain.Brig, From: domain.Cell{X: 0, Z: 0}, To: domain.Cell{X: 38, Z: 17}}, {As: domain.Brig, From: domain.Cell{X: 26, Z: 18}, To: domain.Cell{X: 38, Z: 18}}})
+	if err != nil || draft.Refusal == nil {
+		t.Fatalf("got %+v, %v", draft.Refusal, err)
+	}
+	dormitory := domain.Dormitory
+	want := SeenRefusal{Why: domain.TooSmall, Room: &dormitory, Least: 9, Strips: []domain.Strip{{X: 2, Z: 18, Long: 24, As: domain.Dormitory}}}
+	if !reflect.DeepEqual(*draft.Refusal, want) || area(draft, domain.Dormitory) != 6 {
+		t.Errorf("got %+v, with %v", draft.Refusal, area(draft, domain.Dormitory))
+	}
+	if draft.Target.Count(domain.Dormitory) != 24 {
+		t.Error("the target is given all the same")
+	}
+	// Sent all the same, it changes neither the world nor the journal.
+	alone := wake(t, &memory{}, start)
+	if err := l.Decide(domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: draft.Target}); err != nil {
+		t.Fatal(err)
+	}
+	pass(l, 0, 3, false)
+	pass(alone, 0, 3, false)
+	told, _ := l.Journal(ctx, 1<<62, 1000, true)
+	same, _ := alone.Journal(ctx, 1<<62, 1000, true)
+	if !reflect.DeepEqual(l.Copy(), alone.Copy()) || !reflect.DeepEqual(told, same) {
+		t.Error("a refused target changed something")
+	}
+	// A stroke that makes it too small, mended by the next.
+	if draft, _ := l.Draft([]domain.Stroke{{As: domain.Brig, From: domain.Cell{X: 0, Z: 0}, To: domain.Cell{X: 38, Z: 18}}, {As: domain.Dormitory, From: domain.Cell{X: 50, Z: 30}, To: domain.Cell{X: 58, Z: 33}}}); draft.Refusal != nil {
+		t.Errorf("36 cells elsewhere are enough: %+v", draft.Refusal)
+	}
+	if _, err := l.Draft([]domain.Stroke{{As: domain.Hull}}); !errors.Is(err, domain.ErrDraft) {
+		t.Errorf("hull: %v", err)
+	}
+}
+
+func TestALongDraftIsQuick(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	var strokes []domain.Stroke
+	for i := range domain.LongestDraft {
+		strokes = append(strokes, domain.Stroke{As: domain.Zones[i%len(domain.Zones)], From: domain.Cell{}, To: domain.Cell{X: 79, Z: 47}})
+	}
+	quickest := time.Hour // the machine may be busy with something else
+	for range 20 {
+		began := time.Now()
+		if _, err := l.Draft(strokes); err != nil {
+			t.Fatal(err)
+		}
+		quickest = min(quickest, time.Since(began))
+	}
+	t.Logf("a hundred strokes over the whole deck: %v", quickest)
+	if quickest > 5*time.Millisecond {
+		t.Errorf("it took %v", quickest)
+	}
+}
+
 func TestTheSandboxLivesAHundredDaysInLessThanFiveSeconds(t *testing.T) {
 	sandbox := &Sandbox{World: wake(t, &memory{}, start), Now: time.Now}
 	forecast, err := sandbox.Forecast(ctx, 100)

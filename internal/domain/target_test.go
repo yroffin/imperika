@@ -33,8 +33,8 @@ func TestWhatDiffersIsInStrips(t *testing.T) {
 
 func TestATargetKeepsWhatIsFixed(t *testing.T) {
 	deck := FirstDeck()
-	if zones := paint(deck, Common, Cell{0, 0}, Cell{79, 47}); !deck.MayBecome(zones) || zones.count(Common) != 2978 {
-		t.Errorf("zones may go anywhere on the floor: %d", zones.count(Common))
+	if zones := paint(deck, Common, Cell{0, 0}, Cell{79, 47}); !deck.MayBecome(zones) || zones.Count(Common) != 2978 {
+		t.Errorf("zones may go anywhere on the floor: %d", zones.Count(Common))
 	}
 	shifted := Deck{Width: 80, Depth: 48, Rows: slices.Clone(deck.Rows)}
 	shifted.Rows[20], shifted.Rows[21] = strings.Repeat(".", 81), strings.Repeat(".", 79)

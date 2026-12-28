@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,13 @@ func works(target domain.Deck) string {
 	return string(body)
 }
 
+// strokes is the body of a draft, each stroke as long to write as it may be.
+func strokes(count int) string {
+	corner := domain.Cell{X: 79, Z: 47}
+	body, _ := json.Marshal(DraftRequest{Strokes: slices.Repeat([]domain.Stroke{{As: domain.Greenhouse, From: corner, To: corner}}, count)})
+	return string(body)
+}
+
 func TestWhoMayCallWhat(t *testing.T) {
 	s := newSite(t)
 	for _, c := range []struct {
@@ -112,6 +120,14 @@ func TestWhoMayCallWhat(t *testing.T) {
 		{"POST", "/orders", works(plan("C")) + strings.Repeat(" ", maxOrder), 202, 202}, // what follows is not read
 		{"POST", "/orders", strings.Repeat(" ", maxOrder) + works(plan("C")), 400, 400},
 		{"POST", "/admin/orders", works(plan("C")), 403, 400},
+		{"POST", "/draft", `{"strokes":[]}`, 200, 200},
+		{"POST", "/draft", `{"strokes":[{"as":"common","from":{"x":30,"z":24},"to":{"x":39,"z":24}}]}`, 200, 200},
+		{"POST", "/draft", `{"strokes":[{"as":"wall","from":{"x":30,"z":24},"to":{"x":39,"z":24}}]}`, 400, 400},
+		{"POST", "/draft", `{"strokes":[{"as":"common","from":{"x":30,"z":24},"to":{"x":80,"z":24}}]}`, 400, 400},
+		{"POST", "/draft", `{"strokes":[{"as":"common","from":{"x":0.5,"z":24},"to":{"x":39,"z":24}}]}`, 400, 400},
+		{"POST", "/draft", strokes(domain.LongestDraft), 200, 200},
+		{"POST", "/draft", strokes(domain.LongestDraft + 1), 400, 400},
+		{"POST", "/draft", strings.Repeat(" ", maxOrder) + `{"strokes":[]}`, 400, 400},
 		{"POST", "/admin/orders", strings.Repeat(" ", maxBody) + `{"kind":"lift_vigil"}`, 403, 400},
 		{"GET", "/admin/live", "", 403, 200},
 		{"GET", "/admin/journal", "", 403, 200},
@@ -250,6 +266,36 @@ func TestAPlayerOrdersWorks(t *testing.T) {
 	}
 	if e := string(events[0]); !strings.Contains(e, `"cells":10`) || !strings.Contains(e, "player@example.com") || strings.Contains(e, "rows") {
 		t.Errorf("the journal of the admins: %s", e)
+	}
+}
+
+// The page sends the target of the draft back with the order, as it received it.
+func TestTheTargetOfADraftIsWhatOneOrders(t *testing.T) {
+	s := newSite(t)
+	res := s.call("player", "POST", "/draft", `{"strokes":[{"as":"common","from":{"x":39,"z":24},"to":{"x":30,"z":24}}]}`)
+	var draft struct {
+		Target  json.RawMessage `json:"target"`
+		Changes json.RawMessage `json:"changes"`
+		Areas   []struct {
+			Place        string  `json:"place"`
+			SquareMetres float64 `json:"squareMetres"`
+		} `json:"areas"`
+		Refusal json.RawMessage `json:"refusal"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&draft); err != nil {
+		t.Fatal(err)
+	}
+	if string(draft.Changes) != `[{"x":30,"z":24,"long":10,"as":"common"}]` || string(draft.Refusal) != "null" || len(draft.Areas) != 7 || draft.Areas[4].Place != "common" || draft.Areas[4].SquareMetres != 2.5 {
+		t.Errorf("got %+v", draft)
+	}
+	if s.world.Advance(start.Add(time.Second)); s.world.Copy().Watched || s.world.Copy().Target.Count(domain.Common) != 0 {
+		t.Error("a draft is neither a presence nor an order")
+	}
+	if got := s.call("player", "POST", "/orders", `{"kind":"order_works","target":`+string(draft.Target)+`}`).StatusCode; got != 202 {
+		t.Errorf("the order: %d", got)
+	}
+	if s.world.Advance(start.Add(2 * time.Second)); !slices.Equal(s.world.Copy().Target.Rows, plan("C").Rows) {
+		t.Error("the target is not the one drawn")
 	}
 }
 

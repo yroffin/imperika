@@ -13,7 +13,7 @@ import (
 )
 
 // sent lists what crosses the network. The types they hold follow by themselves.
-var sent = []any{application.Me{}, application.Welcome{}, application.News{}, application.Forecast{}, httpapi.OrderRequest{}, httpapi.DecisionRequest{}, httpapi.ForecastRequest{}}
+var sent = []any{application.Me{}, application.Welcome{}, application.News{}, application.Forecast{}, httpapi.OrderRequest{}, httpapi.DecisionRequest{}, httpapi.DraftRequest{}, application.Draft{}, httpapi.ForecastRequest{}}
 
 // values gives the possible values of the types made of a few words.
 var values = map[reflect.Type][]string{
@@ -27,6 +27,7 @@ var values = map[reflect.Type][]string{
 	reflect.TypeFor[domain.Throttle]():  words(domain.Throttles),
 	reflect.TypeFor[domain.Leaving]():   words(domain.Leavings),
 	reflect.TypeFor[domain.Jumping]():   words(domain.Jumpings),
+	reflect.TypeFor[domain.Refused]():   words(domain.Reasons),
 	reflect.TypeFor[domain.OrderKind](): words(slices.Concat(domain.AdminOrders, domain.PlayerOrders)),
 }
 
@@ -52,6 +53,7 @@ func TypeScript() (string, error) {
 	}
 	return "// Generated from the Go types by `make contract`. Do not edit.\n\n" +
 		fmt.Sprintf("export const CELLS_PER_TILE = %d\n", domain.CellsPerTile) +
+		fmt.Sprintf("\n/** The most strokes in a draft, and what they may paint: the last one clears. */\nexport const LONGEST_DRAFT = %d\nexport const ZONES = [%s] as const\n", domain.LongestDraft, strings.Join(words(domain.Zones), ", ")) +
 		"\n/** What each sign of the rows of a deck means. */\nexport const SIGNS: Readonly<Record<string, Place>> = {\n" + signs + "}\n" +
 		strings.Join(w.out, ""), nil
 }

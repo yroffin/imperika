@@ -12,3 +12,9 @@ export function rebuilt(deck: Deck, built: readonly Strip[]): Deck {
   }
   return { ...deck, rows }
 }
+
+/** Whether two plans are the same, cell by cell. */
+export const same = (one: Deck, other: Deck): boolean => one === other || (one.rows.length === other.rows.length && one.rows.every((row, z) => row === other.rows[z]))
+
+/** The plan that comes after a cut, or the one there was when it is the same: what follows a plan then has nothing to do. */
+export const kept = (last: Deck | null, next: Deck): Deck => (last && same(last, next) ? last : next)

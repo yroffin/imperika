@@ -15,7 +15,7 @@ func (t *turn) order(o Order) {
 	if !t.Deck.MayBecome(o.Target) || t.Target.same(o.Target) {
 		return
 	}
-	if _, refused := o.Target.Refuses(len(t.Crew)); refused {
+	if _, refused := t.Refuses(o.Target); refused {
 		return
 	}
 	cells := Cells(t.Target.Differs(o.Target))

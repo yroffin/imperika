@@ -2,6 +2,10 @@
 
 export const CELLS_PER_TILE = 4
 
+/** The most strokes in a draft, and what they may paint: the last one clears. */
+export const LONGEST_DRAFT = 100
+export const ZONES = ['dormitory', 'greenhouse', 'infirmary', 'engines', 'common', 'brig', 'corridor'] as const
+
 /** What each sign of the rows of a deck means. */
 export const SIGNS: Readonly<Record<string, Place>> = {
   ' ': 'void',
@@ -250,6 +254,37 @@ export interface DecisionRequest {
   readonly speed: Speed | null
   readonly system: System | null
   readonly target: Deck | null
+}
+
+export interface Stroke {
+  readonly as: Place
+  readonly from: Cell
+  readonly to: Cell
+}
+
+export interface DraftRequest {
+  readonly strokes: readonly Stroke[]
+}
+
+export interface Area {
+  readonly place: Place
+  readonly squareMetres: number
+}
+
+export type Refused = 'cut_off' | 'too_small'
+
+export interface SeenRefusal {
+  readonly why: Refused
+  readonly room: Place | null
+  readonly least: number
+  readonly strips: readonly Strip[]
+}
+
+export interface Draft {
+  readonly target: Deck
+  readonly changes: readonly Strip[]
+  readonly areas: readonly Area[]
+  readonly refusal: SeenRefusal | null
 }
 
 export interface ForecastRequest {

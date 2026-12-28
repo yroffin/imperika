@@ -2,20 +2,22 @@ import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, Insta
 import crewFile from './crew.glb?url'
 import skyOfHD110067 from './sky.bin?url'
 import skyOfHD136352 from './sky-hd136352.bin?url'
-import { CELLS_PER_TILE, type Deck, type Planet, type Seen, type SeenPerson, type SeenSky, type System } from '../api/contract'
+import { type Cell, CELLS_PER_TILE, type Deck, type Planet, type Seen, type SeenPerson, type SeenSky, type System } from '../api/contract'
 import { insist } from '../retry'
+import { cellAt, rectangle } from './aim'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
 import { DeckMesh } from './deck-mesh'
 import { Drift, NUMBERS } from './drift'
 import { Dust, goingOf } from './dust'
 import { Fade, FADES } from './fade'
-import { type Axis, awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameDeck, HALF, hold, orbit, type Pointer, slide, zoom } from './framing'
+import { type Axis, awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameAbove, frameDeck, HALF, hold, orbit, type Pointer, slide, zoom } from './framing'
 import { hullGeometry } from './hull'
 import { glide, hides, lookAt, type Panel, type Scenery, shapeOf, SUN } from './look'
 import { themeColour } from './palette'
 import { bringPeople, type Clothed } from './people'
 import { nearest } from './pick'
+import { type Plan, PlanMesh } from './plan-mesh'
 import { Planets, SMALLEST } from './planets'
 import { Portrait } from './portrait'
 import { reflections, shining } from './shine'
@@ -36,7 +38,7 @@ export type Target = Planet | 'sun'
 /** The place of the Sun, where planets have theirs in the drift. */
 const THE_SUN = -1
 
-/** Seconds to turn towards a planet. */
+/** Seconds to turn towards a planet, or above the deck. */
 const TURNS = 1.2
 /** Pixels between a planet and its name. */
 const APART = 6
@@ -62,7 +64,7 @@ function space(): { scene: Scene; around: Group; camera: PerspectiveCamera } {
 }
 
 /** The 3D view: shows the world, never changes it. Throws when the browser has no WebGL. Says when the crew cannot be
- * shown yet, and when it is there, and what has its name written, if anything. */
+ * shown yet, and when it is there, what has its name written, if anything, and the strokes drawn. */
 export class View {
   readonly #canvas: HTMLCanvasElement
   readonly #renderer: WebGLRenderer
@@ -79,6 +81,16 @@ export class View {
   readonly #planets = new Planets(themeColour)
   readonly #drift = new Drift()
   readonly #deck: DeckMesh
+  /** What the builder shows, and whether it is open: null when it is not. */
+  readonly #planned: PlanMesh
+  #plan: Plan | null = null
+  /** The plan shown: the one of the draft, or the deck. */
+  #shownDeck: Deck
+  /** Where the stroke under way began, null when there is none, and the cells aimed at, from corner to corner. */
+  #from: Cell | null = null
+  #aimed: readonly [from: Cell, to: Cell] | null = null
+  /** Whether Space is held: the left button moves the deck, also with a tool. */
+  #space = false
   readonly #vigil: VigilMesh
   readonly #dust: Dust
   readonly #crew: CrewMesh
@@ -90,6 +102,7 @@ export class View {
   readonly #onChoose: (key: string | null) => void
   readonly #onCrew: (there: boolean) => void
   readonly #onName: (target: Target | null) => void
+  readonly #onStroke: (from: Cell, to: Cell) => void
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   /** The size of the deck, in tiles. */
   readonly #width: number
@@ -99,7 +112,7 @@ export class View {
   #framing: Framing
   /** The azimuth shown, on its way to the one of the framing after a quarter turn. */
   #azimuthShown: number
-  /** The way to a planet, null once there. */
+  /** The way to a planet, or above the deck, null once there. */
   #turning: { readonly from: Framing; readonly to: Framing; readonly now: { -readonly [K in keyof Framing]: Framing[K] }; made: number } | null = null
   /** What has its name written: its place in the drift, or THE_SUN, 0 for nothing, and where its name was put. */
   readonly #named = { body: 0, tick: 0, left: 0, top: 0 }
@@ -107,11 +120,13 @@ export class View {
   readonly #hull: readonly Axis[]
   readonly #gone = new AbortController()
 
-  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void, onCrew: (there: boolean) => void, onName: (target: Target | null) => void) {
+  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void, onCrew: (there: boolean) => void, onName: (target: Target | null) => void, onStroke: (from: Cell, to: Cell) => void) {
     this.#canvas = canvas
     this.#onChoose = onChoose
     this.#onCrew = onCrew
     this.#onName = onName
+    this.#onStroke = onStroke
+    this.#shownDeck = deck
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
     this.#reflections = reflections(this.#renderer, themeColour)
@@ -130,6 +145,7 @@ export class View {
     // After the hull: what is made first is drawn first, and from below the hull hides the deck.
     this.#deck = new DeckMesh(deck)
     this.#scene.add(this.#dust.mesh, hull, this.#deck.boxes, ...this.#deck.lines, this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    this.#planned = new PlanMesh(this.#scene, this.#deck.boxes.count)
     this.#sky.around.add(this.#planets.mesh)
     this.#ship = around(hull.geometry)
     this.#hull = shapeOf(hull.geometry.getAttribute('position').array)
@@ -168,9 +184,41 @@ export class View {
     this.#sky.around.add(stars)
   }
 
-  /** Shows the deck as it is now, cell by cell: nothing else is made again. */
-  build(deck: Deck): void {
-    this.#deck.build(deck)
+  /** Shows the deck as it is now, cell by cell: nothing else is made again. While the builder is open, it is the plan being
+   * drawn, with what is not there yet. Once it is closed, a stroke under way is lost. */
+  build(deck: Deck, plan: Plan | null): void {
+    this.#shownDeck = plan?.target ?? deck
+    this.#deck.build(this.#shownDeck)
+    if (plan !== this.#plan) {
+      this.#plan = plan
+      if (!plan?.draws) this.#aim(null)
+      if (!plan && this.#named.body === 0) this.#turning = null // the camera stays where it is, unless it goes to a planet
+      this.#canvas.classList.toggle('draws', this.#draws())
+    }
+    this.#planned.show(deck, plan)
+  }
+
+  /** Goes straight above the deck, seen whole beside the tools. */
+  above(tools: Panel): void {
+    const { clientWidth: width, clientHeight } = this.#canvas
+    this.#forget()
+    this.#aim(null)
+    this.#goTo(frameAbove(this.#width, this.#depth, { width, height: Math.max(clientHeight, 1) }, tools.left, this.#azimuthShown))
+  }
+
+  /** Whether the left button draws. */
+  #draws(): boolean {
+    return this.#plan?.draws === true && !this.#space
+  }
+
+  /** Aims at the cell under the pointer, or at those from the beginning of the stroke. Without a pointer, the stroke under way is
+   * lost. Where there is no cell, it stays as it was. */
+  #aim(pointer: Pointer | null): void {
+    if (!pointer) this.#from = null
+    const cell = pointer && (this.#from || this.#draws()) ? cellAt(this.#shownDeck, this.#shown(), this.#aspect(), pointer) : null
+    if (!cell && this.#from) return
+    this.#aimed = cell && rectangle(this.#shownDeck, this.#from ?? cell, cell)
+    this.#planned.aim(this.#aimed)
   }
 
   #aspect(): number {
@@ -247,10 +295,15 @@ export class View {
     const body = target === 'sun' ? THE_SUN : sky.planets.findIndex((seen) => seen.planet === target) + 1
     const to = body !== 0 && lookAt({ way: this.#towards(body).toArray(), radius: this.#radius(body) }, this.#scenery(panels), this.#azimuthShown)
     if (!to) return
-    const from = this.#shown()
-    this.#turning = { from, to, now: { ...from }, made: this.#reducedMotion.matches ? 1 : 0 }
+    this.#goTo(to)
     Object.assign(this.#named, { body, left: NaN })
     this.#onName(target)
+  }
+
+  /** Turns by itself, until the player moves the camera. */
+  #goTo(to: Framing): void {
+    const from = this.#shown()
+    this.#turning = { from, to, now: { ...from }, made: this.#reducedMotion.matches ? 1 : 0 }
   }
 
   /** The direction of a planet or of the Sun from the ship, as it is shown. The same vector for ever. */
@@ -333,9 +386,10 @@ export class View {
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault()
       this.#move(zoom(this.#framing, Math.exp(Math.sign(event.deltaY) * 0.1), this.#shown().distance))
+      if (this.#plan) this.#aim(this.#pointer(event))
     }, { passive: false, signal })
     /** What the button held does. Without floor held, the view slides. */
-    let held: { as: 'move'; floor: { x: number; z: number } | null } | { as: 'turn' } | null = null
+    let held: { as: 'move'; floor: { x: number; z: number } | null } | { as: 'turn' } | { as: 'draw' } | null = null
     let pressed: { x: number; y: number } | null = null // null once it is a drag
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal }) // the right button turns
     canvas.addEventListener('pointerdown', (event) => {
@@ -343,32 +397,52 @@ export class View {
       canvas.setPointerCapture(event.pointerId)
       pressed = null
       held = null
-      if (event.button === 0) {
+      if (event.button === 0 && this.#draws()) {
+        this.#from = cellAt(this.#shownDeck, this.#shown(), this.#aspect(), this.#pointer(event))
+        this.#aim(this.#pointer(event))
+        held = { as: 'draw' }
+      } else if (event.button === 0 || (event.button === 1 && this.#plan)) {
         pressed = { x: event.clientX, y: event.clientY }
         held = { as: 'move', floor: hold(this.#shown(), this.#aspect(), this.#pointer(event), this.#width, this.#depth) }
       } else if (event.button === 2) held = { as: 'turn' }
     }, { signal })
     canvas.addEventListener('pointerup', (event) => {
       if (!event.isPrimary) return
-      if (pressed) this.#choose(event.clientX, event.clientY)
-      pressed = held = null
+      if (pressed && !this.#plan) this.#choose(event.clientX, event.clientY)
+      if (this.#from && this.#aimed) this.#onStroke(...this.#aimed)
+      this.#from = pressed = held = null
+      if (this.#plan) this.#aim(this.#pointer(event))
     }, { signal })
-    canvas.addEventListener('pointercancel', () => { pressed = held = null }, { signal })
+    canvas.addEventListener('pointercancel', () => {
+      pressed = held = null
+      this.#aim(null)
+    }, { signal })
+    canvas.addEventListener('pointerleave', () => { if (!this.#from) this.#aim(null) }, { signal })
+    canvas.addEventListener('mousedown', (event) => { if (event.button === 1) event.preventDefault() }, { signal }) // some browsers scroll with it
     canvas.addEventListener('pointermove', (event) => {
-      if (!event.isPrimary || !held) return
+      if (!event.isPrimary) return
       if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > STILL) pressed = null
-      if (held.as === 'turn') {
+      if (held?.as === 'turn') {
         // Half a turn for the height of the screen. The picture follows the hand at once.
         const around = (-event.movementX / canvas.clientHeight) * Math.PI
         this.#move(orbit(this.#framing, around, (event.movementY / canvas.clientHeight) * Math.PI))
         this.#azimuthShown += around
-      } else {
+      } else if (held?.as === 'move') {
         const { x, z } = held.floor
           ? drag(this.#shown(), this.#aspect(), held.floor, this.#pointer(event), this.#width, this.#depth)
           : slide(this.#shown(), event.movementX / canvas.clientHeight, -event.movementY / canvas.clientHeight, this.#width, this.#depth)
         this.#move({ ...this.#framing, x, z })
       }
+      if (this.#plan) this.#aim(this.#pointer(event))
     }, { signal })
+    const space = (event: KeyboardEvent) => {
+      if (event.key !== ' ') return
+      if (this.#plan) event.preventDefault() // neither the page nor the button that has the focus takes it
+      this.#hold(event.type === 'keydown' && this.#plan !== null)
+    }
+    addEventListener('keydown', space, { signal })
+    addEventListener('keyup', space, { signal })
+    addEventListener('blur', () => this.#hold(false), { signal }) // it is let go of elsewhere
     addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
       // The letter, not the place of the key: A and E on every keyboard.
@@ -380,6 +454,14 @@ export class View {
         this.#azimuthShown = this.#framing.azimuth
       }
     }, { signal })
+  }
+
+  /** Notes whether Space is held. */
+  #hold(space: boolean): void {
+    if (space === this.#space) return
+    this.#space = space
+    if (space && !this.#from) this.#aim(null)
+    this.#canvas.classList.toggle('draws', this.#draws())
   }
 
   /** The framing as it is on the screen, also during a quarter turn, or when the ship keeps the camera away. */
@@ -401,6 +483,7 @@ export class View {
   /** Gives back what the graphics card holds. */
   dispose(): void {
     this.#gone.abort()
+    this.#planned.show(this.#shownDeck, null)
     this.#portrait.dispose()
     for (const scene of [this.#scene, this.#sky.scene, this.#portrait.scene])
       scene.traverse((object) => {

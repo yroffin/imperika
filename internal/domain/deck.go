@@ -65,8 +65,8 @@ func (d Deck) Under(c Cell) Place {
 	return Places[strings.IndexByte(Signs, d.Rows[c.Z][c.X])]
 }
 
-// count tells how many cells a place has.
-func (d Deck) count(p Place) int {
+// Count tells how many cells a place has.
+func (d Deck) Count(p Place) int {
 	sign, count := string(p.sign()), 0
 	for _, row := range d.Rows {
 		count += strings.Count(row, sign)
@@ -76,7 +76,7 @@ func (d Deck) count(p Place) int {
 
 // cells lists those of a place, row by row.
 func (d Deck) cells(p Place) []Cell {
-	sign, cells := p.sign(), make([]Cell, 0, d.count(p))
+	sign, cells := p.sign(), make([]Cell, 0, d.Count(p))
 	for z, row := range d.Rows {
 		for x := strings.IndexByte(row, sign); x >= 0 && x < len(row); x++ {
 			if row[x] == sign {

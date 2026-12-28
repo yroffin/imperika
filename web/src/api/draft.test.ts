@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Deck, Draft, Stroke } from './contract'
+import { Drafting } from './draft'
+
+const deck = (row: string): Deck => ({ width: row.length, depth: 1, rows: [row] })
+const cell = (x: number): Stroke => ({ as: 'common', from: { x, z: 0 }, to: { x, z: 0 } })
+const drafted = (target: Deck): Draft => ({ target, changes: [{ x: 0, z: 0, long: 1, as: 'common' }], areas: [], refusal: null })
+
+/** A server that answers when it is told to. */
+function site() {
+  const asked: { strokes: readonly Stroke[]; answer: (draft: Draft) => void; fail: (error: unknown) => void }[] = []
+  const ordered: { target: Deck; take: () => void; fail: (error: unknown) => void }[] = []
+  const refused: unknown[] = []
+  const drafting = new Drafting({
+    bring: (strokes) => new Promise((answer, fail) => asked.push({ strokes, answer, fail })),
+    order: (target) => new Promise((take, fail) => ordered.push({ target, take, fail })),
+    refused: (error) => error === 'signed out' && refused.push(error) > 0,
+  })
+  return { drafting, asked, ordered, refused }
+}
+/** Lets the promises settle. */
+const settle = () => vi.advanceTimersByTimeAsync(0)
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+const empty = deck('...')
+const one = deck('C..')
+
+it('asks when it opens, at each stroke, undo and new target, and not while the works go on', async () => {
+  const { drafting, asked } = site()
+  drafting.follow(false, empty, 1)
+  expect(asked).toHaveLength(0) // closed
+  drafting.follow(true, empty, 2)
+  expect(asked.map(({ strokes }) => strokes)).toEqual([[]])
+  const answers = async () => { asked.at(-1)?.answer(drafted(one)); await settle() }
+  await answers()
+  expect(drafting.state()).toMatchObject({ known: true, answer: { target: one } })
+  for (let tick = 3; tick < 20; tick++) drafting.follow(true, empty, tick)
+  expect(asked).toHaveLength(1)
+  drafting.draw(cell(0))
+  expect(drafting.state().known).toBe(false)
+  await answers()
+  drafting.draw(cell(1))
+  await answers()
+  drafting.undo()
+  await answers()
+  expect(asked.slice(1).map(({ strokes }) => strokes)).toEqual([[cell(0)], [cell(0), cell(1)], [cell(0)]])
+  drafting.follow(true, deck('..C'), 20) // ordered by someone else: the same strokes on it
+  expect(asked.at(-1)?.strokes).toEqual([cell(0)])
+  await answers()
+  drafting.drop()
+  expect(asked.at(-1)?.strokes).toEqual([])
+  expect(asked).toHaveLength(6)
+})
+
+it('asks one question at a time, and then only about the last strokes', async () => {
+  const { drafting, asked } = site()
+  drafting.follow(true, empty, 1)
+  for (const x of [0, 1, 2]) drafting.draw(cell(x))
+  expect(asked).toHaveLength(1)
+  asked[0]?.answer(drafted(empty))
+  await settle()
+  expect(drafting.state()).toMatchObject({ known: false, answer: { target: empty } }) // shown, but not to be ordered
+  expect(asked.slice(1).map(({ strokes }) => strokes)).toEqual([[cell(0), cell(1), cell(2)]])
+  asked[1]?.answer(drafted(one))
+  await settle()
+  expect(drafting.state()).toMatchObject({ known: true, answer: { target: one } })
+  expect(asked).toHaveLength(2)
+})
+
+it('keeps the strokes while it is closed, and asks again when it opens', async () => {
+  const { drafting, asked } = site()
+  drafting.follow(true, empty, 1)
+  asked[0]?.answer(drafted(empty))
+  await settle()
+  drafting.draw(cell(0))
+  drafting.follow(false, empty, 2)
+  asked[1]?.answer(drafted(one))
+  await settle()
+  drafting.follow(false, deck('..C'), 3)
+  expect(asked).toHaveLength(2)
+  drafting.follow(true, deck('..C'), 4)
+  expect(drafting.state()).toMatchObject({ strokes: [cell(0)], answer: null }) // the one there was is too old
+  expect(asked[2]?.strokes).toEqual([cell(0)])
+})
+
+it('tries again when the link is lost, later and later, and gives up once signed out', async () => {
+  const { drafting, asked, refused } = site()
+  drafting.follow(true, empty, 1)
+  asked[0]?.fail(new Error('lost'))
+  await settle()
+  expect(asked).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1000)
+  asked[1]?.fail(new Error('lost'))
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(asked).toHaveLength(2)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(asked).toHaveLength(3)
+  asked[2]?.fail('signed out')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect([asked.length, refused]).toEqual([3, ['signed out']])
+})
+
+it('holds a hundred strokes at most', () => {
+  const { drafting } = site()
+  drafting.follow(true, empty, 1)
+  for (let i = 0; i < 120; i++) drafting.draw(cell(i))
+  expect(drafting.state().strokes).toHaveLength(100)
+  drafting.undo()
+  drafting.draw(cell(200))
+  expect(drafting.state().strokes.at(-1)).toEqual(cell(200))
+})
+
+/** Two strokes drawn, and what they give known. */
+async function drawn() {
+  const all = site()
+  all.drafting.follow(true, empty, 10)
+  all.asked[0]?.answer(drafted(empty))
+  await settle()
+  all.drafting.draw(cell(0))
+  all.asked[1]?.answer(drafted(one))
+  await settle()
+  return all
+}
+
+it('orders the target it shows, and drops its strokes once it is taken', async () => {
+  const { drafting, asked, ordered } = await drawn()
+  void drafting.order()
+  void drafting.order() // once is enough
+  expect(ordered.map(({ target }) => target)).toEqual([one])
+  expect(drafting.state()).toMatchObject({ ordering: true, strokes: [cell(0)] })
+  drafting.draw(cell(2)) // meanwhile
+  asked[2]?.answer(drafted(deck('C.C')))
+  await settle()
+  ordered[0]?.take()
+  await settle()
+  // The plan stays shown, and nothing is asked before the new target is there.
+  expect(drafting.state()).toMatchObject({ ordering: false, strokes: [cell(2)], known: false, answer: { target: deck('C.C') } })
+  drafting.follow(true, empty, 11)
+  expect(asked).toHaveLength(3)
+  drafting.follow(true, deck('C..'), 12)
+  expect(asked.at(-1)?.strokes).toEqual([cell(2)])
+})
+
+it('waits for the target ordered three ticks at most', async () => {
+  const { drafting, asked, ordered } = await drawn()
+  void drafting.order()
+  ordered[0]?.take()
+  await settle()
+  drafting.draw(cell(1))
+  drafting.follow(true, empty, 12)
+  expect(asked).toHaveLength(2)
+  drafting.follow(true, empty, 13)
+  expect(asked.at(-1)?.strokes).toEqual([cell(1)])
+})
+
+it('does not wait for a target that came before the answer to the order', async () => {
+  const { drafting, asked, ordered } = await drawn()
+  void drafting.order()
+  drafting.follow(true, deck('C..'), 11)
+  asked[2]?.answer(drafted(one))
+  await settle()
+  ordered[0]?.take()
+  await settle()
+  expect(asked.at(-1)?.strokes).toEqual([])
+  asked.at(-1)?.answer(drafted(one))
+  await settle()
+  expect(drafting.state()).toMatchObject({ known: true, strokes: [], failed: false })
+})
+
+it('keeps the strokes when the order does not leave, and says so until the next move', async () => {
+  const { drafting, ordered } = await drawn()
+  void drafting.order()
+  ordered[0]?.fail(new Error('lost'))
+  await settle()
+  expect(drafting.state()).toMatchObject({ failed: true, ordering: false, strokes: [cell(0)], known: true })
+  void drafting.order()
+  expect(ordered).toHaveLength(2)
+  expect(drafting.state().failed).toBe(false)
+})

@@ -23,6 +23,11 @@ change their mind, the server stops, people sleep where a wall should come.
 - A room is a zone, with or without walls: no rule looks for walls. Company is counted by kind of room: two dormitories are one, whatever is between them.
 - The news hold the cells that changed, and the target only when it did. The page changes its mesh in place: void and hull never change, so the number of boxes does not either. The hull is made before the deck: Three.js
   draws first what has the older material, and from below the deck would otherwise be drawn for nothing, for 0.25 ms per image.
+- A plan is drawn by strokes, which only go from a page to the server: a zone on a rectangle of cells. The server applies them to the present target, and answers with the plan, its areas and why it would be refused. It is a
+  dry run: the page computes no rule, and sends back the plan it was given with the order. It asks one question at a time, about the last strokes.
+- While the builder is open, the mesh of the deck shows the plan drawn. Two more draw calls mark it: small squares on the cells that are not so yet, and squares over the cells aimed at and those of a refusal. They leave the
+  scene when it closes. What is ordered and not built is read by the page from the two plans it has: it is not a rule.
+- The cell under the pointer is found along its line, from the height of the walls down to the floor: at the ends of the ship, seen from straight above, the top of a wall is 1.5 cells beside its foot.
 - Who goes to work is as frequent as the choices of a room while there are works. It joins them in their share of the journal, with one line when they start and not one for each cell.
 
 ## Consequences
@@ -31,6 +36,8 @@ change their mind, the server stops, people sleep where a wall should come.
 - A zone of 100 cells is made in about 75 ticks, 75 seconds of real time. The dormitory and the greenhouse, exchanged, take 305 to 470 ticks for 1 185 cells.
 - A tick takes 0.025 ms without works, for 0.022 before, and 0.12 ms on average while two rooms are exchanged, for limits of 0.1 and 0.3.
 - Time per image, measured as in ADR 0025 at 1400 by 850 pixels: 0.62 ms before and after, 0.64 during works. The limit was 0.05 ms more.
+- With the builder closed, an image takes as long as before: 0.57 and 0.58 ms. Open, it takes 0.01 ms more, and 0.04 more with 960 cells marked and 680 lit, seen from straight above.
+- A draft of 100 strokes over the whole deck takes 0.8 ms, for a limit of 5.
 - Resources are without limit: nothing counts what is made. They will be a change of their own.
 - Works do not change morale: 69 on average with 300 cells changed each day, for 72 without. A fifth room does: with a common zone, chosen by chance like the others, humans are more often alone, and their morale
   falls to 47. What a zone does for morale is left to a change of its own. A deck without one does not change.

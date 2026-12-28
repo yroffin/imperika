@@ -2,7 +2,7 @@
 
 - **View**: the deck in perspective, without roof, on a sky of real stars. Walls are low.
   Each kind of cell has its colour, the hull that of the walls inside. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
-- **Works**: the deck is shown as it is, and changes cell by cell under the hands of those who work, for all the pages at once. Nothing marks what is still to come. Neither the camera, nor the people, nor the rest of the
+- **Works**: the deck is shown as it is, and changes cell by cell under the hands of those who work, for all the pages at once. Nothing marks what is still to come, but in the builder. Neither the camera, nor the people, nor the rest of the
   ship move for it. Who works stands beside their cell and turns towards it, without a gesture. The panel at the top tells how many cells are left, and how many people are at it or on their way.
 - **Hull**: a smooth hull of metal plates goes around the ship, whatever its plan: a rounded rim on the outer walls, a belt
   with a line of lit portholes, a belly that narrows under the deck, a flat bottom that closes it. The bow is drawn out to a
@@ -95,8 +95,19 @@
   wait. "Call off" is there during the preparation. During the jump, no planet is listed.
 - When the course is too high for the window, only the list of the planets scrolls: the speeds and the buttons stay in sight. In a window less than
   560 pixels high or 640 wide, such as a phone, there is no room for both: all of it scrolls.
-- The course works with the keyboard and on a small screen. Escape closes it. It and the panel of someone aboard are never open
-  together: opening one closes the other.
+- The course works with the keyboard and on a small screen. Escape closes it.
+- **Builder**: "Aménager", in the panel at the top, or B, opens the tools at the right: the six zones, each with its colour and its square metres in the plan drawn, and "Effacer", which puts the corridor back. The view goes
+  straight above the deck, the bow to the right, the whole deck beside the tools, or in the whole window when they take more than half of it. The way is animated, or at once with reduced motion. Closing leaves the
+  camera where it is.
+- One draws by dragging: a rectangle from the cell taken to the one under the pointer, cut at the edges of the grid. Its cells light up at once, and so does the one under the pointer before that. The cell aimed at is the
+  one seen: the top of a wall when there is one. In the sky and from below, there is none. The right button turns and the wheel zooms as elsewhere. The middle button, or the left one with Space held, moves the
+  deck; Space then does nothing else. A click chooses nobody.
+- While it is open, the deck shown is the plan drawn. A small square marks each cell that is not so yet: yellow when it is ordered, pink when it is only drawn. The yellow ones go as the works go on. The cells for which a plan
+  is refused are red, and the panel says why.
+- "Lancer les travaux" orders that plan. It waits for the answer of the server, and is not possible when the draft changes nothing, is refused, or when the link is lost. The strokes then go: they are the target of
+  all. If the order does not leave, they stay, and a message says to try again. The last stroke can be taken back, or all of them. After 100, one can only order or take back.
+- The draft and the tool stay while the page is open, also when the builder is closed. When another player orders, the same strokes are drawn again on their target.
+- The builder, the course and the panel of someone aboard are never open together. Escape, B, V and the course close the builder, and a stroke under way is lost. Where the main pointer is a finger, there is no builder.
 - **Link**: the page opens on the panels, and the deck shows once the server has answered. When the link is
   lost, the last world stays on screen, still, and a message says so. The page tries again by itself, after 1
   second, then less and less often, every 15 seconds at most.

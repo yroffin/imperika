@@ -21,7 +21,7 @@ const Prefix = "/api/imperika"
 
 const (
 	maxBody = 4 << 10
-	// maxOrder is for the orders of the players: one of them holds a whole plan.
+	// maxOrder is for the orders of the players, one of them holds a whole plan, and for the drafts.
 	maxOrder     = 16 << 10
 	pageOfEvents = 200
 	// writeWithin cuts a page that takes nothing any more.
@@ -72,6 +72,7 @@ func (a API) Handler() http.Handler {
 	player("GET "+Prefix+"/live", a.live)
 	player("POST "+Prefix+"/presence", a.presence)
 	upTo(maxOrder, "POST "+Prefix+"/orders", a.decide)
+	upTo(maxOrder, "POST "+Prefix+"/draft", a.draft)
 	admin("GET "+Prefix+"/admin/live", a.adminLive)
 	admin("GET "+Prefix+"/admin/journal", a.journal)
 	admin("POST "+Prefix+"/admin/orders", a.intervene)
@@ -197,6 +198,24 @@ func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
 		order.Target = *body.Target
 	}
 	accept(w, a.World.Decide(order))
+}
+
+// DraftRequest is the body of a draft: what to change of the target there is.
+type DraftRequest struct {
+	Strokes []domain.Stroke `json:"strokes"`
+}
+
+func (a API) draft(w http.ResponseWriter, r *http.Request, _ application.Me) {
+	var body DraftRequest
+	if !read(w, r, &body) {
+		return
+	}
+	draft, err := a.World.Draft(body.Strokes)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	answer(w, draft)
 }
 
 func accept(w http.ResponseWriter, err error) {

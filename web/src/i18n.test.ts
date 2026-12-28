@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { SeenCourse, SeenJump, SeenSpeed } from './api/contract'
+import type { SeenCourse, SeenJump, SeenRefusal, SeenSpeed } from './api/contract'
 import { t } from './i18n'
 
 it('tells the time aboard', () => {
@@ -18,8 +18,10 @@ it('signs the interventions', () => {
   expect(t.admin.cause({ why: 'time', by: '' })).toBe('c’était l’heure')
 })
 it('tells the keys as they are', () => {
-  expect(t.help).toContain('Bouton droit : tourner, et passer dessous.')
-  expect(t.help).toContain('Clic, vu du dessus : voir qui c’est.')
+  expect(t.help(true)).toContain('Bouton droit : tourner, et passer dessous.')
+  expect(t.help(true)).toContain('Clic, vu du dessus : voir qui c’est.')
+  expect([t.help(true), t.help(false)].map((help) => help.includes('B : aménager.'))).toEqual([true, false])
+  expect(t.builder.help).toContain('Espace et glisser : se déplacer. Échap ou B : fermer.')
 })
 it('tells who goes where', () => {
   const choice = { who: { name: '', robot: 7 }, room: 'greenhouse' } as const
@@ -58,7 +60,7 @@ it('tells the course', () => {
   expect(t.admin.told({ ...event, kind: 'course_chosen' })).toBe('Cap choisi : HD 110067 e')
   expect(t.admin.told({ ...event, kind: 'course_dropped' })).toBe('Cap abandonné : HD 110067 e')
   expect(t.admin.cause({ why: 'player', by: 'a@example.com' })).toBe('décision de a@example.com')
-  expect(t.help).toContain('V : voir la planète.')
+  expect(t.help(true)).toContain('V : voir la planète.')
 })
 it('tells the jump, and why it is not possible', () => {
   const jump = (can: SeenJump['can'], wait = 0, to: SeenJump['to'] = null): SeenJump => ({ can, wait, to, open: [] })
@@ -97,4 +99,15 @@ it('tells the works', () => {
   expect(t.admin.cause({ why: 'works', by: '' })).toBe('les travaux')
   expect((['hull', 'common', 'brig'] as const).map(t.crew.place)).toEqual(['Coque', 'Salle commune', 'Prison'])
   expect(t.admin.told({ ...event, kind: 'room_chosen', choice: { who: { name: 'Anouk', robot: 0 }, room: 'common' } })).toBe('Anouk choisit la salle commune')
+})
+it('tells the tools, and why a plan is refused', () => {
+  expect((['dormitory', 'greenhouse', 'infirmary', 'engines', 'common', 'brig', 'corridor'] as const).map(t.builder.tool)).toEqual(['Dortoir', 'Serre', 'Infirmerie', 'Machines', 'Salle commune', 'Prison', 'Effacer'])
+  expect([146.25, 0.75, 0].map((size) => t.builder.area('brig', size))).toEqual(['146 m²', 'moins de 1 m²', '0 m²'])
+  expect(t.builder.area('corridor', 152)).toBe('Couloir : 152 m²')
+  const areas = [{ place: 'dormitory', squareMetres: 6 }, { place: 'engines', squareMetres: 8.75 }] as const
+  const small: SeenRefusal = { why: 'too_small', room: 'dormitory', least: 9, strips: [] }
+  expect(t.builder.refused(small, areas)).toBe('Trop petit : le dortoir a 6 m², il en faut 9.')
+  expect(t.builder.refused({ ...small, room: 'engines' }, areas)).toBe('Trop petit : les machines ont 8 m², il en faut 9.')
+  expect(t.builder.refused({ why: 'cut_off', room: null, least: 0, strips: [] }, areas)).toBe('On ne peut pas aller partout : il manque une porte ou un passage.')
+  expect(t.builder.full(100)).toBe('100 traits au plus : lancez les travaux, ou annulez-en.')
 })

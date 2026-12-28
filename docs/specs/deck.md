@@ -22,3 +22,13 @@
 - It is refused when its floor is in several pieces: one must be able to walk from any cell to any other. So a zone needs no wall nor door, but what is closed on all sides does. It is also refused when the
   dormitory, the greenhouse or the engines have fewer cells than people aboard: 36. The infirmary, the common room and the brig have no least size, and may not be there.
 - Only the target is judged. During the works, a room may be too small for a while.
+
+## Draft
+
+- A target is drawn by strokes, up to 100, one after the other: each puts a zone, or the corridor, on the floor of a rectangle of cells, given by two of its corners, in any order. Hull, void, walls and doors stay
+  under it. The corridor is what clears a zone.
+- They are always applied to the present target, not to the deck: a draft made during the works adds to them.
+- The server answers with the target drawn, the cells by which it differs from the present one, the square metres of each zone and of the corridor, 0.25 for a cell, and why it would be refused, if so, with the cells
+  concerned: the pieces that cannot be reached, or what is left of the room too small. The target is given all the same: the next stroke may mend it.
+- An empty draft gives the present target. More than 100 strokes, another place, or a corner outside the grid are refused: no page sends them.
+- A draft changes nothing: neither the world, nor its journal, nor what chance will give. The target drawn is what one orders.

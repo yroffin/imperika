@@ -47,7 +47,7 @@ func TestEachPlaceHasItsSign(t *testing.T) {
 		t.Fatalf("%d signs for %d places, %v", len(Signs), len(Places), err)
 	}
 	for x, place := range Places {
-		if deck.Under(Cell{x, 0}) != place || deck.count(place) != 1 || deck.cells(place)[0] != (Cell{x, 0}) {
+		if deck.Under(Cell{x, 0}) != place || deck.Count(place) != 1 || deck.cells(place)[0] != (Cell{x, 0}) {
 			t.Errorf("%s is not found by its sign", place)
 		}
 	}
@@ -97,7 +97,7 @@ func TestTheFirstDeckIsClosedAndConnected(t *testing.T) {
 
 func TestTheHullIsNotAWallLikeTheOthers(t *testing.T) {
 	deck := FirstDeck()
-	if hull, walls := deck.count(Hull), deck.count(Wall); hull != 456 || walls != 170 {
+	if hull, walls := deck.Count(Hull), deck.Count(Wall); hull != 456 || walls != 170 {
 		t.Errorf("%d cells of hull, %d of wall", hull, walls)
 	}
 	for z := range deck.Depth {
@@ -125,7 +125,7 @@ func TestTheFirstDeckHasThinWallsAndWideDoors(t *testing.T) {
 	if left, wall, right := deck.Under(Cell{38, 10}), deck.Under(Cell{39, 10}), deck.Under(Cell{40, 10}); left != Dormitory || wall != Wall || right != Greenhouse {
 		t.Errorf("between two rooms: %s, %s, %s", left, wall, right)
 	}
-	if doors := deck.count(Door); doors != 4*4 {
+	if doors := deck.Count(Door); doors != 4*4 {
 		t.Errorf("%d cells of door, want 4 doors of 4", doors)
 	}
 	for _, door := range deck.cells(Door) {

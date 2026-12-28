@@ -238,7 +238,7 @@ func TestAnyTargetIsReached(t *testing.T) {
 		}
 		tries++
 		world, _ = orderWorks(world, target)
-		if !world.Target.same(target) || world.Target.count(Hull) != 456 || world.Target.count(Void) != FirstDeck().count(Void) {
+		if !world.Target.same(target) || world.Target.Count(Hull) != 456 || world.Target.Count(Void) != FirstDeck().Count(Void) {
 			t.Fatal("an order was not taken as it was")
 		}
 		if tries%3 == 0 {
@@ -503,7 +503,7 @@ func TestACommonZoneIsARoomAndABrigIsNot(t *testing.T) {
 	bare := paint(FirstDeck(), Corridor, Cell{40, 29}, Cell{77, 45})
 	world = Board(World{Random: 1, Deck: bare, Target: bare})
 	world, told := live(world, 2000, alone)
-	if bare.count(Infirmary) != 0 || len(world.Crew) != 36 || slices.ContainsFunc(told, func(e Event) bool { return e.Room == Infirmary || e.Room == Common }) {
+	if bare.Count(Infirmary) != 0 || len(world.Crew) != 36 || slices.ContainsFunc(told, func(e Event) bool { return e.Room == Infirmary || e.Room == Common }) {
 		t.Error("someone lives in a room that is not there")
 	}
 }

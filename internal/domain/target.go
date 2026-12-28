@@ -85,6 +85,9 @@ const (
 	TooSmall Refused = "too_small" // a room that everyone needs has not a cell for each
 )
 
+// Reasons lists them all.
+var Reasons = []Refused{CutOff, TooSmall}
+
 // Refusal is a reason, and where.
 type Refusal struct {
 	Why Refused
@@ -105,13 +108,16 @@ func (d Deck) Refuses(people int) (Refusal, bool) {
 		return Refusal{Why: CutOff, Strips: cut}, true
 	}
 	for _, room := range needed {
-		if d.count(room) < people {
+		if d.Count(room) < people {
 			return Refusal{Why: TooSmall, Room: room, Least: people,
 				Strips: d.strips(func(c Cell) bool { return d.Under(c) == room })}, true
 		}
 	}
 	return Refusal{}, false
 }
+
+// Refuses judges a plan for those aboard now: the same way for a draft and for an order.
+func (w World) Refuses(plan Deck) (Refusal, bool) { return plan.Refuses(len(w.Crew)) }
 
 // cutOff gives the floor that cannot be reached from its largest piece. Between two of the same size, the first by rows
 // is the one kept.

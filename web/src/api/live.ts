@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { pb, routes, sayPresent } from './client'
 import type { Deck, KnownSpeed, KnownSystem, News, Seen, SeenPerson, SeenSky } from './contract'
 import { follow as followCrew } from './crew'
-import { rebuilt } from './deck'
+import { kept, rebuilt } from './deck'
 import { waitAfter } from '../retry'
 import { reader } from './stream'
 
@@ -14,6 +14,8 @@ export interface Live {
   seen: Seen | null
   /** As it is now, the same one until something is built. */
   deck: Deck | null
+  /** What those aboard are to make of it, the same one until another is ordered. */
+  target: Deck | null
   /** What never changes of the systems, all of them. */
   systems: readonly KnownSystem[]
   /** What never changes of the speeds, from the slowest. */
@@ -39,7 +41,7 @@ interface Options {
 
 /** Follows the world, and comes back by itself when the link is lost. */
 export function useLive({ as, ...options }: Options): Live {
-  const [live, setLive] = useState<Live>({ seen: null, deck: null, systems: [], speeds: [], sky: null, crew: [], connected: false })
+  const [live, setLive] = useState<Live>({ seen: null, deck: null, target: null, systems: [], speeds: [], sky: null, crew: [], connected: false })
   const calls = useRef(options)
   useEffect(() => { calls.current = options })
 
@@ -61,11 +63,12 @@ export function useLive({ as, ...options }: Options): Live {
         for (const message of read(value)) {
           failures = 0
           if (message.name === 'welcome') {
-            setLive({ ...message.data, connected: true })
+            const welcome = message.data
+            setLive((last) => ({ ...welcome, deck: kept(last.deck, welcome.deck), target: kept(last.target, welcome.target), connected: true }))
             calls.current.onWelcome?.()
           } else {
             const news = message.data
-            setLive((last) => ({ ...last, seen: news.seen, sky: news.sky, deck: last.deck && rebuilt(last.deck, news.built), crew: followCrew(last.crew, news.crew) }))
+            setLive((last) => ({ ...last, seen: news.seen, sky: news.sky, deck: last.deck && rebuilt(last.deck, news.built), target: news.target ?? last.target, crew: followCrew(last.crew, news.crew) }))
             calls.current.onNews?.(news)
           }
         }

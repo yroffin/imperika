@@ -1,5 +1,5 @@
 import PocketBase, { ClientResponseError } from 'pocketbase'
-import type { DecisionRequest, Forecast, ForecastRequest, Me, OrderKind, OrderRequest, Told } from './contract'
+import type { DecisionRequest, Draft, DraftRequest, Forecast, ForecastRequest, Me, OrderKind, OrderRequest, Stroke, Told } from './contract'
 
 export const pb = new PocketBase('/')
 pb.autoCancellation(false)
@@ -22,4 +22,6 @@ export const fetchJournal = (choices: boolean, before?: number) =>
 export const sendOrder = (kind: OrderKind) => post<void>('/admin/orders', { kind } satisfies OrderRequest)
 /** What a player decides. */
 export const decide = (request: DecisionRequest) => post<void>('/orders', request)
+/** What the target would become with these strokes. It changes nothing. */
+export const tryStrokes = (strokes: readonly Stroke[]) => post<Draft>('/draft', { strokes } satisfies DraftRequest)
 export const fetchForecast = (days: number) => post<Forecast>('/admin/forecast', { days } satisfies ForecastRequest)

@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { aim } from './camera'
-import { awayFrom, BEYOND, type Box, clearOf, CLOSEST, drag, FARTHEST, floorAt, type Framing, frameDeck, HIGHEST, hold, LOWEST, orbit, slide, zoom } from './framing'
+import { awayFrom, BEYOND, type Box, clearOf, CLOSEST, drag, FARTHEST, floorAt, type Framing, frameAbove, frameDeck, HIGHEST, hold, LOWEST, orbit, slide, zoom } from './framing'
 
 /** Where the camera of Three.js shows a point. */
 function onScreen(framing: Framing, aspect: number, x: number, y: number, z: number) {
@@ -28,6 +28,32 @@ describe('framing', () => {
         }
     expect(largest).toBeLessThan(0.91)
     expect(largest).toBeGreaterThan(0.8) // and does not lose it far away
+  })
+  it.each([
+    [1920, 1080, 1604], [1280, 720, 964], [2560, 1080, 2244], [1000, 1000, 684], // beside the tools
+    [700, 900, 384], [500, 800, 184], [360, 740, 16], // most of the window is theirs: over the whole of it
+  ])('shows the whole deck from above in %i by %i, beside tools at %i', (width, height, tools) => {
+    const framing = frameAbove(20, 12, { width, height }, tools, 7)
+    expect(framing.tilt).toBe(HIGHEST)
+    const corners = [0, 20].flatMap((x) => [0, 12].flatMap((z) => [0, 0.9].map((y) => {
+      const { right, up } = onScreen(framing, width / height, x, y, z)
+      return { left: ((1 + right) / 2) * width, top: ((1 - up) / 2) * height, x, z }
+    })))
+    const [lefts, tops] = [corners.map(({ left }) => left), corners.map(({ top }) => top)]
+    const room = tools < width / 2 ? width : tools
+    expect(Math.min(...lefts)).toBeGreaterThan(0)
+    expect(Math.max(...lefts)).toBeLessThan(room)
+    expect(Math.min(...tops)).toBeGreaterThan(0)
+    expect(Math.max(...tops)).toBeLessThan(height)
+    // As large as it may be, in the middle, and the bow to the right.
+    expect(Math.max((Math.max(...lefts) - Math.min(...lefts)) / room, (Math.max(...tops) - Math.min(...tops)) / height)).toBeCloseTo(0.9, 1)
+    expect((Math.max(...lefts) + Math.min(...lefts)) / 2 / room).toBeCloseTo(0.5, 1)
+    for (const { left, x } of corners) expect(left > room / 2).toBe(x === 20)
+    for (const { top, z } of corners) expect(top > height / 2).toBe(z === 12)
+  })
+  it('turns the shortest way to be above', () => {
+    const turns = (shown: number) => frameAbove(20, 12, { width: 1280, height: 720 }, 960, shown).azimuth / (2 * Math.PI)
+    expect([0.2, 3, 3.3, 6.2, 12.7, -3.3].map((shown) => Math.round(turns(shown) * 1000) / 1000 + 0)).toEqual([0, 0, 1, 1, 2, -1])
   })
   it('shows smaller what is far', () => {
     const across = (x: number, z: number) => onScreen(opening, 1.5, x + 0.5, 0, z - 0.5).right - onScreen(opening, 1.5, x - 0.5, 0, z + 0.5).right
