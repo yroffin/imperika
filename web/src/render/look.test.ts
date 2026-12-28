@@ -62,9 +62,12 @@ function faults({ way, radius }: Ball, { width, height, panels }: Scenery, frami
 }
 
 // The planet to reach goes from the horizon to 85 degrees under it, after changes of speed, and is the largest at the end.
-it.each(Object.entries(windows))('shows the planet and a part of the ship, in %s', (_, scenery) => {
+// In two halves, with time to spare: they are heavy, and the machine may be busy.
+const halves = { 'near the horizon': [0, -13, -26, -39], 'far under it': [-52, -65, -78, -86] }
+const cases = Object.entries(windows).flatMap(([name, scenery]) => Object.entries(halves).map(([where, heights]) => ({ name, scenery, where, heights })))
+it.each(cases)('shows the planet and a part of the ship, in $name, $where', { timeout: 20_000 }, ({ scenery, heights }) => {
   const wrong: string[] = []
-  for (const high of [0, -13, -26, -39, -52, -65, -78, -86])
+  for (const high of heights)
     for (let around = -180; around < 180; around += 30) {
       const ball = { way: way((around * Math.PI) / 180, (high * Math.PI) / 180), radius: high === 0 ? 0.002 : ((high < -40 ? 7.3 : 4.8) * Math.PI) / 180 }
       const framing = lookAt(ball, scenery, 0)

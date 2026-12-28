@@ -28,7 +28,7 @@
   changes its speed: time aboard, stays, needs and steps do not.
 - On the way, a change only acts on what is left of the voyage: 1 day left at cruise becomes 12 hours when fast, 2 days when slow, in whole
   minutes aboard.
-- On the way, it is not possible in the first hour of the voyage, when the bow turns; nor less than 6 hours after the last change of this
+- On the way, it is not possible in the first hour of the voyage, when the bow turns; nor less than 1 hour after the last change of this
   voyage, for the engines; nor when less than 2 hours are left, or would be left. Then one waits for the arrival. Beside a planet, nothing limits it.
 - There is one choice of course and one speed for all, kept when the players leave and when the server stops. The last order wins.
 - A player acts by an order, obeyed at the next tick. One about the course tells for which stop it is, and leaving at once also

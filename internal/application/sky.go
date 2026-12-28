@@ -188,13 +188,42 @@ func (y way) at(tick float64) place {
 	return at.plus(y.aside, y.shift*share*share*share)
 }
 
-// wayAfter gives the way of the voyage after some of its changes of speed. Only the star can be in the way: the ark is
-// always higher above the planets than 3 of their radii.
-func wayAfter(w domain.World, changes int) way {
-	arrives, speed := w.Voyage.Arrives, w.Speed
-	if changes < len(w.Changes) {
-		arrives, speed = w.Changes[changes].Arrives, w.Changes[changes].Speed
+// chart keeps the ways of a voyage, one more for each change of speed: they cost the most, and none ever changes. It is
+// only a memory: without it, the places are the same.
+type chart struct {
+	voyage, before domain.Voyage
+	ways           []way
+}
+
+// follow gives the ways of the voyage, the present one last.
+func (c *chart) follow(w domain.World) []way {
+	voyage := w.Voyage
+	voyage.Arrives = 0 // it changes on the way
+	if c.voyage != voyage || c.before != w.Before {
+		*c = chart{voyage: voyage, before: w.Before}
 	}
+	for i := range len(w.Changes) + 1 {
+		arrives, speed := w.Voyage.Arrives, w.Speed
+		if i < len(w.Changes) {
+			arrives, speed = w.Changes[i].Arrives, w.Changes[i].Speed
+		}
+		if i < len(c.ways) && c.ways[i].arrives == float64(arrives) && c.ways[i].left == float64(arrives-speed.Lasts()) {
+			continue
+		}
+		var last place
+		var tick float64
+		if i > 0 {
+			tick = float64(w.Changes[i-1].At)
+			last = c.ways[i-1].at(tick)
+		}
+		c.ways = append(c.ways[:i], newWay(w, arrives, speed, last, tick))
+	}
+	return c.ways[:len(w.Changes)+1]
+}
+
+// newWay looks for the way of a voyage at this speed. After a change, was is where the ark is at that tick. Only the star
+// can be in the way: the ark is always higher above the planets than 3 of their radii.
+func newWay(w domain.World, arrives int64, speed domain.Speed, was place, tick float64) way {
 	from, to := w.Voyage.From, w.Voyage.To
 	y := way{from: from, to: to, leaves: moor(from, heading(w.Before.From, w.Before.To, w.Before.Arrives)),
 		joins: moor(to, heading(from, to, arrives)), left: float64(arrives - speed.Lasts()), arrives: float64(arrives)}
@@ -229,14 +258,9 @@ func wayAfter(w domain.World, changes int) way {
 		aside = place{along.z, 0, -along.x}
 	}
 	shift := clearance*starRadius - y.closest.length()
-	if changes > 0 {
-		// Near the star, the ark stays on the side it is on: going to the other one would lead through it. Elsewhere, the
-		// way before is not looked for: it is what costs the most.
-		if tick := float64(w.Changes[changes-1].At); y.line(tick).length() < 2*bent*starRadius {
-			if was := wayAfter(w, changes-1).at(tick); was.x*aside.x+was.z*aside.z < 0 {
-				aside, shift = place{-aside.x, 0, -aside.z}, clearance*starRadius+y.closest.length()
-			}
-		}
+	// Near the star, the ark stays on the side it is on: going to the other one would lead through it.
+	if was != (place{}) && y.line(tick).length() < 2*bent*starRadius && was.x*aside.x+was.z*aside.z < 0 {
+		aside, shift = place{-aside.x, 0, -aside.z}, clearance*starRadius+y.closest.length()
 	}
 	if shift > 0 {
 		y.aside, y.shift = aside, shift/aside.length()
@@ -245,21 +269,19 @@ func wayAfter(w domain.World, changes int) way {
 }
 
 // arkAt gives where the ark is at the tick of the world.
-func arkAt(w domain.World) place {
+func (c *chart) arkAt(w domain.World) place {
 	tick := float64(w.Tick)
 	if !w.UnderWay() {
 		return mooring(w.Voyage.To, heading(w.Voyage.From, w.Voyage.To, w.Voyage.Arrives), tick)
 	}
-	n := len(w.Changes)
-	at := wayAfter(w, n).at(tick)
-	if n > 0 {
-		// After a change of speed, from the way before to the new one: at the change, as much of both is made.
-		if since := w.Tick - w.Changes[n-1].At; since < turning {
-			was := wayAfter(w, n-1).at(tick)
-			at = was.plus(at.plus(was, -1), gently(float64(since)/turning))
-		}
+	n, ways := len(w.Changes), c.follow(w)
+	at := ways[n].at(tick)
+	if n == 0 || w.Tick-w.Changes[n-1].At >= turning {
+		return spared(at)
 	}
-	return spared(at)
+	// After a change of speed, from the way before to the new one: at the change, as much of both is made.
+	was := ways[n-1].at(tick)
+	return spared(was.plus(at.plus(was, -1), gently(float64(w.Tick-w.Changes[n-1].At)/turning)))
 }
 
 // spared keeps the ark from coming too close to the star, by pushing it away without a jolt. Between two ways around it, one
@@ -273,8 +295,8 @@ func spared(at place) place {
 	return place{}.plus(at, math.Pow(math.Pow(far, sharp)+math.Pow(closest, sharp), 1.0/sharp)/far)
 }
 
-func seeSky(w domain.World) SeenSky {
-	ark := arkAt(w)
+func (c *chart) see(w domain.World) SeenSky {
+	ark := c.arkAt(w)
 	body := func(at place, radius float64) SeenBody {
 		way := at.plus(ark, -1)
 		far := way.length()

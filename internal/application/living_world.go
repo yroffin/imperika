@@ -37,6 +37,7 @@ type LivingWorld struct {
 
 	mu       sync.Mutex
 	world    domain.World
+	chart    chart
 	at       time.Time // real time the world has reached
 	lastSeen time.Time // last sign of a player
 	orders   []domain.Order
@@ -84,7 +85,7 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	l.orders = nil
 	l.at = l.at.Add(time.Duration(lived) * TickLasts)
 	l.unsaved = append(l.unsaved, events...)
-	l.publish(News{Seen: see(l.world), Sky: seeSky(l.world), Events: tell(events), Crew: changed(before, l.world, lived)})
+	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(events), Crew: changed(before, l.world, lived)})
 	return lived, due > lived
 }
 
@@ -107,7 +108,7 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	defer l.mu.Unlock()
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
-	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Planets: describe(), Speeds: paces(), Sky: seeSky(l.world), Crew: seeCrew(l.world)}, page, func() {
+	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Planets: describe(), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world)}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if _, open := l.pages[page]; open {

@@ -64,7 +64,7 @@ func TestOnTheWayOnlyWhatIsLeftChanges(t *testing.T) {
 	if w, _ = ordered(w, set(Slow)); w.Voyage.Arrives-w.Tick != 1339*4 {
 		t.Errorf("%d", w.Voyage.Arrives-w.Tick)
 	}
-	if w, _ = live(w, Resting, alone); w.after(w.Voyage.Arrives-w.Tick, Fast) != 1249 {
+	if w, _ = live(w, Resting, alone); w.after(w.Voyage.Arrives-w.Tick, Fast) != 1324 {
 		t.Error("a whole number of ticks")
 	}
 }
@@ -82,7 +82,7 @@ func TestWhenTheSpeedCannotChange(t *testing.T) {
 		"at the departure":              {onTheWay(0, Cruise), Fast, BowTurns, 60},
 		"a minute too soon":             {onTheWay(59, Cruise), Fast, BowTurns, 1},
 		"an hour after":                 {onTheWay(60, Cruise), Fast, Free, 0},
-		"just changed":                  {changed, Slow, EnginesRest, 360},
+		"just changed":                  {changed, Slow, EnginesRest, 60},
 		"4 hours left, twice as fast":   {onTheWay(2880-240, Cruise), Fast, Free, 0},
 		"a little less":                 {onTheWay(2880-238, Cruise), Fast, NearsArrival, 238},
 		"8 hours left, 4 times as fast": {onTheWay(5760-480, Slow), Fast, Free, 0},
@@ -108,11 +108,11 @@ func TestWhenTheSpeedCannotChange(t *testing.T) {
 		}
 	}
 	// The engines would be ready with too little left: only the arrival gives the speed back.
-	late, _ := ordered(onTheWay(2880-401, Cruise), set(Slow)) // 400 left become 800
-	if why, wait := late.Throttle(Fast); why != NearsArrival || wait != 800 {
+	late, _ := ordered(onTheWay(2880-261, Cruise), set(Slow)) // 260 left become 520
+	if why, wait := late.Throttle(Fast); why != NearsArrival || wait != 520 {
 		t.Errorf("%s, %d", why, wait)
 	}
-	if why, wait := late.Throttle(Cruise); why != EnginesRest || wait != 360 {
+	if why, wait := late.Throttle(Cruise); why != EnginesRest || wait != 60 {
 		t.Errorf("%s, %d", why, wait)
 	}
 }

@@ -8,7 +8,7 @@ A player sets how fast the ark goes, also on the way. The arrival then moves, an
 the bow are others. The world must stay in whole numbers, and nothing may jump on the screen.
 
 ## Decision
-- `domain` keeps the speed, and for the last voyage its changes: the tick, and the arrival and speed before it. A voyage allows 11 at most. For
+- `domain` keeps the speed, and for the last voyage its changes: the tick, and the arrival and speed before it. A voyage allows 61 at most. For
   the voyage before, its arrival is enough. Format 7: an older world is at cruise, without changes.
 - A change multiplies the ticks left by the ratio of the two lengths, rounded to a whole tick. So a speed is a length of voyage: the share of
   the way made is what is left, divided by that length.
@@ -30,8 +30,10 @@ the bow are others. The world must stay in whole numbers, and nothing may jump o
   30 minutes, and 2 voyages came within 3 radii of the star. With it, the closest was 3.03 radii.
 - The bow may turn by 95 degrees after a change: the planet to reach may be aside again for 30 minutes.
 - The planet to reach goes down to 85 degrees under the horizon, and no longer 77. The search of ADR 0025 still finds a clear view there.
-- The place costs one more way to compute for the last change, and for those near the star. What surrounds the ark takes 0.02 ms of the
-  server at each tick sent, and 0.19 ms at worst, near the star after many changes, for a limit of 0.3 ms.
+- The engines rest for 1 hour between two changes. It was 6 hours at first, as long as a whole ultra voyage: one could not slow down again.
+- `application` remembers the ways of the voyage, which never change: only the last one is computed, at the tick of a change. What surrounds the
+  ark takes 0.02 ms of the server at each tick sent, whatever the changes, for a limit of 0.3 ms. The memory is not saved: after a start, the ways
+  are computed again once, and a test checks that the places are the same without it.
 - Without players, at cruise, voyages are those of today. With other speeds, a year has about 41, 61 or 70 arrivals and not 52. The ultra
   speed came last: 4 times as fast as the fast one, with the same rules.
 - Rejected: saving the place at each change, which ADR 0023 refuses; a new line from where the ark is, which would need that place too; a voyage

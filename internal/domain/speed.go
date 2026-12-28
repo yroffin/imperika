@@ -33,7 +33,7 @@ const (
 	// Turning is the ticks of a voyage before its speed may change: the bow turns, and settles.
 	Turning = TicksPerHour
 	// Resting is the ticks the engines need between two changes on the way.
-	Resting = 6 * TicksPerHour
+	Resting = TicksPerHour
 	// Nearing is the least ticks left, before and after a change.
 	Nearing = 2 * TicksPerHour
 )

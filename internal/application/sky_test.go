@@ -27,6 +27,10 @@ func planet(sky SeenSky, p domain.Planet) SeenPlanet {
 	panic(p)
 }
 
+// Without a memory, for a world seen once.
+func arkAt(w domain.World) place    { return new(chart).arkAt(w) }
+func seeSky(w domain.World) SeenSky { return new(chart).see(w) }
+func firstWay(w domain.World) way   { return new(chart).follow(w)[0] }
 func bowOf(v domain.Voyage) float64 { return heading(v.From, v.To, v.Arrives) }
 
 // between is a world on its way, that came to its first planet from another one.
@@ -266,11 +270,12 @@ func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
 	voyages, changes, near, turned := 0, 0, 0, 0
 	everyVoyage(func(w domain.World) {
 		// Those that pass near the star are the ones to fear: all of them, and some of the others.
-		if voyages++; wayAfter(w, 0).closest == (place{}) && voyages%12 != 0 {
+		if voyages++; firstWay(w).closest == (place{}) && voyages%12 != 0 {
 			return
 		}
 		near++
-		was, bow := arkAt(w), bowOf(w.Before)
+		var known chart
+		was, bow := known.arkAt(w), bowOf(w.Before)
 		skipped, jumped := 0, false
 		restless(w, chance, 0.05, func(w domain.World) {
 			n := len(w.Changes)
@@ -282,7 +287,7 @@ func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
 					return
 				}
 			}
-			at, tick := arkAt(w), float64(w.Tick)
+			at, tick := known.arkAt(w), float64(w.Tick)
 			if jumped { // the step is the one of the last tick
 				before := w
 				before.Tick--
@@ -290,7 +295,7 @@ func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
 					last := w.Changes[n-1]
 					before.Voyage.Arrives, before.Speed, before.Changes = last.Arrives, last.Speed, w.Changes[:n-1]
 				}
-				was, jumped = arkAt(before), false
+				was, jumped = known.arkAt(before), false
 				bow, _ = bowAt(before)
 			}
 			// The longest step of a voyage at cruise is 95 000 km: 8 times as much when ultra.
@@ -329,12 +334,12 @@ func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
 func TestAChangeOfSpeedBesideTheStarIsSafe(t *testing.T) {
 	chance := rand.New(rand.NewPCG(9, 9))
 	changes := 0
-	for range 3000 {
+	for range 6000 {
 		i, j, k := chance.IntN(6), 1+chance.IntN(5), 1+chance.IntN(5)
 		w := between(domain.Planets[(i+k)%6], domain.Planets[i], domain.Planets[(i+j)%6], int64(7200+chance.IntN(500_000)))
 		w.Speed = domain.Speeds[chance.IntN(len(domain.Speeds))]
 		w.Voyage.Arrives = w.Voyage.Left + w.Speed.Lasts()
-		first := wayAfter(w, 0)
+		first := firstWay(w)
 		if first.closest == (place{}) {
 			continue
 		}
@@ -351,8 +356,9 @@ func TestAChangeOfSpeedBesideTheStarIsSafe(t *testing.T) {
 				continue
 			}
 			changes++
-			for was := arkAt(w); changed.Tick < w.Tick+60 && changed.UnderWay(); changed.Tick++ {
-				at := arkAt(changed)
+			var known chart
+			for was := known.arkAt(w); changed.Tick < w.Tick+60 && changed.UnderWay(); changed.Tick++ {
+				at := known.arkAt(changed)
 				if at.length() < 3*starRadius || apart(at, was) > 8*97_500 {
 					t.Fatalf("%s to %s, %+v: %v radii from the star, %.0f km at once", w.Speed, speed, changed.Voyage, at.length()/starRadius, apart(at, was))
 				}
@@ -362,6 +368,30 @@ func TestAChangeOfSpeedBesideTheStarIsSafe(t *testing.T) {
 	}
 	if changes < 300 {
 		t.Errorf("%d changes: too few to know", changes)
+	}
+}
+
+// What the server remembers changes nothing to what it shows, also when it starts again in the middle.
+func TestTheSkyIsTheSameWithoutMemory(t *testing.T) {
+	chance := rand.New(rand.NewPCG(5, 6))
+	var known chart
+	seen, most := 0, 0
+	everyVoyage(func(w domain.World) {
+		if firstWay(w).closest == (place{}) {
+			return
+		}
+		restless(w, chance, 0.05, func(w domain.World) {
+			got := known.arkAt(w)
+			if most = max(most, len(w.Changes)); w.Tick%50 != 0 {
+				return
+			}
+			if seen++; got != arkAt(w) {
+				t.Fatalf("%+v, %+v at %d", w.Voyage, w.Changes, w.Tick)
+			}
+		})
+	})
+	if seen < 300 || most < 10 {
+		t.Errorf("%d moments, %d changes: too few to know", seen, most)
 	}
 }
 
@@ -397,18 +427,23 @@ func BenchmarkSkyAfterEveryChange(b *testing.B) {
 	var worst domain.World
 	most := 0
 	everyVoyage(func(w domain.World) {
-		if wayAfter(w, 0).closest == (place{}) {
+		if firstWay(w).closest == (place{}) {
 			return
 		}
+		var known chart
 		restless(w, chance, 1, func(w domain.World) {
-			if n := len(w.Changes); n > 0 && w.Tick == w.Changes[n-1].At+1 && arkAt(w).length() < 2*bent*starRadius && n > most {
+			if n := len(w.Changes); n > 0 && w.Tick == w.Changes[n-1].At+1 && known.arkAt(w).length() < 2*bent*starRadius && n > most {
 				worst, most = w, n
 			}
 		})
 	})
 	b.ReportMetric(float64(most), "changes")
+	// The tick of a change: all the ways are known but the last.
+	var known chart
+	known.see(worst)
 	for b.Loop() {
-		seeSky(worst)
+		known.ways = known.ways[:most]
+		known.see(worst)
 	}
 }
 
