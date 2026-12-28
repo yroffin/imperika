@@ -29,9 +29,11 @@
   - a zone paints the floor of a rectangle. Walls and doors stay as they are;
   - the corridor clears a rectangle: zones, walls and doors become bare floor;
   - a wall is a straight line, 1 cell thick. It replaces floor and doors;
-  - a door is put on a cell of wall.
+  - a door is put on a cell of wall, or in an opening of a wall.
 - A door takes 4 cells of wall side by side, over the whole thickness of the wall, which must be the same for the 4, with floor on both sides, which another door is not. The cell given is one of them, as near to the middle as
   it can be. A wall that could be crossed both ways is crossed where it is thinner.
+- In an opening of 4 cells at most, between two ends of wall, or an end of wall and the hull or a door, a door takes all of it, and what it lacks from the wall, on both sides alike when it can. It is as thick as the wall when it is the same at both ends, or
+  one cell thick. A wider opening does not take a door: a wall makes it narrower first.
 - A door that does not fit is a refusal: it is not drawn, and neither are the strokes after it. The same door, cut later by a wall or cleared in part, stays, narrower. It also stays without its wall: one walks on it as before.
 - They are always applied to the present target, not to the deck: a draft made during the works adds to them.
 - The server answers with the target drawn, the cells by which it differs from the present one, the square metres of each zone and of the corridor, 0.25 for a cell, and why it would be refused, if so, with the cells

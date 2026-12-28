@@ -49,7 +49,7 @@ it('says why a draft is refused, and lets it be undone', () => {
 it('says why a door did not fit, and still orders the rest', () => {
   const missed: SeenRefusal = { why: 'no_door', room: null, least: 0, strips: [] }
   const html = page({ missed })
-  expect(html).toContain('<p role="status">Une porte prend 2 m de mur droit, à l’intérieur, avec du sol des deux côtés.</p>')
+  expect(html).toContain('<p role="status">Une porte se pose sur 2 m de mur droit, ou dans une ouverture de 2 m au plus, avec du sol des deux côtés.</p>')
   expect(may(html, 'Lancer les travaux')).toBe(true)
   const both = page({ missed, answer: draft({ refusal: { why: 'cut_off', room: null, least: 0, strips: [] } }) })
   expect(both).toContain('des deux côtés. On ne peut pas aller partout')

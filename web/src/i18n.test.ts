@@ -109,7 +109,7 @@ it('tells the tools, and why a plan is refused', () => {
   expect(t.builder.refused(small, areas)).toBe('Trop petit : le dortoir a 6 m², il en faut 9.')
   expect(t.builder.refused({ ...small, room: 'engines' }, areas)).toBe('Trop petit : les machines ont 8 m², il en faut 9.')
   expect(t.builder.refused({ why: 'cut_off', room: null, least: 0, strips: [] }, areas)).toBe('On ne peut pas aller partout : il manque une porte ou un passage.')
-  expect(t.builder.refused({ why: 'no_door', room: null, least: 0, strips: [] }, areas)).toBe('Une porte prend 2 m de mur droit, à l’intérieur, avec du sol des deux côtés.')
+  expect(t.builder.refused({ why: 'no_door', room: null, least: 0, strips: [] }, areas)).toBe('Une porte se pose sur 2 m de mur droit, ou dans une ouverture de 2 m au plus, avec du sol des deux côtés.')
   expect((['wall', 'door'] as const).map(t.builder.tool)).toEqual(['Mur', 'Porte'])
   expect(t.builder.full(100)).toBe('100 traits au plus : lancez les travaux, ou annulez-en.')
 })

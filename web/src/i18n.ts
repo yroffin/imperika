@@ -167,7 +167,7 @@ export const t = {
     area: (place: Place, squareMetres: number) => (place === 'corridor' ? `${places.corridor[0]} : ${area(squareMetres)}` : area(squareMetres)),
     /** Why the target may not be ordered. */
     refused: ({ why, room, least }: SeenRefusal, areas: readonly Area[]) => {
-      if (why === 'no_door') return 'Une porte prend 2 m de mur droit, à l’intérieur, avec du sol des deux côtés.'
+      if (why === 'no_door') return 'Une porte se pose sur 2 m de mur droit, ou dans une ouverture de 2 m au plus, avec du sol des deux côtés.'
       if (why === 'cut_off' || !room) return 'On ne peut pas aller partout : il manque une porte ou un passage.'
       const has = areas.find(({ place }) => place === room)?.squareMetres ?? 0
       return `Trop petit : ${places[room][1]} ${room === 'engines' ? 'ont' : 'a'} ${area(has)}, il en faut ${count.format(Math.ceil(least))}.`

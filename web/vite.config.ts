@@ -9,4 +9,5 @@ export default defineConfig({
   ],
   build: { chunkSizeWarningLimit: 900 }, // three.js alone is above the default
   server: { proxy: { '/api': 'http://127.0.0.1:8090' } },
+  test: { testTimeout: 20_000 }, // `make -j check` runs the tests of the server at the same time, and some here draw many rays
 })

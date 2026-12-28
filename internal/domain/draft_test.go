@@ -178,6 +178,44 @@ func TestADoorFitsInTheWall(t *testing.T) {
 	}
 }
 
+// One leaves a gap in a wall, then puts a door there: it takes all of it, and what it lacks from the wall.
+func TestADoorFitsInAnOpening(t *testing.T) {
+	click := func(x, z int) Cell { return Cell{x, z} }
+	for name, c := range map[string]struct {
+		plan []string
+		at   []Cell
+		want []string
+	}{
+		"as wide as a door":          {[]string{"HHHHHHHHHH", "H........H", "H##....##H", "H........H", "HHHHHHHHHH"}, []Cell{click(3, 2), click(4, 2), click(5, 2), click(6, 2)}, []string{"H##++++##H"}},
+		"narrower":                   {[]string{"HHHHHHHHHH", "H........H", "H###..###H", "H........H", "HHHHHHHHHH"}, []Cell{click(4, 2), click(5, 2)}, []string{"H##++++##H"}},
+		"of a cell":                  {[]string{"HHHHHHHHHH", "H........H", "H####.###H", "H........H", "HHHHHHHHHH"}, []Cell{click(5, 2)}, []string{"H##++++##H"}},
+		"beside a corner":            {[]string{"HHHHHHHHHH", "H........H", "H#...####H", "H#.......H", "HHHHHHHHHH"}, []Cell{click(2, 2), click(4, 2)}, []string{"H#++++###H"}},
+		"against the hull":           {[]string{"HHHHHHHHHH", "H........H", "H####....H", "H........H", "HHHHHHHHHH"}, []Cell{click(5, 2), click(8, 2)}, []string{"H####++++H"}},
+		"beside a door":              {[]string{"HHHHHHHHHHHH", "H..........H", "H++++....##H", "H..........H", "HHHHHHHHHHHH"}, []Cell{click(6, 2)}, []string{"H++++++++##H"}},
+		"in a zone":                  {[]string{"HHHHHHHHHH", "HGGGGGGGGH", "H##GGGG##H", "HPPPPPPPPH", "HHHHHHHHHH"}, []Cell{click(4, 2)}, []string{"H##++++##H"}},
+		"over the whole thickness":   {[]string{"HHHHHHHHHH", "H........H", "H##....##H", "H##....##H", "H........H", "HHHHHHHHHH"}, []Cell{click(4, 2), click(4, 3)}, []string{"H##++++##H", "H##++++##H"}},
+		"across a narrow corridor":   {[]string{"HHHHHHHH", "HH....HH", "H#....#H", "H#....#H", "H#....#H", "H#....#H", "HHHHHHHH"}, []Cell{click(3, 3)}, []string{"H#....#H", "H#++++#H", "H#....#H", "H#....#H"}},
+		"between two walls that end": {[]string{"HHHHHHHH", "H......H", "H#....#H", "H#....#H", "H#....#H", "H#....#H", "H#....#H", "H......H", "HHHHHHHH"}, []Cell{click(3, 2)}, []string{"H#++++#H", "H#....#H"}},
+	} {
+		plan, _ := ParseDeck(c.plan...)
+		for _, at := range c.at {
+			got, refusal, err := plan.Draw([]Stroke{{Door, at, at}})
+			if err != nil || refusal.Why != "" || !slices.Equal(got.Rows[2:2+len(c.want)], c.want) {
+				t.Errorf("%s, %v: %q, %+v, %v", name, at, got.Rows, refusal, err)
+			}
+		}
+	}
+	// A corner of the greenhouse walled off, with a gap: across the ship too, once the gap is in the other wall.
+	box := []Stroke{{Wall, Cell{67, 2}, Cell{67, 12}}, {Wall, Cell{67, 12}, Cell{77, 12}}}
+	for _, c := range []struct{ from, to, at Cell }{{Cell{71, 12}, Cell{74, 12}, Cell{72, 12}}, {Cell{67, 5}, Cell{67, 8}, Cell{67, 8}}} {
+		solid, _, _ := FirstDeck().Draw(append(slices.Clone(box), Stroke{Wall, c.from, c.to}))
+		got, refusal, _ := FirstDeck().Draw(append(slices.Clone(box), Stroke{Corridor, c.from, c.to}, Stroke{Door, c.at, c.at}))
+		if refusal.Why != "" || Cells(solid.Differs(got)) != DoorWide || got.Under(c.from) != Door || got.Under(c.to) != Door {
+			t.Errorf("%v: %+v, %+v", c.at, refusal, solid.Differs(got))
+		}
+	}
+}
+
 // A door that does not fit is told with its cell, and what comes after it is not drawn.
 func TestADoorThatDoesNotFit(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -186,6 +224,10 @@ func TestADoorThatDoesNotFit(t *testing.T) {
 		on   Place
 	}{
 		"on the floor":           {[]string{"HHHHHHHH", "H......H", "H######H", "H......H", "HHHHHHHH"}, Cell{3, 1}, Corridor},
+		"in too wide a gap":      {[]string{"HHHHHHHHH", "H.......H", "H#.....#H", "H.......H", "HHHHHHHHH"}, Cell{3, 2}, Corridor},
+		"in a gap beside a side": {[]string{"HHHHHHHH", "H.#..#.H", "H##..##H", "H......H", "HHHHHHHH"}, Cell{3, 2}, Corridor},
+		"in a gap to nowhere":    {[]string{"HHHHHHHH", "H......H", "H#....#H", "HHHHHHHH"}, Cell{3, 2}, Corridor},
+		"between the hull":       {[]string{"HHHHHH", "H....H", "H....H", "H....H", "HHHHHH"}, Cell{2, 2}, Corridor},
 		"on a door":              {[]string{"HHHHHHHH", "H......H", "H#++++#H", "H......H", "HHHHHHHH"}, Cell{3, 2}, Door},
 		"on the hull":            {[]string{"HHHHHHHH", "H......H", "H######H", "H......H", "HHHHHHHH"}, Cell{3, 0}, Hull},
 		"on the void":            {[]string{"  HHHHHH", "HHH....H", "H######H", "H......H", "HHHHHHHH"}, Cell{0, 0}, Void},

@@ -26,7 +26,7 @@ change their mind, the server stops, people sleep where a wall should come.
 - A room is a zone, with or without walls: no rule looks for walls. Company is counted by kind of room: two dormitories are one, whatever is between them.
 - The news hold the cells that changed, and the target only when it did. The page changes its mesh in place: void and hull never change, so the number of boxes does not either. The hull is made before the deck: Three.js
   draws first what has the older material, and from below the deck would otherwise be drawn for nothing, for 0.25 ms per image.
-- A plan is drawn by strokes, which only go from a page to the server: a zone on a rectangle of cells, a wall on a line, a door on one cell, for which the server finds the 4 it takes. The server applies them to the present target, and answers with the plan, its areas and why it would be refused. It is a
+- A plan is drawn by strokes, which only go from a page to the server: a zone on a rectangle of cells, a wall on a line, a door on one cell, for which the server finds the 4 it takes: of a wall, or of an opening left for it, which is what players do first. The server applies them to the present target, and answers with the plan, its areas and why it would be refused. It is a
   dry run: the page computes no rule, and sends back the plan it was given with the order. It asks one question at a time, about the last strokes.
 - While the builder is open, the mesh of the deck shows the plan drawn. Two more draw calls mark it: small squares on the cells that are not so yet, and squares over the cells aimed at and those of a refusal. They leave the
   scene when it closes. What is ordered and not built is read by the page from the two plans it has: it is not a rule.
