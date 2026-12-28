@@ -95,6 +95,31 @@ func TestTheFirstDeckIsClosedAndConnected(t *testing.T) {
 	}
 }
 
+func TestTheHullIsNotAWallLikeTheOthers(t *testing.T) {
+	deck := FirstDeck()
+	if hull, walls := deck.count(Hull), deck.count(Wall); hull != 456 || walls != 170 {
+		t.Errorf("%d cells of hull, %d of wall", hull, walls)
+	}
+	for z := range deck.Depth {
+		for x := range deck.Width {
+			near := false
+			for i := -2; i <= 2; i++ {
+				for j := -2; j <= 2; j++ {
+					near = near || deck.Under(Cell{x + i, z + j}) == Void
+				}
+			}
+			if at := deck.Under(Cell{x, z}); at == Hull && !near || at == Wall && near {
+				t.Errorf("%d,%d is %s, near the void: %v", x, z, at, near)
+			}
+		}
+	}
+	// Nobody walks on it, nor through it.
+	open, _ := ParseDeck(".HC", ".HP", "...")
+	if path := open.Path(Cell{0, 0}, Cell{2, 0}); Hull.Walkable() || len(path) != 6 || open.Path(Cell{0, 0}, Cell{1, 0}) != nil {
+		t.Errorf("the way is %v", path)
+	}
+}
+
 func TestTheFirstDeckHasThinWallsAndWideDoors(t *testing.T) {
 	deck := FirstDeck()
 	if left, wall, right := deck.Under(Cell{38, 10}), deck.Under(Cell{39, 10}), deck.Under(Cell{40, 10}); left != Dormitory || wall != Wall || right != Greenhouse {

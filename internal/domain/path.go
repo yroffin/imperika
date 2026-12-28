@@ -13,14 +13,13 @@ func (d Deck) Path(from, to Cell, taken ...Cell) []Cell {
 	row := d.Width + 2
 	next := make([]int32, row*(d.Depth+2))
 	number := func(c Cell) int32 { return int32((c.Z+1)*row + c.X + 1) }
-	void, wall := Void.sign(), Wall.sign()
 	for i := range next {
 		next[i] = closed
 	}
 	for z, signs := range d.Rows {
 		line := next[number(Cell{0, z}):][:len(signs)]
 		for x := range line {
-			if sign := signs[x]; sign != void && sign != wall {
+			if floor[signs[x]] {
 				line[x] = unknown
 			}
 		}

@@ -1,7 +1,9 @@
 # Spec: Display
 
 - **View**: the deck in perspective, without roof, on a sky of real stars. Walls are low.
-  Each kind of tile has its colour. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
+  Each kind of cell has its colour, the hull that of the walls inside. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
+- **Works**: the deck is shown as it is, and changes cell by cell under the hands of those who work, for all the pages at once. Nothing marks what is still to come. Neither the camera, nor the people, nor the rest of the
+  ship move for it. Who works stands beside their cell and turns towards it, without a gesture. The panel at the top tells how many cells are left, and how many people are at it or on their way.
 - **Hull**: a smooth hull of metal plates goes around the ship, whatever its plan: a rounded rim on the outer walls, a belt
   with a line of lit portholes, a belly that narrows under the deck, a flat bottom that closes it. The bow is drawn out to a
   prow, the stern is almost flat. The metal catches the light. From above, it never hides the inside. From below, it hides
@@ -52,7 +54,7 @@
   Humans who are small on the screen are drawn with fewer details, never in the portrait.
 - **Who is who**: a click on someone, or right beside, marks them on the deck and opens a panel: their portrait
   in 3D, their name with the colour of their suit, or their number, whether they are a human or a robot, what they do
-  (stay, walk, eat or sleep), where, where to when they walk, since when, and the hunger, fatigue and morale of a human, out of 100. It follows each tick. A click elsewhere on the deck or Escape closes it.
+  (stay, walk, eat, sleep or work), where, where to when they walk, a room or a site, since when, and the hunger, fatigue and morale of a human, out of 100. It follows each tick. A click elsewhere on the deck or Escape closes it.
   From under the floor, a click chooses nobody and closes nothing; Escape still does.
   Dragging the deck changes nothing.
 - **Portrait**: the one chosen, alone and whole, as they look on the deck, three quarters from the front. Dragging it, or

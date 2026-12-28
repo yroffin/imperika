@@ -16,6 +16,15 @@ type Seen struct {
 	Voyage *SeenVoyage    `json:"voyage"`
 	Course SeenCourse     `json:"course"`
 	Jump   SeenJump       `json:"jump"`
+	// Works is null when the deck is its target.
+	Works *SeenWorks `json:"works"`
+}
+
+// SeenWorks is how far the works are.
+type SeenWorks struct {
+	// Left is the number of cells still to change, and Hands how many people are at it, or on their way.
+	Left  int `json:"left"`
+	Hands int `json:"hands"`
 }
 
 // SeenCourse is where the ark goes next, and what a player may do about it. It never tells who chose.
@@ -103,8 +112,10 @@ type SeenVigil struct {
 
 // Welcome is the first message of the live stream.
 type Welcome struct {
-	Seen Seen        `json:"seen"`
-	Deck domain.Deck `json:"deck"`
+	Seen Seen `json:"seen"`
+	// Deck is as it is, and Target what those aboard are to make of it.
+	Deck   domain.Deck `json:"deck"`
+	Target domain.Deck `json:"target"`
 	// Systems are all of them, not only the one the ark is in.
 	Systems []KnownSystem `json:"systems"`
 	// Speeds goes from the slowest to the fastest.
@@ -124,14 +135,20 @@ type News struct {
 	Events []Told `json:"events"`
 	// Crew is those who changed.
 	Crew []SeenPerson `json:"crew"`
+	// Built is what changed of the deck since the last news, most often nothing.
+	Built []domain.Strip `json:"built"`
+	// Target is null but when it changed.
+	Target *domain.Deck `json:"target"`
 }
 
 // SeenPerson is someone aboard, as the pages see them.
 type SeenPerson struct {
 	Who   domain.Who      `json:"who"`
 	Doing domain.Activity `json:"doing"`
-	// Room is where they stay, or where they walk to.
-	Room domain.Place `json:"room"`
+	// Room is where they stay, or where they walk to. It is null on the way to a work.
+	Room *domain.Place `json:"room"`
+	// Site is the cell they work on, or are on their way to. It is null for the others.
+	Site *domain.Cell `json:"site"`
 	// Place is what they stand on.
 	Place domain.Place    `json:"place"`
 	Since domain.ShipTime `json:"since"`
@@ -156,8 +173,14 @@ func seeNeeds(p domain.Person) SeenNeeds {
 }
 
 func seePerson(w domain.World, p domain.Person) SeenPerson {
-	seen := SeenPerson{Who: p.Who, Doing: p.Doing(), Room: p.Room, Place: w.Deck.Under(p.At), Since: domain.TimeAt(p.Since),
+	seen := SeenPerson{Who: p.Who, Doing: p.Doing(), Place: w.Deck.Under(p.At), Since: domain.TimeAt(p.Since),
 		At: p.At, Walked: []domain.Cell{}}
+	if p.Room != "" {
+		seen.Room = &p.Room
+	}
+	if p.Task == domain.Works {
+		seen.Site = &p.Site
+	}
 	if p.Who.Human() {
 		needs := seeNeeds(p)
 		seen.Needs = &needs
@@ -190,6 +213,29 @@ func changed(before, after domain.World, ticks int) []SeenPerson {
 	return out
 }
 
+// rebuilt gives what changed of the deck since some ticks before, and the target if it did.
+func rebuilt(before, after domain.World) (built []domain.Strip, target *domain.Deck) {
+	if len(before.Target.Differs(after.Target)) > 0 {
+		target = &after.Target
+	}
+	return before.Deck.Differs(after.Deck), target
+}
+
+// seeWorks gives nothing when the deck is its target.
+func seeWorks(w domain.World) *SeenWorks {
+	left := domain.Cells(w.Deck.Differs(w.Target))
+	if left == 0 {
+		return nil
+	}
+	works := &SeenWorks{Left: left}
+	for _, p := range w.Crew {
+		if p.Task == domain.Works {
+			works.Hands++
+		}
+	}
+	return works
+}
+
 // Told is an event of the journal, with the clock of that moment.
 type Told struct {
 	Seq  int64            `json:"seq"`
@@ -199,7 +245,7 @@ type Told struct {
 	By   string           `json:"by"`
 	// Choice is null for what is not one.
 	Choice *Choice `json:"choice"`
-	// Who is whose morale changed, null for the rest.
+	// Who is whose morale changed, or who goes to work. Null for the rest.
 	Who *domain.Who `json:"who"`
 	// Planet is the one left, reached, chosen or no longer chosen, null for the rest.
 	Planet *domain.Planet `json:"planet"`
@@ -207,6 +253,8 @@ type Told struct {
 	System *domain.System `json:"system"`
 	// Speed is the one chosen, null for the rest.
 	Speed *domain.Speed `json:"speed"`
+	// Cells is how many the works ordered change, null for the rest.
+	Cells *int `json:"cells"`
 }
 
 // Choice is the room someone goes to.
@@ -222,7 +270,7 @@ func tell(events []domain.Event) []Told {
 		switch e.Kind {
 		case domain.RoomChosen:
 			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
-		case domain.MoraleLow, domain.MoraleBack:
+		case domain.MoraleLow, domain.MoraleBack, domain.WorkTaken:
 			out[i].Who = &e.Who
 		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped, domain.JumpBegan, domain.JumpEnded:
 			out[i].Planet, out[i].System = &e.Planet, &e.System
@@ -230,6 +278,8 @@ func tell(events []domain.Event) []Told {
 			out[i].System = &e.System
 		case domain.SpeedSet:
 			out[i].Speed = &e.Speed
+		case domain.WorksOrdered:
+			out[i].Cells = &e.Cells
 		}
 	}
 	return out
@@ -293,7 +343,7 @@ func seeJump(w domain.World) SeenJump {
 
 func see(w domain.World) Seen {
 	seen := Seen{Tick: w.Tick, Time: domain.TimeAt(w.Tick), Watched: w.Watched,
-		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, Course: seeCourse(w), Jump: seeJump(w)}
+		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, Course: seeCourse(w), Jump: seeJump(w), Works: seeWorks(w)}
 	if !w.Between() {
 		seen.System, seen.Voyage = &w.System, &SeenVoyage{Planet: w.Voyage.To}
 	}

@@ -25,10 +25,16 @@ const (
 	JumpCalledOff EventKind = "jump_called_off"
 	JumpBegan     EventKind = "jump_began"
 	JumpEnded     EventKind = "jump_ended"
+	WorksOrdered  EventKind = "works_ordered"
+	WorksDone     EventKind = "works_done"
+	WorkTaken     EventKind = "work_taken"
 )
 
 // EventKinds lists them all.
-var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded}
+var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken}
+
+// Choice tells whether it is someone who chose what to do: so frequent that it has its own share of the journal (ADR 0014).
+func (k EventKind) Choice() bool { return k == RoomChosen || k == WorkTaken }
 
 // Cause tells why something happened: what makes a behaviour understandable afterwards (ADR 0012).
 type Cause string
@@ -45,10 +51,11 @@ const (
 	ByMorale     Cause = "morale" // a low morale looks for company
 	ByLoneliness Cause = "loneliness"
 	ByCompany    Cause = "company"
+	ByWorks      Cause = "works" // the deck is not its target
 )
 
 // Causes lists them all.
-var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByPlayer, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany}
+var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByPlayer, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany, ByWorks}
 
 // Event is one line of the journal. It is never changed.
 type Event struct {
@@ -59,7 +66,7 @@ type Event struct {
 	Why  Cause     `json:"why"`
 	// By is the admin who intervened or the player who decided, empty when the world did it alone.
 	By string `json:"by"`
-	// Who chose, or whose morale it is. Which room: for RoomChosen only.
+	// Who chose, goes to work, or whose morale it is. Which room: for RoomChosen only.
 	Who  Who   `json:"who"`
 	Room Place `json:"room"`
 	// Planet is the one left, reached, chosen or no longer chosen.
@@ -68,4 +75,7 @@ type Event struct {
 	System System `json:"system"`
 	// Speed is the one chosen, for SpeedSet only.
 	Speed Speed `json:"speed"`
+	// Target is the plan ordered, whole, and Cells how many differ from the one before. For WorksOrdered only.
+	Target Deck `json:"target"`
+	Cells  int  `json:"cells"`
 }

@@ -127,7 +127,7 @@ func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
 	must(t, json.Unmarshal([]byte(worldFormat1), &old))
 	kept := saved.World
 	kept.Crew, kept.Random = nil, old.Random // the lots drawn for the crew
-	old.Deck = domain.FirstDeck()
+	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
 	old = domain.Moor(old)
 	if !reflect.DeepEqual(kept, old) {
 		t.Errorf("something was lost: %+v", kept)
@@ -155,7 +155,7 @@ func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
 	must(t, err)
 	var want domain.World
 	must(t, json.Unmarshal([]byte(worldFormat2), &want))
-	want.Deck = domain.FirstDeck()
+	want.Deck, want.Target = domain.FirstDeck(), domain.FirstDeck()
 	if !found || !reflect.DeepEqual(saved.World, domain.Moor(domain.GiveNeeds(want))) {
 		t.Errorf("only the deck, the needs and the voyage must change: %+v", saved.World)
 	}
@@ -203,6 +203,7 @@ func TestAWorldWithoutNeedsGetsThem(t *testing.T) {
 	}
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat3), &old))
+	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
 	saved.World.Random = old.Random // the lots drawn for the needs
 	if !reflect.DeepEqual(saved.World, domain.Moor(old)) {
 		t.Error("something was lost")
@@ -229,6 +230,7 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 	}
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat4), &old))
+	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
 	kept := world
 	kept.Voyage, kept.Speed, kept.System = domain.Voyage{}, "", ""
 	if !reflect.DeepEqual(kept, old) {
@@ -273,6 +275,7 @@ func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
 	must(t, err)
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat5), &old))
+	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
 	old.Speed, old.System = domain.Cruise, domain.HD110067
 	if !found || saved.World.Next != "" || !saved.World.UnderWay() || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("it goes on with its voyage, with no choice made: %q, %+v", saved.World.Next, saved.World.Voyage)
@@ -310,6 +313,7 @@ func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
 	must(t, err)
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat6), &old))
+	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
 	due := old.Voyage.Arrives
 	old.Speed, old.System = domain.Cruise, domain.HD110067
 	if !found || !reflect.DeepEqual(saved.World, old) || old.Next != domain.PlanetD {
@@ -354,6 +358,7 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 	must(t, err)
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat7), &old))
+	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
 	old.System = domain.HD110067
 	if !found || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("nothing else may change: %q, %+v", saved.World.System, saved.World.Voyage)
@@ -400,6 +405,79 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 	}
 }
 
+//go:embed testdata/world-format-8.json
+var worldFormat8 string
+
+func TestAWorldWithoutTargetHasItsDeckForOne(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 8)
+	record.Set("reached", time.Date(2026, 12, 28, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat8)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat8), &old))
+	was := old.Deck
+	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
+	if !found || !reflect.DeepEqual(saved.World, old) {
+		t.Errorf("nothing else may change: %+v", saved.World.Crew)
+	}
+	for z, row := range was.Rows {
+		if strings.ReplaceAll(old.Deck.Rows[z], "H", "#") != row {
+			t.Errorf("row %d is another one", z)
+		}
+	}
+	does := map[domain.Activity]int{}
+	for _, p := range saved.World.Crew {
+		does[p.Doing()]++
+		if cell := append([]domain.Cell{p.At}, p.Path...)[len(p.Path)]; old.Deck.Under(cell) != p.Room {
+			t.Errorf("%+v is not in their room, nor on their way to it", p)
+		}
+	}
+	if does[domain.Walks]*does[domain.Stays]*does[domain.Eats]*does[domain.Sleeps] == 0 {
+		t.Errorf("the saved world must have people doing everything: %v", does)
+	}
+	due := saved.World.Voyage.Arrives
+	world, told := saved.World, []domain.Event(nil)
+	for world.UnderWay() {
+		world, _ = domain.Step(world, domain.Input{})
+	}
+	if world.Tick != due {
+		t.Errorf("arrived at %d, due at %d", world.Tick, due)
+	}
+
+	// Stopped in the middle of works, they are found again, with who is at it, and so are their events.
+	target := domain.Deck{Width: 80, Depth: 48, Rows: slices.Clone(world.Deck.Rows)}
+	target.Rows[24] = strings.Replace(target.Rows[24], "..........", ".CCCCPPPP.", 1)
+	world, told = domain.Step(world, domain.Input{Orders: []domain.Order{{Kind: domain.OrderWorks, By: "p@example.com", Target: target}}})
+	for range 40 {
+		var some []domain.Event
+		world, some = domain.Step(world, domain.Input{})
+		told = append(told, some...)
+		if slices.ContainsFunc(world.Crew, func(p domain.Person) bool { return p.Making == domain.Brig }) {
+			break
+		}
+	}
+	must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if !slices.ContainsFunc(world.Crew, func(p domain.Person) bool { return p.Task == domain.Works }) || !reflect.DeepEqual(again.World, world) {
+		t.Errorf("saved again, it differs: %+v", again.World.Crew)
+	}
+	events, err := store.Events(ctx, math.MaxInt64, 100, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(told)) || told[0].Cells != 8 || !reflect.DeepEqual(events[len(events)-1].Target, target) {
+		t.Errorf("got %+v", events)
+	}
+	if rest, err := store.Events(ctx, math.MaxInt64, 100, false); err != nil || slices.ContainsFunc(rest, func(e domain.Event) bool { return e.Kind.Choice() }) || len(rest) == 0 || len(rest) >= len(events) {
+		t.Errorf("without the choices: %+v, %v", rest, err)
+	}
+}
+
 // The floor of the old plan, in tiles, is still floor in the same room, but for the doors: nobody can wake up in a wall.
 func TestTheOldFloorIsStillFloor(t *testing.T) {
 	var old struct {
@@ -423,7 +501,7 @@ func TestTheOldFloorIsStillFloor(t *testing.T) {
 	}
 }
 
-// The choices of a room have their own share: however many, the rest stays (ADR 0014).
+// The choices have their own share: however many, the rest stays (ADR 0014).
 func TestTheOldestEventsGo(t *testing.T) {
 	store := Store{App: newApp(t)}
 	fill := func(kind domain.EventKind, first, last int) {
@@ -454,11 +532,23 @@ func TestTheOldestEventsGo(t *testing.T) {
 	if days, rooms := count(notChoices), count(choices); days != longestJournal || rooms != longestJournal {
 		t.Errorf("%d days, %d choices", days, rooms)
 	}
-	var plan struct {
-		Detail string `db:"detail"`
+	for part, index := range map[string]string{choices: "idx_journal_choices", notChoices: "idx_journal_others"} {
+		var plan struct {
+			Detail string `db:"detail"`
+		}
+		must(t, store.App.DB().NewQuery("EXPLAIN QUERY PLAN SELECT * FROM journal WHERE "+part+" AND seq < 9 ORDER BY seq DESC").One(&plan))
+		if !strings.Contains(plan.Detail, index) {
+			t.Errorf("%s is not used: %s", index, plan.Detail)
+		}
 	}
-	must(t, store.App.DB().NewQuery("EXPLAIN QUERY PLAN SELECT * FROM journal WHERE "+notChoices+" AND seq < 9 ORDER BY seq DESC").One(&plan))
-	if !strings.Contains(plan.Detail, "idx_journal_others") {
-		t.Errorf("the index is not used: %s", plan.Detail)
+	// Who goes to work is in the share of the choices.
+	for _, kind := range domain.EventKinds {
+		if inside := strings.Contains(choices, "'"+string(kind)+"'"); inside != kind.Choice() {
+			t.Errorf("%s: %v among the choices here, %v for the world", kind, inside, kind.Choice())
+		}
+	}
+	save(2*longestJournal+12, domain.WorkTaken)
+	if works, rooms := count("kind = 'work_taken'"), count(choices); works != 1 || rooms != longestJournal {
+		t.Errorf("%d works, %d choices", works, rooms)
 	}
 }

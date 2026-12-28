@@ -1,4 +1,4 @@
-import type { Activity, Cause, EventKind, KnownPlanet, KnownSystem, Place, Planet, SeenCourse, SeenJump, SeenSpeed, SeenVigil, SeenVoyage, ShipTime, Speed, System, Throttle, Told, Who } from './api/contract'
+import type { Activity, Cause, EventKind, KnownPlanet, KnownSystem, Place, Planet, SeenCourse, SeenJump, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -32,6 +32,9 @@ const events: Record<EventKind, string> = {
   jump_called_off: 'Saut annulé vers un système',
   jump_began: 'L’arche saute depuis une planète',
   jump_ended: 'L’arche arrive d’un saut près d’une planète',
+  works_ordered: 'Travaux demandés',
+  works_done: 'Les travaux sont finis',
+  work_taken: 'Quelqu’un va travailler',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
@@ -44,8 +47,9 @@ const causes: Record<Cause, string> = {
   morale: 'le moral est bas',
   loneliness: 'la solitude',
   company: 'la compagnie',
+  works: 'les travaux',
 }
-const activities: Record<Activity, string> = { stays: 'Reste sur place', walks: 'Marche', eats: 'Mange', sleeps: 'Dort' }
+const activities: Record<Activity, string> = { stays: 'Reste sur place', walks: 'Marche', eats: 'Mange', sleeps: 'Dort', works: 'Travaille' }
 
 /** Each place alone, then as a destination. */
 const places: Record<Place, readonly [string, string]> = {
@@ -57,11 +61,16 @@ const places: Record<Place, readonly [string, string]> = {
   greenhouse: ['Serre', 'la serre'],
   infirmary: ['Infirmerie', 'l’infirmerie'],
   engines: ['Machines', 'les machines'],
+  hull: ['Coque', 'la coque'],
+  common: ['Salle commune', 'la salle commune'],
+  brig: ['Prison', 'la prison'],
 }
 const speeds: Record<Speed, string> = { slow: 'Lente', cruise: 'Croisière', fast: 'Rapide', ultra: 'Ultra' }
 const systems: Record<System, string> = { hd110067: 'HD 110067', hd136352: 'HD 136352' }
 /** The planets have no name of ours: their star, then their letter. */
 const planetName = (system: System, planet: Planet) => `${systems[system]} ${planet}`
+const cells = (number: number) => `${count.format(number)} ${number > 1 ? 'cellules' : 'cellule'}`
+const worksLeft = ({ left, hands }: SeenWorks) => `${cells(left)}, ${count.format(hands)} au travail`
 const name = ({ name, robot }: Who) => name || `Robot ${robot}`
 
 const throttles: Record<Throttle, string> = {
@@ -93,6 +102,7 @@ export const t = {
     if (!to) return ''
     return can === 'jumping' ? `Saut vers ${systems[to]}, arrivée dans ${duration(wait)}` : `Saut vers ${systems[to]} dans ${duration(wait)}`
   },
+  works: (works: SeenWorks) => `Travaux : ${worksLeft(works)}`,
   course: {
     title: 'Cap',
     open: 'Ouvrir le cap',
@@ -151,6 +161,7 @@ export const t = {
     where: 'Où',
     since: 'Depuis',
     towards: 'Destination',
+    site: 'Chantier',
     activity: (doing: Activity) => activities[doing],
     hunger: 'Faim',
     fatigue: 'Fatigue',
@@ -194,6 +205,9 @@ export const t = {
     system: 'Système',
     between: 'Aucun : l’arche saute',
     jump: 'Saut',
+    works: 'Travaux',
+    worksLeft,
+    noWorks: 'Aucun',
     act: 'Intervenir',
     lift: 'Lever la Veille',
     liftHelp: 'L’arche devient vulnérable, même sans joueur, jusqu’à ce que vous la rétablissiez.',
@@ -214,13 +228,14 @@ export const t = {
     why: 'Pourquoi',
     older: 'Voir plus ancien',
     journalFailed: 'Le journal n’a pas pu être lu.',
-    choices: 'Montrer aussi les choix de pièce',
+    choices: 'Montrer aussi qui choisit une pièce ou va travailler',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice, who, planet, system, speed }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed'>) => {
+    told: ({ kind, choice, who, planet, system, speed, cells: changed }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'>) => {
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
       if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet))
       if (system) return events[kind].replace('un système', systems[system])
       if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
+      if (changed !== null) return `${events[kind]} : ${cells(changed)}`
       return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
     },
     crew: 'À bord',

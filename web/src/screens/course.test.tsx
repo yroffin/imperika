@@ -15,6 +15,7 @@ const page = (system: Seen['system'], jump: Partial<SeenJump>) => {
     tick: 1, time: { day: 1, hour: 0, minute: 0 }, vigil: { guards: true, lifted: false, left: null, strength: 1 }, watched: true,
     system, voyage: system && { planet: 'b', left: null }, jump: { can: 'ready', wait: 0, to: null, open: held ? [] : [system === 'hd110067' ? 'hd136352' : 'hd110067'], ...jump },
     course: { stop: 0, next: 'c', open: held ? [] : ['c'], held, departs: held ? null : 60, leaving: held ? 'jump' : 'ready', wait: 0, speed: 'cruise', speeds: [] },
+    works: null,
   }
   return renderToStaticMarkup(<Course seen={seen} systems={systems} speeds={[]} onLook={() => {}} onClose={() => {}} onRefused={() => {}} />)
 }

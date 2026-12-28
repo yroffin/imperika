@@ -6,7 +6,7 @@ import { CELLS_PER_TILE, type Deck, type Planet, type Seen, type SeenPerson, typ
 import { insist } from '../retry'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
-import { cellLines, deckMesh } from './deck-mesh'
+import { DeckMesh } from './deck-mesh'
 import { Drift, NUMBERS } from './drift'
 import { Dust, goingOf } from './dust'
 import { Fade, FADES } from './fade'
@@ -78,6 +78,7 @@ export class View {
   #system: System | null = null
   readonly #planets = new Planets(themeColour)
   readonly #drift = new Drift()
+  readonly #deck: DeckMesh
   readonly #vigil: VigilMesh
   readonly #dust: Dust
   readonly #crew: CrewMesh
@@ -126,7 +127,9 @@ export class View {
     this.#vigil = new VigilMesh(this.#width, this.#depth)
     this.#dust = new Dust(this.#width, this.#depth)
     const hull = new Mesh(hullGeometry(deck, themeColour), shining(this.#reflections.texture))
-    this.#scene.add(this.#dust.mesh, hull, deckMesh(deck), ...cellLines(deck), this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    // After the hull: what is made first is drawn first, and from below the hull hides the deck.
+    this.#deck = new DeckMesh(deck)
+    this.#scene.add(this.#dust.mesh, hull, this.#deck.boxes, ...this.#deck.lines, this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#sky.around.add(this.#planets.mesh)
     this.#ship = around(hull.geometry)
     this.#hull = shapeOf(hull.geometry.getAttribute('position').array)
@@ -163,6 +166,11 @@ export class View {
     stars.visible = false // until it is known which system is shown
     this.#stars[system] = stars
     this.#sky.around.add(stars)
+  }
+
+  /** Shows the deck as it is now, cell by cell: nothing else is made again. */
+  build(deck: Deck): void {
+    this.#deck.build(deck)
   }
 
   #aspect(): number {

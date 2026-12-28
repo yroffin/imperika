@@ -24,13 +24,14 @@ const (
 	//   6: a planet chosen for the next departure; without the field, none is
 	//   7: a speed
 	//   8: a system; without the fields of a jump, none is asked and the engines are ready
-	format = 8
-	// longestJournal is the number of events kept, the oldest go first. The choices of a room have as many for
-	// themselves, or they would push the rest out in three days (ADR 0014).
+	//   9: a hull apart from the walls, a target, and who works
+	format = 9
+	// longestJournal is the number of events kept, the oldest go first. The choices, of a room or of a work, have as many
+	// for themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000
 	// The two parts of the journal, written as in the indexes of the migration, or SQLite would not use them.
-	choices    = "kind = 'room_chosen'"
-	notChoices = "kind != 'room_chosen'"
+	choices    = "kind IN ('room_chosen', 'work_taken')"
+	notChoices = "kind NOT IN ('room_chosen', 'work_taken')"
 )
 
 // Store implements domain.Store. The world saved is a copy: changing it in the admin UI while the server runs does
@@ -55,9 +56,10 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 	if err := record.UnmarshalJSONField("state", &saved.World); err != nil {
 		return saved, false, fmt.Errorf("read the world: %w", err)
 	}
-	if found < 3 {
+	if found < 9 {
 		// Every world had the same plan, which nobody could change. Its floor is still floor: people keep their cells.
 		saved.World.Deck = domain.FirstDeck()
+		saved.World.Target = saved.World.Deck
 	}
 	switch {
 	case found < 2:
@@ -116,6 +118,10 @@ func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event
 			line.Set("planet", string(e.Planet))
 			line.Set("system", string(e.System))
 			line.Set("speed", string(e.Speed))
+			line.Set("cells", e.Cells)
+			if e.Kind == domain.WorksOrdered {
+				line.Set("target", e.Target)
+			}
 			if err := tx.Save(line); err != nil {
 				return fmt.Errorf("event %d: %w", e.Seq, err)
 			}
@@ -163,9 +169,14 @@ func (s Store) Events(_ context.Context, before int64, limit int, withChoices bo
 		events[i] = domain.Event{Seq: int64(r.GetInt("seq")), Tick: int64(r.GetInt("tick")), Kind: domain.EventKind(r.GetString("kind")),
 			Why: domain.Cause(r.GetString("why")), By: r.GetString("author"),
 			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Place(r.GetString("room")),
-			Planet: domain.Planet(r.GetString("planet")), System: domain.System(r.GetString("system")), Speed: domain.Speed(r.GetString("speed"))}
+			Planet: domain.Planet(r.GetString("planet")), System: domain.System(r.GetString("system")), Speed: domain.Speed(r.GetString("speed")), Cells: r.GetInt("cells")}
 		if events[i].Planet != "" && events[i].System == "" {
 			events[i].System = domain.HD110067 // written when there was only one
+		}
+		if events[i].Kind == domain.WorksOrdered {
+			if err := r.UnmarshalJSONField("target", &events[i].Target); err != nil {
+				return nil, fmt.Errorf("event %d: %w", events[i].Seq, err)
+			}
 		}
 	}
 	return events, nil

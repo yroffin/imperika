@@ -27,8 +27,12 @@ const (
 	unread = 32
 )
 
-// ErrUnknownOrder refuses an order that does not exist, or that is not theirs to give.
-var ErrUnknownOrder = errors.New("unknown order")
+var (
+	// ErrUnknownOrder refuses an order that does not exist, or that is not theirs to give.
+	ErrUnknownOrder = errors.New("unknown order")
+	// ErrTarget refuses a target that could not be one for this deck, whatever is ordered before it.
+	ErrTarget = errors.New("not a plan for this deck")
+)
 
 // LivingWorld is the one world of the server. It goes on whether someone watches or not.
 type LivingWorld struct {
@@ -85,7 +89,8 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	l.orders = nil
 	l.at = l.at.Add(time.Duration(lived) * TickLasts)
 	l.unsaved = append(l.unsaved, events...)
-	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(events), Crew: changed(before, l.world, lived)})
+	built, target := rebuilt(before, l.world)
+	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(events), Crew: changed(before, l.world, lived), Built: built, Target: target})
 	return lived, due > lived
 }
 
@@ -108,7 +113,7 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	defer l.mu.Unlock()
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
-	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Systems: describe(), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world)}, page, func() {
+	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Systems: describe(), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world)}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if _, open := l.pages[page]; open {
@@ -137,6 +142,9 @@ func (l *LivingWorld) ask(order domain.Order, theirs []domain.OrderKind) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if order.Kind == domain.OrderWorks && !l.world.Deck.MayBecome(order.Target) {
+		return ErrTarget
+	}
 	l.orders = append(l.orders, order)
 	return nil
 }
@@ -158,7 +166,7 @@ func (l *LivingWorld) Save(ctx context.Context) error {
 }
 
 // Journal gives the latest events numbered under before, the last one first, saved or not yet. Without choices,
-// those of a room are left out: they would hide the rest (ADR 0014).
+// those of a room or of a work are left out: they would hide the rest (ADR 0014).
 func (l *LivingWorld) Journal(ctx context.Context, before int64, limit int, choices bool) ([]Told, error) {
 	l.saving.Lock() // no event may move to the store between the two readings
 	defer l.saving.Unlock()
@@ -167,7 +175,7 @@ func (l *LivingWorld) Journal(ctx context.Context, before int64, limit int, choi
 	l.mu.Unlock()
 	var events []domain.Event
 	for _, e := range slices.Backward(unsaved) {
-		if e.Seq < before && len(events) < limit && (choices || e.Kind != domain.RoomChosen) {
+		if e.Seq < before && len(events) < limit && (choices || !e.Kind.Choice()) {
 			events = append(events, e)
 		}
 	}

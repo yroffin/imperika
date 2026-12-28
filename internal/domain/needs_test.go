@@ -1,13 +1,15 @@
 package domain
 
 import (
+	"fmt"
+	"hash/fnv"
 	"reflect"
 	"testing"
 )
 
 // quiet is a first deck with only those given, who stay on their cell in a long free stay.
 func quiet(crew ...Person) World {
-	w := World{Deck: FirstDeck(), Crew: crew}
+	w := World{Deck: FirstDeck(), Target: FirstDeck(), Crew: crew}
 	for i := range w.Crew {
 		p := &w.Crew[i]
 		p.At, p.Left = w.Deck.cells(p.Room)[i], 1_000_000
@@ -207,7 +209,7 @@ func TestALowMoraleLooksForCompanyUntilItIsBack(t *testing.T) {
 
 func TestANeedWaitsAtAHundred(t *testing.T) {
 	for _, vigil := range []Vigil{{Guards: true}, {Lifted: true}} {
-		world := World{Deck: tiled("EE"), Vigil: vigil, Crew: []Person{human("A", Engines, 0, 0, 1)}}
+		world := World{Deck: tiled("EE"), Target: tiled("EE"), Vigil: vigil, Crew: []Person{human("A", Engines, 0, 0, 1)}}
 		world.Crew[0].Left = 1
 		world, _ = live(world, 5*TicksPerDay, alone)
 		if h, f, m := world.Crew[0].Needs.Points(); h != 100 || f != 100 || m != 0 || len(world.Crew) != 1 {
@@ -251,6 +253,7 @@ func TestAYearAboard(t *testing.T) {
 	t.Parallel()
 	world, _ := NewWorld(1)
 	meals, sleeps, morale, looks, someoneLow := 0, 0, 0, 0, false
+	lives := fnv.New64a()
 	const days, humans = 365, 12
 	for tick := range days * TicksPerDay {
 		var told []Event
@@ -265,6 +268,12 @@ func TestAYearAboard(t *testing.T) {
 		}
 		if tick%TicksPerHour != 0 {
 			continue
+		}
+		if tick%TicksPerDay == 0 {
+			fmt.Fprint(lives, world.Random, world.LastSeq)
+			for _, p := range world.Crew {
+				fmt.Fprint(lives, p.At, p.Room, p.Task, p.Left, p.Since, p.Needs)
+			}
 		}
 		low := 0
 		for _, p := range world.Crew[:humans] {
@@ -291,5 +300,10 @@ func TestAYearAboard(t *testing.T) {
 	}
 	if average < 60 || average > 90 || !someoneLow {
 		t.Errorf("morale %.1f, someone low: %v", average, someoneLow)
+	}
+	// Taken before the deck could change: without works, nobody lives otherwise. A rule of the crew that changes gives
+	// another digest.
+	if digest := lives.Sum64(); digest != 0xb689ef28738f0e85 {
+		t.Errorf("another life than before: %#x", digest)
 	}
 }

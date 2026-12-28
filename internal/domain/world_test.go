@@ -20,17 +20,17 @@ func story(tick int64) Input {
 	const by, soon = "p@example.com", 1500
 	switch tick {
 	case 20: // too soon to leave
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, "", ""}, Order{LeaveNow, by, PlanetF, -Crossing, "", ""}, Order{DropCourse, by, "", -Crossing, "", ""})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, "", "", Deck{}}, Order{LeaveNow, by, PlanetF, -Crossing, "", "", Deck{}}, Order{DropCourse, by, "", -Crossing, "", "", Deck{}})
 	case 100:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetE, -Crossing, "", ""}, Order{ChooseCourse, by, PlanetE, -Crossing, "", ""}, Order{ChooseCourse, by, PlanetB, -Crossing, "", ""})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetE, -Crossing, "", "", Deck{}}, Order{ChooseCourse, by, PlanetE, -Crossing, "", "", Deck{}}, Order{ChooseCourse, by, PlanetB, -Crossing, "", "", Deck{}})
 	case 200:
-		in.Orders = append(in.Orders, Order{DropCourse, by, "", -Crossing, "", ""}, Order{DropCourse, by, "", -Crossing, "", ""})
+		in.Orders = append(in.Orders, Order{DropCourse, by, "", -Crossing, "", "", Deck{}}, Order{DropCourse, by, "", -Crossing, "", "", Deck{}})
 	case 300:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, "", ""})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, "", "", Deck{}})
 	case soon:
-		in.Orders = append(in.Orders, Order{LeaveNow, by, PlanetF, -Crossing, "", ""}, Order{ChooseCourse, by, PlanetC, -Crossing, "", ""})
+		in.Orders = append(in.Orders, Order{LeaveNow, by, PlanetF, -Crossing, "", "", Deck{}}, Order{ChooseCourse, by, PlanetC, -Crossing, "", "", Deck{}})
 	case 2000:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetG, soon, "", ""})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetG, soon, "", "", Deck{}})
 	case 400:
 		in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: by, Speed: Slow}, Order{Kind: SetSpeed, By: by, Speed: Slow})
 	case 10_000, 14_140: // beside planet f, from which the ark is due to leave at 14 160
@@ -39,6 +39,13 @@ func story(tick int64) Input {
 		in.Orders = append(in.Orders, Order{Kind: CallOffJump, By: by, Stop: soon})
 	case 19_930: // beside planet g
 		in.Orders = append(in.Orders, Order{Kind: PrepareJump, By: by, System: HD136352, Stop: 14_165})
+	case 3000: // beside planet f: a common room, twice, then another order before its end, and later all of it back
+		lounge := paint(FirstDeck(), Common, Cell{50, 32}, Cell{59, 41})
+		in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: by, Target: lounge}, Order{Kind: OrderWorks, By: by, Target: lounge})
+	case 3040:
+		in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: "q@example.com", Target: paint(FirstDeck(), Brig, Cell{45, 21}, Cell{54, 26})})
+	case 16_000:
+		in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: by, Target: FirstDeck()})
 	case 1700, 1800, 2100, 6000, 9000: // on the way, some too soon
 		in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: by, Speed: Speeds[tick/100%3]})
 	}
@@ -94,14 +101,14 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 		switch e.Kind {
 		case CourseChosen:
 			next = e.Planet
-			in.Orders = append(in.Orders, Order{ChooseCourse, e.By, next, stop, "", ""})
+			in.Orders = append(in.Orders, Order{ChooseCourse, e.By, next, stop, "", "", Deck{}})
 		case CourseDropped:
-			in.Orders = append(in.Orders, Order{DropCourse, e.By, "", stop, "", ""})
+			in.Orders = append(in.Orders, Order{DropCourse, e.By, "", stop, "", "", Deck{}})
 		case SpeedSet:
 			in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: e.By, Speed: e.Speed})
 		case ArkLeft:
 			if e.Why == ByPlayer {
-				in.Orders = append(in.Orders, Order{LeaveNow, e.By, next, stop, "", ""})
+				in.Orders = append(in.Orders, Order{LeaveNow, e.By, next, stop, "", "", Deck{}})
 			}
 			stop = e.Tick
 		case JumpPrepared:
@@ -110,6 +117,8 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 			in.Orders = append(in.Orders, Order{Kind: CallOffJump, By: e.By, Stop: stop})
 		case JumpBegan:
 			stop = e.Tick
+		case WorksOrdered:
+			in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: e.By, Target: e.Target})
 		case VigilLifted:
 			in.Orders = append(in.Orders, Order{Kind: LiftVigil, By: e.By})
 		case VigilRestored:

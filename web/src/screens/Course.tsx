@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
-import type { CourseRequest, KnownSpeed, KnownSystem, Seen } from '../api/contract'
+import type { DecisionRequest, KnownSpeed, KnownSystem, Seen } from '../api/contract'
 import { t } from '../i18n'
 
-type Send = (kind: CourseRequest['kind'], more?: Partial<CourseRequest>) => void
+type Send = (kind: DecisionRequest['kind'], more?: Partial<DecisionRequest>) => void
 
 /** Where the ark goes next (ADR 0025, ADR 0028). The server says what may be done: a choice shows once it has it. */
 export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
@@ -21,7 +21,7 @@ export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
   const send: Send = (kind, more) => {
-    decide({ kind, planet: null, stop: course.stop, speed: null, system: null, ...more })
+    decide({ kind, planet: null, stop: course.stop, speed: null, system: null, target: null, ...more })
       .then(() => setFailed(false), (error: unknown) => (isRefused(error) ? onRefused() : setFailed(true)))
   }
   return (

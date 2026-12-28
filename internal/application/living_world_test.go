@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,7 +37,7 @@ func (m *memory) Save(_ context.Context, saved domain.Saved, events []domain.Eve
 func (m *memory) Events(_ context.Context, before int64, limit int, choices bool) ([]domain.Event, error) {
 	var out []domain.Event
 	for i := len(m.events) - 1; i >= 0 && len(out) < limit; i-- {
-		if m.events[i].Seq < before && (choices || m.events[i].Kind != domain.RoomChosen) {
+		if m.events[i].Seq < before && (choices || !m.events[i].Kind.Choice()) {
 			out = append(out, m.events[i])
 		}
 	}
@@ -361,6 +362,146 @@ func TestTheCrewFollowsTheNews(t *testing.T) {
 		if p.Walked == nil || len(p.Walked) != 0 {
 			t.Errorf("sixty ticks at once: the way is not told, got %+v", p.Walked)
 		}
+	}
+}
+
+// painted is a deck with a zone of 10 by 5 cells more, in the corridor.
+func painted(deck domain.Deck, sign string) domain.Deck {
+	rows := slices.Clone(deck.Rows)
+	for z := 21; z < 26; z++ {
+		rows[z] = rows[z][:30] + strings.Repeat(sign, 10) + rows[z][40:]
+	}
+	return domain.Deck{Width: deck.Width, Depth: deck.Depth, Rows: rows}
+}
+
+// Joining the news to the welcome gives the deck, its target and who works, as they are.
+func TestThePagesFollowTheWorks(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	welcome, news, stop := l.Follow()
+	defer stop()
+	if !reflect.DeepEqual(welcome.Deck, domain.FirstDeck()) || !reflect.DeepEqual(welcome.Target, welcome.Deck) || welcome.Seen.Works != nil {
+		t.Fatalf("no works: %+v", welcome.Seen.Works)
+	}
+	deck := make([][]byte, welcome.Deck.Depth)
+	for z, row := range welcome.Deck.Rows {
+		deck[z] = []byte(row)
+	}
+	target := painted(welcome.Deck, "C")
+	quiet, working, ended := 0, 0, false
+	for second := 1; second <= 200; second++ {
+		if second == 3 {
+			if err := l.Decide(domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: target}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		l.Advance(after(second))
+		got, world := <-news, l.Copy()
+		if (got.Target != nil) != (second == 3) || got.Target != nil && !reflect.DeepEqual(*got.Target, target) {
+			t.Fatalf("tick %d: the target is only told when it changes: %+v", second, got.Target)
+		}
+		if got.Built == nil {
+			t.Fatal("the pages expect a list")
+		}
+		if len(got.Built) == 0 {
+			quiet++
+		}
+		for _, s := range got.Built {
+			for x := s.X; x < s.X+s.Long; x++ {
+				deck[s.Z][x] = domain.Signs[slices.Index(domain.Places, s.As)]
+			}
+		}
+		for z, row := range world.Deck.Rows {
+			if string(deck[z]) != row {
+				t.Fatalf("tick %d: the page has another row %d", second, z)
+			}
+		}
+		left, hands := domain.Cells(world.Deck.Differs(world.Target)), 0
+		for _, p := range got.Crew {
+			if atWork := p.Site != nil; p.Doing == domain.Works && !atWork || p.Room == nil && !(atWork && p.Doing == domain.Walks) {
+				t.Fatalf("tick %d: %+v", second, p)
+			}
+			if p.Doing == domain.Works {
+				working++
+			}
+		}
+		for _, p := range world.Crew {
+			if p.Task == domain.Works {
+				hands++
+			}
+		}
+		if works := got.Seen.Works; (works == nil) != (left == 0) || works != nil && *works != (SeenWorks{left, hands}) {
+			t.Fatalf("tick %d: %+v, for %d cells and %d people", second, works, left, hands)
+		}
+		ended = ended || slices.ContainsFunc(got.Events, func(e Told) bool { return e.Kind == domain.WorksDone })
+	}
+	if !ended || quiet < 100 || working < 50 {
+		t.Errorf("ended: %v, %d news without works, %d times someone at it", ended, quiet, working)
+	}
+	// In the journal, the order tells how much, never the plan.
+	events, _ := l.Journal(ctx, 1<<62, 1000, true)
+	kinds := map[domain.EventKind]int{}
+	for _, e := range events {
+		kinds[e.Kind]++
+		if (e.Cells != nil) != (e.Kind == domain.WorksOrdered) || e.Cells != nil && *e.Cells != 50 || e.Kind == domain.WorkTaken && e.Who == nil {
+			t.Errorf("got %+v", e)
+		}
+	}
+	if kinds[domain.WorksOrdered] != 1 || kinds[domain.WorksDone] != 1 || kinds[domain.WorkTaken] == 0 {
+		t.Errorf("got %v", kinds)
+	}
+	few, _ := l.Journal(ctx, 1<<62, 1000, false)
+	if slices.ContainsFunc(few, func(e Told) bool { return e.Kind.Choice() }) || len(few) == 0 {
+		t.Errorf("without the choices, who goes to work is left out: %+v", few)
+	}
+}
+
+func TestATargetThatFitsNoDeckIsRefused(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	deck := domain.FirstDeck()
+	hole := painted(deck, "C")
+	hole.Rows[30] = strings.ReplaceAll(hole.Rows[30], "H", "E")
+	for name, target := range map[string]domain.Deck{"none": {}, "a hole in the hull": hole, "walls": painted(deck, "#"), "another sign": painted(deck, "Z")} {
+		if err := l.Decide(domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: target}); !errors.Is(err, ErrTarget) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := l.Intervene(domain.Order{Kind: domain.OrderWorks, By: "a@example.com", Target: painted(deck, "C")}); !errors.Is(err, ErrUnknownOrder) {
+		t.Errorf("it is not for the admins: %v", err)
+	}
+	l.Advance(after(1))
+	if world := l.Copy(); !reflect.DeepEqual(world.Target, deck) {
+		t.Error("an order refused was taken")
+	}
+}
+
+// Stopped in the middle of the works, the server lives what it missed: they are done when it is back.
+func TestAStopDuringTheWorksIsLivedAgain(t *testing.T) {
+	order := domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: painted(domain.FirstDeck(), "P")}
+	store := &memory{}
+	stopped, never := wake(t, store, start), wake(t, &memory{}, start)
+	for _, l := range []*LivingWorld{stopped, never} {
+		if err := l.Decide(order); err != nil {
+			t.Fatal(err)
+		}
+		pass(l, 0, 40, false)
+	}
+	if err := stopped.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if works := see(stopped.Copy()).Works; works == nil || works.Left == 50 {
+		t.Fatalf("it is not the middle: %+v", works)
+	}
+	back := wake(t, store, after(5000))
+	_, news, stop := back.Follow()
+	defer stop()
+	catchUp(t, back, after(5000))
+	pass(never, 40, 4960, false)
+	if !reflect.DeepEqual(back.Copy(), never.Copy()) || !reflect.DeepEqual(back.Copy().Deck, order.Target) {
+		t.Error("the works are not those of a world that never stopped")
+	}
+	// The news of a long stop hold all that changed.
+	if got := <-news; domain.Cells(got.Built) == 0 || got.Target != nil {
+		t.Errorf("got %+v", got.Built)
 	}
 }
 

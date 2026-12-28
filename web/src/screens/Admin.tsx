@@ -105,6 +105,7 @@ function Now({ seen }: { seen: Seen }) {
         )}
         {seen.jump.to && <><dt>{t.admin.jump}</dt><dd className="figures">{t.jump(seen.jump)}</dd></>}
         <dt>{t.course.speed}</dt><dd>{t.course.speeds[seen.course.speed]}</dd>
+        <dt>{t.admin.works}</dt><dd className="figures">{seen.works ? t.admin.worksLeft(seen.works) : t.admin.noWorks}</dd>
       </dl>
     </section>
   )

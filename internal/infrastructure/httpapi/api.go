@@ -20,7 +20,9 @@ import (
 const Prefix = "/api/imperika"
 
 const (
-	maxBody      = 4 << 10
+	maxBody = 4 << 10
+	// maxOrder is for the orders of the players: one of them holds a whole plan.
+	maxOrder     = 16 << 10
 	pageOfEvents = 200
 	// writeWithin cuts a page that takes nothing any more.
 	writeWithin = 20 * time.Second
@@ -43,16 +45,19 @@ func WithMe(ctx context.Context, me application.Me) context.Context {
 // Handler gives every route, under Prefix.
 func (a API) Handler() http.Handler {
 	mux := http.NewServeMux()
-	player := func(pattern string, h func(http.ResponseWriter, *http.Request, application.Me)) {
+	upTo := func(size int64, pattern string, h func(http.ResponseWriter, *http.Request, application.Me)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			me, ok := r.Context().Value(meKey{}).(application.Me)
 			if !ok {
 				fail(w, http.StatusUnauthorized, "sign in first")
 				return
 			}
-			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+			r.Body = http.MaxBytesReader(w, r.Body, size)
 			h(w, r, me)
 		})
+	}
+	player := func(pattern string, h func(http.ResponseWriter, *http.Request, application.Me)) {
+		upTo(maxBody, pattern, h)
 	}
 	admin := func(pattern string, h func(http.ResponseWriter, *http.Request, application.Me)) {
 		player(pattern, func(w http.ResponseWriter, r *http.Request, me application.Me) {
@@ -66,7 +71,7 @@ func (a API) Handler() http.Handler {
 	player("GET "+Prefix+"/me", func(w http.ResponseWriter, _ *http.Request, me application.Me) { answer(w, me) })
 	player("GET "+Prefix+"/live", a.live)
 	player("POST "+Prefix+"/presence", a.presence)
-	player("POST "+Prefix+"/orders", a.decide)
+	upTo(maxOrder, "POST "+Prefix+"/orders", a.decide)
 	admin("GET "+Prefix+"/admin/live", a.adminLive)
 	admin("GET "+Prefix+"/admin/journal", a.journal)
 	admin("POST "+Prefix+"/admin/orders", a.intervene)
@@ -158,21 +163,23 @@ func (a API) intervene(w http.ResponseWriter, r *http.Request, me application.Me
 	}
 }
 
-// CourseRequest is the body of a decision of a player.
-type CourseRequest struct {
+// DecisionRequest is the body of a decision of a player.
+type DecisionRequest struct {
 	Kind domain.OrderKind `json:"kind"`
 	// Planet is the one to go to, null to take the choice back.
 	Planet *domain.Planet `json:"planet"`
-	// Stop is the one of SeenCourse. Not used for a speed.
+	// Stop is the one of SeenCourse. Not used for a speed nor for the works.
 	Stop int64 `json:"stop"`
 	// Speed is null for all but a speed.
 	Speed *domain.Speed `json:"speed"`
 	// System is null for all but a jump to prepare.
 	System *domain.System `json:"system"`
+	// Target is the plan wanted, whole. It is null for all but the works.
+	Target *domain.Deck `json:"target"`
 }
 
 func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
-	var body CourseRequest
+	var body DecisionRequest
 	if !read(w, r, &body) {
 		return
 	}
@@ -185,6 +192,9 @@ func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
 	}
 	if body.System != nil {
 		order.System = *body.System
+	}
+	if body.Target != nil {
+		order.Target = *body.Target
 	}
 	accept(w, a.World.Decide(order))
 }

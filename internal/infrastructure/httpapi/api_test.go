@@ -73,6 +73,19 @@ func (s site) call(who, method, path, body string) *http.Response {
 	return res
 }
 
+// plan is the first deck with a zone of 10 cells more, in the corridor.
+func plan(sign string) domain.Deck {
+	deck := domain.FirstDeck()
+	deck.Rows[24] = deck.Rows[24][:30] + strings.Repeat(sign, 10) + deck.Rows[24][40:]
+	return deck
+}
+
+// works is the body of an order to build a plan.
+func works(target domain.Deck) string {
+	body, _ := json.Marshal(DecisionRequest{Kind: domain.OrderWorks, Target: &target})
+	return string(body)
+}
+
 func TestWhoMayCallWhat(t *testing.T) {
 	s := newSite(t)
 	for _, c := range []struct {
@@ -91,6 +104,15 @@ func TestWhoMayCallWhat(t *testing.T) {
 		{"POST", "/orders", `{"kind":"restore_vigil"}`, 400, 400},
 		{"POST", "/orders", `{"kind":"choose_course","planet":"e","stop":0,"by":"someone@else"}`, 400, 400},
 		{"POST", "/admin/orders", `{"kind":"leave_now"}`, 403, 400},
+		{"POST", "/orders", works(plan("C")), 202, 202},
+		{"POST", "/orders", works(plan("Z")), 400, 400},
+		{"POST", "/orders", works(plan("#")), 400, 400},
+		{"POST", "/orders", `{"kind":"order_works","target":null}`, 400, 400},
+		{"POST", "/orders", `{"kind":"order_works","target":{"width":80,"depth":48,"rows":[]}}`, 400, 400},
+		{"POST", "/orders", works(plan("C")) + strings.Repeat(" ", maxOrder), 202, 202}, // what follows is not read
+		{"POST", "/orders", strings.Repeat(" ", maxOrder) + works(plan("C")), 400, 400},
+		{"POST", "/admin/orders", works(plan("C")), 403, 400},
+		{"POST", "/admin/orders", strings.Repeat(" ", maxBody) + `{"kind":"lift_vigil"}`, 403, 400},
 		{"GET", "/admin/live", "", 403, 200},
 		{"GET", "/admin/journal", "", 403, 200},
 		{"GET", "/admin/journal?before=9&choices=1", "", 403, 200},
@@ -200,6 +222,34 @@ func TestPlayersSeeTheCourseButNeverWhoSetIt(t *testing.T) {
 	}
 	if e := events[0]; e.Kind != domain.CourseChosen || e.Why != domain.ByPlayer || e.By != "admin@example.com" || *e.Planet != domain.PlanetE {
 		t.Errorf("an admin who plays is a player: %+v", e)
+	}
+}
+
+func TestAPlayerOrdersWorks(t *testing.T) {
+	s := newSite(t)
+	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
+	var welcome application.Welcome
+	message(t, stream, &welcome)
+	if welcome.Target.Width != 80 || len(welcome.Target.Rows) != 48 {
+		t.Errorf("welcome: %+v", welcome.Target)
+	}
+	body := works(plan("C"))
+	if len(body) <= maxBody || s.call("player", "POST", "/orders", body).StatusCode != 202 {
+		t.Errorf("a plan of %d bytes is not taken", len(body))
+	}
+	s.world.Advance(start.Add(time.Second))
+	var news json.RawMessage
+	message(t, stream, &news)
+	var read application.News
+	if err := json.Unmarshal(news, &read); err != nil || read.Target == nil || read.Target.Rows[24] != plan("C").Rows[24] || read.Seen.Works == nil || read.Seen.Works.Left != 10 || strings.Contains(string(news), "@") {
+		t.Errorf("all see it, and not who asked: %s, %v", news, err)
+	}
+	var events []json.RawMessage
+	if err := json.NewDecoder(s.call("admin", "GET", "/admin/journal", "").Body).Decode(&events); err != nil {
+		t.Fatal(err)
+	}
+	if e := string(events[0]); !strings.Contains(e, `"cells":10`) || !strings.Contains(e, "player@example.com") || strings.Contains(e, "rows") {
+		t.Errorf("the journal of the admins: %s", e)
 	}
 }
 

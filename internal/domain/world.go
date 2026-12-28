@@ -12,7 +12,9 @@ type World struct {
 	// Watched is true while a player looks at the world. An admin never counts.
 	Watched bool  `json:"watched"`
 	Vigil   Vigil `json:"vigil"`
-	Deck    Deck  `json:"deck"`
+	// Deck is the one people walk on, and Target what those aboard are to make of it: the same, but during the works.
+	Deck   Deck `json:"deck"`
+	Target Deck `json:"target"`
 	// Crew is everyone aboard, always in the same order.
 	Crew []Person `json:"crew"`
 	// System is the one the ark is in: the planets below are its own.
@@ -46,6 +48,8 @@ type Order struct {
 	Speed Speed
 	// System is the one to reach, for PrepareJump.
 	System System
+	// Target is the plan wanted, whole, for OrderWorks.
+	Target Deck
 }
 
 // OrderKind names what is asked.
@@ -61,12 +65,13 @@ const (
 	DropCourse   OrderKind = "drop_course"
 	LeaveNow     OrderKind = "leave_now"
 	SetSpeed     OrderKind = "set_speed"
+	OrderWorks   OrderKind = "order_works"
 )
 
 // Who may ask for what: nobody asks for the orders of the others.
 var (
 	AdminOrders  = []OrderKind{LiftVigil, RestoreVigil}
-	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed, PrepareJump, CallOffJump}
+	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed, PrepareJump, CallOffJump, OrderWorks}
 )
 
 // Input is all that comes from outside during a tick.
@@ -77,7 +82,8 @@ type Input struct {
 
 // NewWorld starts a world. The Vigil guards it: the first look finds it safe.
 func NewWorld(seed uint64) (World, []Event) {
-	t := turn{World: Moor(Board(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: FirstDeck()}))}
+	deck := FirstDeck()
+	t := turn{World: Moor(Board(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: deck, Target: deck}))}
 	t.tell(WorldBorn, ByTime, "")
 	return t.World, t.events
 }
@@ -141,6 +147,8 @@ func (t *turn) obey(order Order) {
 		t.prepareJump(order)
 	case CallOffJump:
 		t.callOffJump(order)
+	case OrderWorks:
+		t.order(order)
 	default:
 		panic(fmt.Sprintf("domain: unknown order %q", order.Kind)) // refused before, see AdminOrders and PlayerOrders
 	}

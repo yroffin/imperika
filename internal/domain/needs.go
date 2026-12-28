@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 const (
 	// NeedPoint is a point of hunger or of fatigue, and MoralePoint one of morale, in what is counted at each tick:
 	// whole numbers, so that nothing is lost in rounding.
@@ -39,10 +41,11 @@ const (
 	Walks  Activity = "walks"
 	Eats   Activity = "eats"
 	Sleeps Activity = "sleeps"
+	Works  Activity = "works"
 )
 
 // Activities lists them all.
-var Activities = []Activity{Stays, Walks, Eats, Sleeps}
+var Activities = []Activity{Stays, Walks, Eats, Sleeps, Works}
 
 // Needs is what a human lacks, or not. A robot has none.
 type Needs struct {
@@ -114,23 +117,25 @@ func (t *turn) feel(p *Person) {
 	}
 }
 
-// humans counts those who are in a room without walking, but for one.
+// humans counts those who are in a room and neither walk nor work, but for one.
 func (t *turn) humans(room Place, but *Person) (count int) {
 	for i := range t.Crew {
-		if p := &t.Crew[i]; p != but && p.Who.Human() && !p.Walking() && p.Room == room {
+		if p := &t.Crew[i]; p != but && p.Who.Human() && !p.Walking() && p.Task != Works && p.Room == room {
 			count++
 		}
 	}
 	return count
 }
 
-// finish ends a meal or a sleep.
+// finish ends a meal, a sleep or a work.
 func (t *turn) finish(p *Person) {
 	switch p.Task {
 	case Eats:
 		p.Needs.Hunger = 0
 	case Sleeps:
 		p.Needs.Fatigue = 0
+	case Works:
+		p.Site, p.Making = Cell{}, ""
 	default:
 		return
 	}
@@ -145,15 +150,21 @@ func (t *turn) seeTo(p *Person) bool {
 	if !p.Needs.Lonely {
 		return false
 	}
-	fullest, most := p.Room, t.humans(p.Room, p)
+	here := t.Deck.Under(p.At)
+	fullest, most := here, t.humans(here, p)
 	for _, room := range Rooms {
 		if count := t.humans(room, p); count > most {
 			fullest, most = room, count
 		}
 	}
-	if fullest == p.Room {
-		p.Left = t.stay()
-		return true
+	if fullest == here {
+		if t.differs(p.At) && !t.hasFree(here, true) || !slices.Contains(Rooms, here) {
+			return false // nobody waits for company where they cannot stay
+		}
+		if !t.differs(p.At) {
+			p.Left = t.stay()
+			return true
+		}
 	}
 	return t.goTo(p, fullest, ByMorale, "")
 }

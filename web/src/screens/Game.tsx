@@ -66,7 +66,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
-      const { live: { seen, sky, crew, connected }, chosen } = last.current
+      const { live: { seen, sky, deck, crew, connected }, chosen } = last.current
+      if (deck) view.build(deck)
       if (seen) {
         view.show(seen, sky, crew, chosen, portrait.current, name.current, connected, Math.max(0, now - before) / 1000)
         if (looks.current && sky && seen.voyage) view.look(looks.current === 'sun' ? 'sun' : seen.voyage.planet, sky, Array.from(document.querySelectorAll('.panel, .help'), (panel) => panel.getBoundingClientRect()))
@@ -79,7 +80,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
       cancelAnimationFrame(request)
       view.dispose()
     }
-  }, [deck === null]) // the plan of the ship does not change yet: a new welcome must not build the view again
+  }, [deck === null]) // the view follows the deck by itself: neither a cell built nor a new welcome may make it again
 
   const person = live.crew.find(({ who }) => keyOf(who) === chosen)
   return (
@@ -103,6 +104,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
               {seen.jump.to && <span>{t.jump(seen.jump)}</span>}
             </button>
           )}
+          {seen?.works && connected && <span className="figures">{t.works(seen.works)}</span>}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
         {courseOpen && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} onLook={look} onClose={closeCourse} onRefused={onRefused} />}
@@ -123,7 +125,7 @@ function Person({ person, suit, portrait }: { person: SeenPerson; suit: number |
       <dl>
         <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person.doing)}</dd>
         <dt>{t.crew.where}</dt><dd>{t.crew.place(person.place)}</dd>
-        {person.doing === 'walks' && <><dt>{t.crew.towards}</dt><dd>{t.crew.place(person.room)}</dd></>}
+        {person.doing === 'walks' && <><dt>{t.crew.towards}</dt><dd>{person.room ? t.crew.place(person.room) : t.crew.site}</dd></>}
         <dt>{t.crew.since}</dt><dd className="figures">{t.time(person.since)}</dd>
         {person.needs && (
           <>

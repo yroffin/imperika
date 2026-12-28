@@ -22,7 +22,7 @@ it('sees a whole body in any frame, and a robot as large as a human', () => {
   expect(share(ROBOT)).toBeCloseTo(share(HUMAN))
 })
 
-const person = (who: SeenPerson['who'], x: number): SeenPerson => ({ who, doing: 'stays', room: 'engines', place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 0 }, walked: [], needs: null })
+const person = (who: SeenPerson['who'], x: number): SeenPerson => ({ who, doing: 'stays', room: 'engines', site: null, place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 0 }, walked: [], needs: null })
 const people = [person({ name: '', robot: 1 }, 0), person({ name: 'Anouk', robot: 0 }, 1), person({ name: '', robot: 2 }, 2), person({ name: 'Basile', robot: 0 }, 3), person({ name: 'Dario', robot: 0 }, 4)]
 
 function studio() {

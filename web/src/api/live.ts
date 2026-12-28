@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { pb, routes, sayPresent } from './client'
 import type { Deck, KnownSpeed, KnownSystem, News, Seen, SeenPerson, SeenSky } from './contract'
 import { follow as followCrew } from './crew'
+import { rebuilt } from './deck'
 import { waitAfter } from '../retry'
 import { reader } from './stream'
 
@@ -11,6 +12,7 @@ const PRESENCE_EVERY_MS = 10_000
 export interface Live {
   /** The last world seen, null before the first welcome. */
   seen: Seen | null
+  /** As it is now, the same one until something is built. */
   deck: Deck | null
   /** What never changes of the systems, all of them. */
   systems: readonly KnownSystem[]
@@ -63,7 +65,7 @@ export function useLive({ as, ...options }: Options): Live {
             calls.current.onWelcome?.()
           } else {
             const news = message.data
-            setLive((last) => ({ ...last, seen: news.seen, sky: news.sky, crew: followCrew(last.crew, news.crew) }))
+            setLive((last) => ({ ...last, seen: news.seen, sky: news.sky, deck: last.deck && rebuilt(last.deck, news.built), crew: followCrew(last.crew, news.crew) }))
             calls.current.onNews?.(news)
           }
         }

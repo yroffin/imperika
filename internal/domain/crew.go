@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Who lives aboard (ADR 0007): humans with a name, robots with a number.
 const robots = 24
@@ -18,7 +21,7 @@ const (
 )
 
 // Rooms lists the places one chooses to go to.
-var Rooms = []Place{Dormitory, Greenhouse, Infirmary, Engines}
+var Rooms = []Place{Dormitory, Greenhouse, Infirmary, Engines, Common}
 
 // Who tells someone from the others: a name for a human, a number from 1 for a robot.
 type Who struct {
@@ -33,7 +36,7 @@ func (w Who) Human() bool { return w.Name != "" }
 type Person struct {
 	Who Who  `json:"who"`
 	At  Cell `json:"at"`
-	// Room is where they stay, or where they walk to.
+	// Room is where they stay, or where they walk to. It is empty on the way to a work.
 	Room Place `json:"room"`
 	// Path is the cells left to walk, nil once there. Copies of the world share it: never write in it.
 	Path []Cell `json:"path"`
@@ -46,9 +49,13 @@ type Person struct {
 	Left int `json:"left"`
 	// Since is the tick when they started to walk, or to stay.
 	Since int64 `json:"since"`
-	// Task is Eats or Sleeps for who does it, or walks to where they will. It is empty for a free stay.
-	Task  Activity `json:"task"`
-	Needs Needs    `json:"needs"`
+	// Task is Eats, Sleeps or Works for who does it, or walks to where they will. It is empty for a free stay.
+	Task Activity `json:"task"`
+	// Site is the cell they work on, or are on their way to, and Making what they make there, empty when they take away
+	// what is there. Both are only for Works.
+	Site   Cell  `json:"site"`
+	Making Place `json:"making"`
+	Needs  Needs `json:"needs"`
 }
 
 // Walking tells whether they are on their way.
@@ -80,18 +87,19 @@ func Board(w World) World {
 		return w
 	}
 	t := turn{World: w}
+	rooms := slices.DeleteFunc(slices.Clone(Rooms), func(room Place) bool { return t.Deck.count(room) == 0 })
 	for _, name := range names {
-		t.board(Who{Name: name})
+		t.board(Who{Name: name}, rooms)
 	}
 	for number := range robots {
-		t.board(Who{Robot: number + 1})
+		t.board(Who{Robot: number + 1}, rooms)
 	}
 	t.giveNeeds()
 	return t.World
 }
 
-func (t *turn) board(who Who) {
-	room := Rooms[t.draw(len(Rooms))]
+func (t *turn) board(who Who, rooms []Place) {
+	room := rooms[t.draw(len(rooms))]
 	at, ok := t.freeCell(room)
 	if !ok {
 		panic("domain: no place for everyone aboard") // the first deck is tested
@@ -99,7 +107,7 @@ func (t *turn) board(who Who) {
 	t.Crew = append(t.Crew, Person{Who: who, At: at, Room: room, Left: 1 + t.draw(t.stay()), Since: t.Tick})
 }
 
-// live makes everyone aboard walk, stay, or choose another room.
+// live makes everyone aboard walk, stay, work, or choose what to do next.
 func (t *turn) live() {
 	t.Crew = slices.Clone(t.Crew)
 	var walkers []*Person
@@ -109,17 +117,25 @@ func (t *turn) live() {
 		if p.Who.Human() {
 			t.feel(p)
 		}
+		if p.Task == Works && !t.useful(p) {
+			p.Path, p.Blocked = nil, 0
+			t.release(p, ByTime)
+			continue
+		}
 		if p.Walking() {
 			p.Walked = make([]Cell, 0, CellsPerTick)
 			walkers = append(walkers, p)
 			continue
 		}
 		p.Left--
-		if p.Left <= 0 {
-			t.finish(p)
-			if !t.seeTo(p) {
-				t.choose(p)
-			}
+		switch {
+		case p.Task == "" && t.differs(p.At):
+			t.release(p, ByWorks)
+		case p.Left > 0:
+		case p.Task == Works && !t.change(p):
+			p.Left = 1 // someone is on the cell
+		default:
+			t.release(p, ByTime)
 		}
 	}
 	// One step each in turn, and not a whole tick each, or they would meet between two cells.
@@ -129,6 +145,22 @@ func (t *turn) live() {
 				t.step(p)
 			}
 		}
+	}
+}
+
+// release ends what someone does, and finds them what to do next: their needs first, then the company they lack, then the
+// works, then another room, for the cause given.
+func (t *turn) release(p *Person, why Cause) {
+	worked := p.Task == Works
+	t.finish(p)
+	switch {
+	case t.seeTo(p):
+	case t.takeWork(p):
+		if !worked {
+			t.record(Event{Kind: WorkTaken, Why: ByWorks, Who: p.Who})
+		}
+	default:
+		t.choose(p, why)
 	}
 }
 
@@ -154,7 +186,12 @@ func (t *turn) step(p *Person) {
 
 // settle starts what they came to do. A need that came on the way does not wait for the end of a free stay.
 func (t *turn) settle(p *Person) {
+	p.Room = t.Deck.Under(p.At)
 	switch {
+	case p.Task == Works && p.Making == "":
+		p.Left = AwayLasts
+	case p.Task == Works:
+		p.Left = MakeLasts
 	case p.Task == Eats:
 		p.Left = MealLasts
 	case p.Task == Sleeps:
@@ -187,22 +224,22 @@ func (t *turn) others(p *Person) []Cell {
 }
 
 // choose sends someone to another room. When there is none to go to, they stay a while more.
-func (t *turn) choose(p *Person) {
+func (t *turn) choose(p *Person, why Cause) {
 	var others []Place
 	for _, room := range Rooms {
-		if room != p.Room && t.Deck.count(room) > 0 {
+		if room != t.Deck.Under(p.At) && t.hasFree(room, false) {
 			others = append(others, room)
 		}
 	}
-	if len(others) == 0 || !t.goTo(p, others[t.draw(len(others))], ByTime, "") {
-		p.Left = t.stay()
+	if len(others) == 0 || !t.goTo(p, others[t.draw(len(others))], why, "") {
+		p.Room, p.Left = t.Deck.Under(p.At), t.stay()
 	}
 }
 
-// goTo sends someone to a room, for a task or a free stay. In that room already, they start on their cell. It is
-// false when there is no way.
+// goTo sends someone to a room, for a task or a free stay. In that room already, they start on their cell, unless it is
+// to be changed and another one is not. It is false when there is no way.
 func (t *turn) goTo(p *Person, room Place, why Cause, task Activity) bool {
-	if room == p.Room {
+	if room == t.Deck.Under(p.At) && !(t.differs(p.At) && t.hasFree(room, true)) {
 		p.Task, p.Since = task, t.Tick
 		t.settle(p)
 	} else {
@@ -220,20 +257,47 @@ func (t *turn) goTo(p *Person, room Place, why Cause, task Activity) bool {
 	return true
 }
 
-// freeCell draws a cell of a room where nobody stands nor will.
+// freeCell draws a cell of a room where nobody stands nor will, nor works. One that is to be changed is only taken when
+// there is no other.
 func (t *turn) freeCell(room Place) (Cell, bool) {
 	cells := t.Deck.cells(room)
 	if len(cells) == 0 {
 		return Cell{}, false
 	}
 	first := t.draw(len(cells))
-	for i := range cells {
-		cell := cells[(first+i)%len(cells)]
-		if !slices.ContainsFunc(t.Crew, func(p Person) bool { return p.stop() == cell }) {
-			return cell, true
+	for _, lasting := range []bool{true, false} {
+		for i := range cells {
+			if cell := cells[(first+i)%len(cells)]; t.free(cell, lasting) {
+				return cell, true
+			}
 		}
 	}
 	return Cell{}, false
+}
+
+// hasFree tells whether a room has such a cell. A lasting one is not to be changed.
+func (t *turn) hasFree(room Place, lasting bool) bool {
+	sign := room.sign()
+	for z, row := range t.Deck.Rows {
+		for x := strings.IndexByte(row, sign); x >= 0 && x < len(row); x++ {
+			if row[x] == sign && t.free(Cell{x, z}, lasting) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (t *turn) free(cell Cell, lasting bool) bool {
+	if lasting && t.differs(cell) {
+		return false
+	}
+	for i := range t.Crew {
+		if p := &t.Crew[i]; p.stop() == cell || p.Task == Works && p.Site == cell {
+			return false
+		}
+	}
+	return true
 }
 
 func (t *turn) stay() int { return ShortestStay + t.draw(LongestStay-ShortestStay+1) }

@@ -12,6 +12,9 @@ export const SIGNS: Readonly<Record<string, Place>> = {
   'G': 'greenhouse',
   'I': 'infirmary',
   'E': 'engines',
+  'H': 'hull',
+  'C': 'common',
+  'P': 'brig',
 }
 
 export interface Me {
@@ -74,6 +77,11 @@ export interface SeenJump {
   readonly open: readonly System[]
 }
 
+export interface SeenWorks {
+  readonly left: number
+  readonly hands: number
+}
+
 export interface Seen {
   readonly tick: number
   readonly time: ShipTime
@@ -83,6 +91,7 @@ export interface Seen {
   readonly voyage: SeenVoyage | null
   readonly course: SeenCourse
   readonly jump: SeenJump
+  readonly works: SeenWorks | null
 }
 
 export interface Deck {
@@ -140,9 +149,9 @@ export interface Who {
   readonly robot: number
 }
 
-export type Activity = 'stays' | 'walks' | 'eats' | 'sleeps'
+export type Activity = 'stays' | 'walks' | 'eats' | 'sleeps' | 'works'
 
-export type Place = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines'
+export type Place = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines' | 'hull' | 'common' | 'brig'
 
 export interface Cell {
   readonly x: number
@@ -158,7 +167,8 @@ export interface SeenNeeds {
 export interface SeenPerson {
   readonly who: Who
   readonly doing: Activity
-  readonly room: Place
+  readonly room: Place | null
+  readonly site: Cell | null
   readonly place: Place
   readonly since: ShipTime
   readonly at: Cell
@@ -169,15 +179,16 @@ export interface SeenPerson {
 export interface Welcome {
   readonly seen: Seen
   readonly deck: Deck
+  readonly target: Deck
   readonly systems: readonly KnownSystem[]
   readonly speeds: readonly KnownSpeed[]
   readonly sky: SeenSky | null
   readonly crew: readonly SeenPerson[]
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken'
 
-export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company'
+export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company' | 'works'
 
 export interface Choice {
   readonly who: Who
@@ -195,6 +206,14 @@ export interface Told {
   readonly planet: Planet | null
   readonly system: System | null
   readonly speed: Speed | null
+  readonly cells: number | null
+}
+
+export interface Strip {
+  readonly x: number
+  readonly z: number
+  readonly long: number
+  readonly as: Place
 }
 
 export interface News {
@@ -202,6 +221,8 @@ export interface News {
   readonly sky: SeenSky | null
   readonly events: readonly Told[]
   readonly crew: readonly SeenPerson[]
+  readonly built: readonly Strip[]
+  readonly target: Deck | null
 }
 
 export interface Count {
@@ -216,18 +237,19 @@ export interface Forecast {
   readonly counts: readonly Count[]
 }
 
-export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump'
+export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump' | 'order_works'
 
 export interface OrderRequest {
   readonly kind: OrderKind
 }
 
-export interface CourseRequest {
+export interface DecisionRequest {
   readonly kind: OrderKind
   readonly planet: Planet | null
   readonly stop: number
   readonly speed: Speed | null
   readonly system: System | null
+  readonly target: Deck | null
 }
 
 export interface ForecastRequest {

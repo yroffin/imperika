@@ -1,5 +1,5 @@
 import PocketBase, { ClientResponseError } from 'pocketbase'
-import type { CourseRequest, Forecast, ForecastRequest, Me, OrderKind, OrderRequest, Told } from './contract'
+import type { DecisionRequest, Forecast, ForecastRequest, Me, OrderKind, OrderRequest, Told } from './contract'
 
 export const pb = new PocketBase('/')
 pb.autoCancellation(false)
@@ -16,10 +16,10 @@ export const fetchMe = () => get<Me>('/me')
 /** Tells the world that a player is watching. The server forgets it after 30 seconds. */
 export const sayPresent = () => post<void>('/presence')
 
-/** The latest events under a number, the last one first, with the choices of a room or without. */
+/** The latest events under a number, the last one first, with the choices of a room or of a work, or without. */
 export const fetchJournal = (choices: boolean, before?: number) =>
   get<Told[]>('/admin/journal', { ...(choices && { choices: '1' }), ...(before !== undefined && { before: String(before) }) })
 export const sendOrder = (kind: OrderKind) => post<void>('/admin/orders', { kind } satisfies OrderRequest)
-/** What a player decides about the course. */
-export const decide = (request: CourseRequest) => post<void>('/orders', request)
+/** What a player decides. */
+export const decide = (request: DecisionRequest) => post<void>('/orders', request)
 export const fetchForecast = (days: number) => post<Forecast>('/admin/forecast', { days } satisfies ForecastRequest)
