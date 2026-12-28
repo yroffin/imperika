@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
-import type { CourseRequest, KnownPlanet, KnownSpeed, Seen } from '../api/contract'
+import type { CourseRequest, KnownSpeed, KnownSystem, Seen } from '../api/contract'
 import { t } from '../i18n'
 
 /** Where the ark goes next (ADR 0025). The server says what may be done: a choice shows once it has it. */
-export function Course({ seen, planets, speeds, onLook, onClose, onRefused }: {
+export function Course({ seen, system, speeds, onLook, onClose, onRefused }: {
   seen: Seen
-  planets: readonly KnownPlanet[]
+  /** The one the ark is in. */
+  system: KnownSystem
   speeds: readonly KnownSpeed[]
   onLook: () => void
   onClose: () => void
@@ -36,14 +37,14 @@ export function Course({ seen, planets, speeds, onLook, onClose, onRefused }: {
       </div>
       <p className="quiet figures">{t.course.throttled(course)}</p>
       <ul>
-        {planets.map((known) => {
+        {system.planets.map((known) => {
           const { planet } = known
           const [here, chosen] = [voyage.planet === planet, course.next === planet]
           return (
             <li key={planet}>
               <button type="button" aria-pressed={chosen} disabled={!course.open.includes(planet)} onClick={() => send('choose_course', planet)}>
-                <span className="ball" style={{ background: `var(--color-planet-${planet})` }} />
-                <span className="known"><strong>{t.planet(planet)}</strong><span className="quiet">{t.course.size(known)}, {t.course.rank(known)}</span></span>
+                <span className="ball" style={{ background: `var(--color-planet-${system.system}-${planet})` }} />
+                <span className="known"><strong>{t.planet(system.system, planet)}</strong><span className="quiet">{t.course.size(known)}, {t.course.rank(known)}</span></span>
                 <span className="state">{here ? (voyage.left === null ? t.course.here : t.course.towards) : chosen ? t.course.chosen : ''}</span>
               </button>
             </li>

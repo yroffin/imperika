@@ -4,7 +4,7 @@ import { Drift, NUMBERS } from './drift'
 
 const direction = (angle: number): Direction => ({ x: Math.cos(angle), y: 0, z: Math.sin(angle) })
 const sky = (bow: number, bound: number, at: number): SeenSky => ({
-  bow, bound, star: { at: direction(at), radius: 0.02, far: 0.1 },
+  system: 'hd110067', bow, bound, star: { at: direction(at), radius: 0.02, far: 0.1 },
   planets: (['b', 'c', 'd', 'e', 'f', 'g'] as const).map((planet, i) => ({ planet, body: { at: direction(at + i), radius: 0.01 * i, far: 0.2 }, light: direction(i) })),
 })
 const angleOf = (drift: Drift, body: number) => Math.atan2(drift.shown[body * NUMBERS + 2] ?? NaN, drift.shown[body * NUMBERS] ?? NaN)
@@ -35,6 +35,14 @@ it('puts all in place after missed ticks', () => {
   drift.follow(1, sky(0, 0, 0), false)
   drift.follow(9, sky(1, 1, 0.5), false)
   expect([drift.bow, angleOf(drift, 0)]).toEqual([1, expect.closeTo(0.5)])
+})
+it('puts all in place in another system, even at the next tick', () => {
+  const drift = new Drift()
+  expect(drift.system).toBeNull()
+  drift.follow(1, sky(0, 0, 0), false)
+  const other = sky(1, 1, 0.5)
+  drift.follow(2, { ...other, system: 'hd136352', planets: other.planets.slice(0, 3) }, false)
+  expect([drift.system, drift.bow, angleOf(drift, 0)]).toEqual(['hd136352', 1, expect.closeTo(0.5)])
 })
 it('turns at once with reduced motion', () => {
   const drift = new Drift()

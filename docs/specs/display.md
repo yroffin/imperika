@@ -10,8 +10,8 @@
   half as fast when it is slow, twice as fast when it is fast, 8 times when it is ultra. The pace changes gently, in about 2 seconds. They never cross the ship nor the Vigil. They also go by above the ship, but one only sees those from under
   the floor: none passes between the eye and the deck. They only go by during a voyage: beside a planet, they
   are still. Nothing goes by with reduced motion, nor while the link is lost.
-- **Sky**: the real stars that a naked eye would see from the star HD 110067, 105 light-years from the Sun. The Sun is
-  too faint to be among them. The brighter a star, the larger and brighter it is drawn, from blue to orange, white when its
+- **Sky**: the real stars that a naked eye would see from the system of the ark, without its own star. The Sun is too faint to be among them from
+  HD 110067, and a faint star from HD 136352. The brighter a star, the larger and brighter it is drawn, from blue to orange, white when its
   tint is unknown. The sky turns with the camera, and when the bow of the ark turns. The deck shows without waiting for it: until it is
   there, the background is plain. If it cannot be loaded, the page tries again as it does for the link, without a message.
 - **Star and planets**: seen from where the ark is, in front of the stars, at their true sizes, but never smaller than a bright
@@ -20,7 +20,7 @@
   grows as the ark comes, and shrinks as it leaves.
 - The star and the far planets are at the horizon: one sees them by tilting the view close to the floor, and the planet to reach
   by looking towards the bow.
-- The six planets look different, and always the same. How the real ones look is not known. Each has a lit side, towards
+- The planets of all the systems look different, and always the same. How the real ones look is not known. Each has a lit side, towards
   its star, and a dark one, which can still be told from the sky. The light on the deck does not change.
 - The star, the planets and the sky slide from one tick to the next. With reduced motion, they go there at once, and the bow turns at
   once at the departure. When the page opens, comes back or misses ticks, they are put where they are.
@@ -71,7 +71,7 @@
 - **Panels**: name and version on the left; day, hour and Vigil on the right, with the time left before it comes
   or goes; there too, the planet the ark is beside, or the one it goes to and the time left, in real time as for the Vigil, and the planet chosen for the
   next departure; the keys at the bottom.
-- **Course**: a click on the voyage, in the panel at the top, opens it. It shows the six planets, from the closest to the star: colour,
+- **Course**: a click on the voyage, in the panel at the top, opens it. It shows the planets of the system, from the closest to the star: colour,
   name, size compared to the Earth, rank; where the ark is or goes; the one chosen; the time before the departure. One chooses
   a planet, or takes the choice back. "Leave now" says why when it is not possible: a voyage is under way, no planet is chosen, or how long
   to wait. The page shows a choice once the server has it, and says so when an order could not be sent.

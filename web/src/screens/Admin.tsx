@@ -96,8 +96,8 @@ function Now({ seen }: { seen: Seen }) {
         <dt>{t.admin.tick}</dt><dd className="figures">{t.admin.tickValue(seen.tick)}</dd>
         <dt>{t.admin.players}</dt><dd>{t.admin.watched(seen.watched)}</dd>
         <dt>{t.admin.vigil}</dt><dd className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</dd>
-        <dt>{t.admin.voyage}</dt><dd className="figures">{t.voyage(seen.voyage)}</dd>
-        <dt>{t.admin.next}</dt><dd>{seen.course.next ? t.planet(seen.course.next) : t.admin.noNext}</dd>
+        <dt>{t.admin.voyage}</dt><dd className="figures">{t.voyage(seen.system, seen.voyage)}</dd>
+        <dt>{t.admin.next}</dt><dd>{seen.course.next ? t.planet(seen.system, seen.course.next) : t.admin.noNext}</dd>
         <dt>{t.course.speed}</dt><dd>{t.course.speeds[seen.course.speed]}</dd>
       </dl>
     </section>

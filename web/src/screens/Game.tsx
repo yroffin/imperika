@@ -80,11 +80,12 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
   }, [deck === null]) // the plan of the ship does not change yet: a new welcome must not build the view again
 
+  const system = live.systems.find((known) => known.system === seen?.system)
   const person = live.crew.find(({ who }) => keyOf(who) === chosen)
   return (
     <>
       <canvas ref={canvas} className="view" />
-      <div ref={name} className="planet-name">{named && t.planet(named)}</div>
+      <div ref={name} className="planet-name">{named && seen && t.planet(seen.system, named)}</div>
       <div className="hud">
         <div className="panel">
           <h1>{t.title}</h1>
@@ -97,13 +98,13 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {seen && connected && (
             <button ref={voyage} type="button" className="voyage figures" aria-expanded={courseOpen} title={t.course.open}
               onClick={() => { setChosen(null); setCourseOpen(!courseOpen) }}>
-              <span>{t.voyage(seen.voyage)}</span>
-              {seen.course.next && <span>{t.next(seen.course.next)}</span>}
+              <span>{t.voyage(seen.system, seen.voyage)}</span>
+              {seen.course.next && <span>{t.next(seen.system, seen.course.next)}</span>}
             </button>
           )}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
-        {courseOpen && seen && <Course seen={seen} planets={live.planets} speeds={live.speeds} onLook={look} onClose={closeCourse} onRefused={onRefused} />}
+        {courseOpen && seen && system && <Course seen={seen} system={system} speeds={live.speeds} onLook={look} onClose={closeCourse} onRefused={onRefused} />}
         {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{t.help}</p>}
       </div>

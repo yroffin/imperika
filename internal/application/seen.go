@@ -10,9 +10,11 @@ type Seen struct {
 	Time  domain.ShipTime `json:"time"`
 	Vigil SeenVigil       `json:"vigil"`
 	// Watched is true while a player looks.
-	Watched bool       `json:"watched"`
-	Voyage  SeenVoyage `json:"voyage"`
-	Course  SeenCourse `json:"course"`
+	Watched bool `json:"watched"`
+	// System is the one the ark is in.
+	System domain.System `json:"system"`
+	Voyage SeenVoyage    `json:"voyage"`
+	Course SeenCourse    `json:"course"`
 }
 
 // SeenCourse is where the ark goes next, and what a player may do about it. It never tells who chose.
@@ -47,6 +49,17 @@ type KnownSpeed struct {
 	Lasts int `json:"lasts"`
 }
 
+// KnownSystem is what never changes of a system.
+type KnownSystem struct {
+	System domain.System `json:"system"`
+	// LightYears is its distance to the Sun.
+	LightYears float64 `json:"lightYears"`
+	// SunSeen tells whether a naked eye sees the Sun from there.
+	SunSeen bool `json:"sunSeen"`
+	// Planets goes from the closest to the star to the farthest.
+	Planets []KnownPlanet `json:"planets"`
+}
+
 // KnownPlanet is what never changes of a planet.
 type KnownPlanet struct {
 	Planet domain.Planet `json:"planet"`
@@ -78,8 +91,8 @@ type SeenVigil struct {
 type Welcome struct {
 	Seen Seen        `json:"seen"`
 	Deck domain.Deck `json:"deck"`
-	// Planets goes from the closest to the star to the farthest.
-	Planets []KnownPlanet `json:"planets"`
+	// Systems are all of them, not only the one the ark is in.
+	Systems []KnownSystem `json:"systems"`
 	// Speeds goes from the slowest to the fastest.
 	Speeds []KnownSpeed `json:"speeds"`
 	Sky    SeenSky      `json:"sky"`
@@ -174,6 +187,8 @@ type Told struct {
 	Who *domain.Who `json:"who"`
 	// Planet is the one left, reached, chosen or no longer chosen, null for the rest.
 	Planet *domain.Planet `json:"planet"`
+	// System is the one of the planet, null without one.
+	System *domain.System `json:"system"`
 	// Speed is the one chosen, null for the rest.
 	Speed *domain.Speed `json:"speed"`
 }
@@ -194,7 +209,7 @@ func tell(events []domain.Event) []Told {
 		case domain.MoraleLow, domain.MoraleBack:
 			out[i].Who = &e.Who
 		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped:
-			out[i].Planet = &e.Planet
+			out[i].Planet, out[i].System = &e.Planet, &e.System
 		case domain.SpeedSet:
 			out[i].Speed = &e.Speed
 		}
@@ -247,7 +262,7 @@ func seeCourse(w domain.World) SeenCourse {
 
 func see(w domain.World) Seen {
 	seen := Seen{Tick: w.Tick, Time: domain.TimeAt(w.Tick), Watched: w.Watched,
-		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, Voyage: SeenVoyage{Planet: w.Voyage.To}, Course: seeCourse(w)}
+		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, System: w.System, Voyage: SeenVoyage{Planet: w.Voyage.To}, Course: seeCourse(w)}
 	if w.UnderWay() {
 		arrives := int(w.Voyage.Arrives - w.Tick)
 		seen.Voyage.Left = &arrives

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { Color, type InstancedBufferGeometry, type InterleavedBufferAttribute, Mesh, PerspectiveCamera, Vector3 } from 'three'
 import { expect, it } from 'vitest'
-import type { SeenSky } from '../api/contract'
+import type { Planet, SeenBody, SeenSky, System } from '../api/contract'
 import { aim } from './camera'
 import { Drift, NUMBERS } from './drift'
 import { frameDeck } from './framing'
@@ -15,25 +15,56 @@ const paint = (name: string) => {
   return new Color(value)
 }
 
-it('draws the star and six planets that all look different in one draw call, without a picture', () => {
-  const { mesh } = new Planets(paint)
-  expect(mesh).toBeInstanceOf(Mesh)
-  expect(mesh.children).toHaveLength(0)
-  const geometry = mesh.geometry as InstancedBufferGeometry
-  expect(geometry.instanceCount).toBe(7)
-  const [cloud, band, looks] = ['cloud', 'band', 'looks'].map((name) => geometry.getAttribute(name))
-  const dressed = Array.from({ length: 7 }, (_, i) => [cloud, band, looks].map((one) => [one?.getX(i), one?.getY(i), one?.getZ(i)].join()).join())
-  expect(new Set(dressed).size).toBe(7)
-  expect(new Set(dressed.map((one) => one.split(',').slice(0, 3).join())).size).toBe(7) // by their colour already
+const skyOf = (system: System, letters: readonly Planet[], body: SeenBody): SeenSky => ({
+  system, bow: 0, bound: 0, star: { ...body, far: 0.1 }, planets: letters.map((planet) => ({ planet, body, light: { x: 1, y: 0, z: 0 } })),
+})
+const systems = [['hd110067', ['b', 'c', 'd', 'e', 'f', 'g']], ['hd136352', ['b', 'c', 'd']]] as const
+const below: SeenBody = { at: { x: 0, y: -1, z: 0 }, radius: 0.08, far: 0.001 }
+
+it('draws each star and its planets, that all look different, in one draw call, without a picture', () => {
+  const planets = new Planets(paint)
+  const { mesh } = planets
+  const colours: Color[] = []
+  systems.forEach(([system, letters], at) => {
+    const drift = new Drift()
+    drift.follow(at, skyOf(system, letters, below), false)
+    planets.show(drift, 0.001)
+    expect(mesh).toBeInstanceOf(Mesh)
+    expect(mesh.children).toHaveLength(0)
+    const geometry = mesh.geometry as InstancedBufferGeometry
+    expect(geometry.instanceCount).toBe(1 + letters.length)
+    const [cloud, band, looks] = ['cloud', 'band', 'looks'].map((name) => geometry.getAttribute(name))
+    const dressed = Array.from({ length: 1 + letters.length }, (_, i) => [cloud, band, looks].map((one) => [one?.getX(i), one?.getY(i), one?.getZ(i)].join()).join())
+    expect(new Set(dressed).size).toBe(1 + letters.length)
+    letters.forEach((letter, i) => {
+      const colour = paint(`planet-${system}-${letter}`)
+      expect([cloud?.getX(i + 1), cloud?.getY(i + 1), cloud?.getZ(i + 1)]).toEqual([expect.closeTo(colour.r), expect.closeTo(colour.g), expect.closeTo(colour.b)])
+      colours.push(colour)
+    })
+  })
+  // The nine of them, by their colour already: far enough from each other, as an eye sees them.
+  expect(colours).toHaveLength(9)
+  const seen = colours.map((colour) => { const { r, g, b } = colour.clone().convertLinearToSRGB(); return [r, g, b] as const })
+  seen.forEach((one, i) => seen.slice(0, i).forEach((other) => expect(Math.hypot(one[0] - other[0], one[1] - other[1], one[2] - other[2])).toBeGreaterThan(0.12)))
   expect(`${mesh.material.vertexShader}${mesh.material.fragmentShader}`).not.toContain('sampler')
+})
+it('makes nothing when the system changes, and gives all back at the end', () => {
+  const planets = new Planets(paint)
+  const drift = new Drift()
+  const worn = systems.map(([system, letters], at) => { drift.follow(at, skyOf(system, letters, below), false); planets.show(drift, 0.001); return planets.mesh.geometry })
+  drift.follow(9, skyOf(...systems[0], below), false)
+  planets.show(drift, 0.001)
+  expect(planets.mesh.geometry).toBe(worn[0])
+  expect(worn[1]).not.toBe(worn[0])
+  let gone = 0
+  for (const geometry of worn) geometry.addEventListener('dispose', () => { gone++ })
+  planets.dispose()
+  expect(gone).toBe(2)
 })
 it('shows them where they are, never smaller than a bright star, and never changes their buffers', () => {
   const planets = new Planets(paint)
   const drift = new Drift()
-  const at = { x: 0, y: -1, z: 0 }
-  const body = { at, radius: 0.08, far: 0.001 }
-  const sky: SeenSky = { bow: 0, bound: 0, star: { ...body, far: 0.1 }, planets: (['b', 'c', 'd', 'e', 'f', 'g'] as const).map((planet) => ({ planet, body, light: { x: 1, y: 0, z: 0 } })) }
-  drift.follow(1, sky, false)
+  drift.follow(1, skyOf(...systems[0], below), false)
   const attribute = planets.mesh.geometry.getAttribute('at') as InterleavedBufferAttribute
   const { array } = attribute.data
   planets.show(drift, 0.001)

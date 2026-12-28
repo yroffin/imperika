@@ -230,7 +230,7 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat4), &old))
 	kept := world
-	kept.Voyage, kept.Speed = domain.Voyage{}, ""
+	kept.Voyage, kept.Speed, kept.System = domain.Voyage{}, "", ""
 	if !reflect.DeepEqual(kept, old) {
 		t.Error("something was lost")
 	}
@@ -273,7 +273,7 @@ func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
 	must(t, err)
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat5), &old))
-	old.Speed = domain.Cruise
+	old.Speed, old.System = domain.Cruise, domain.HD110067
 	if !found || saved.World.Next != "" || !saved.World.UnderWay() || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("it goes on with its voyage, with no choice made: %q, %+v", saved.World.Next, saved.World.Voyage)
 	}
@@ -311,7 +311,7 @@ func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat6), &old))
 	due := old.Voyage.Arrives
-	old.Speed = domain.Cruise
+	old.Speed, old.System = domain.Cruise, domain.HD110067
 	if !found || !reflect.DeepEqual(saved.World, old) || old.Next != domain.PlanetD {
 		t.Errorf("nothing else may change: %q, %+v", saved.World.Speed, saved.World.Voyage)
 	}
@@ -335,6 +335,54 @@ func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
 	must(t, err)
 	if !reflect.DeepEqual(events, latestFirst(told)) || !slices.ContainsFunc(events, func(e domain.Event) bool { return e.Kind == domain.SpeedSet && e.Speed == domain.Fast }) {
 		t.Errorf("got %+v", events)
+	}
+}
+
+//go:embed testdata/world-format-7.json
+var worldFormat7 string
+
+func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 7)
+	record.Set("reached", time.Date(2026, 12, 28, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat7)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat7), &old))
+	old.System = domain.HD110067
+	if !found || !reflect.DeepEqual(saved.World, old) {
+		t.Errorf("nothing else may change: %q, %+v", saved.World.System, saved.World.Voyage)
+	}
+	world, told := saved.World, []domain.Event(nil)
+	for world.UnderWay() {
+		world, told = domain.Step(world, domain.Input{})
+	}
+	if world.Tick != old.Voyage.Arrives || world.Next != domain.PlanetG || world.Speed != domain.Slow {
+		t.Errorf("its voyage goes on: %d, %q, %q", world.Tick, world.Next, world.Speed)
+	}
+
+	// Both systems have a planet b: the journal tells which. A line without a system is older than the second one.
+	other := domain.Event{Seq: told[len(told)-1].Seq + 1, Kind: domain.ArkLeft, Why: domain.ByTime, Planet: domain.PlanetB, System: domain.HD136352}
+	told = append(told, other)
+	must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told))
+	events, err := store.Events(ctx, math.MaxInt64, 100, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(told)) {
+		t.Errorf("got %+v", events)
+	}
+	_, err = store.App.DB().NewQuery("UPDATE journal SET system = ''").Execute()
+	must(t, err)
+	events, err = store.Events(ctx, math.MaxInt64, 100, true)
+	must(t, err)
+	for _, e := range events {
+		if want := map[bool]domain.System{true: domain.HD110067}[e.Planet != ""]; e.System != want {
+			t.Errorf("%+v", e)
+		}
 	}
 }
 

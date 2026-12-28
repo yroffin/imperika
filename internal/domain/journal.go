@@ -60,6 +60,8 @@ type Event struct {
 	Room Place `json:"room"`
 	// Planet is the one left, reached, chosen or no longer chosen.
 	Planet Planet `json:"planet"`
+	// System is the one of the planet, empty without one.
+	System System `json:"system"`
 	// Speed is the one chosen, for SpeedSet only.
 	Speed Speed `json:"speed"`
 }

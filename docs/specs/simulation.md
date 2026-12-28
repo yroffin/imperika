@@ -14,11 +14,12 @@
 
 ## Voyage
 
-- The ark is in a real system: the star HD 110067, 105 light-years from the Sun, and its six planets, named b to g from
-  the closest to the farthest. It never lands nor enters an atmosphere.
+- The ark is in a real system. There are two: the star HD 110067, 105 light-years from the Sun, and its six planets, named b to g from
+  the closest to the farthest; the star HD 136352, 48 light-years from the Sun, and its three planets, b to d. The rules are the same in both. A world starts at HD 110067,
+  and nothing leads to the other yet. The ark never lands nor enters an atmosphere.
 - It stays 5 days beside a planet, then takes 2 days to reach another at cruise: 2 hours and 48 minutes of real time in all. Watched
   or not, it goes on alone: nothing aboard depends on where the ark is.
-- **Course**: a player may choose the next planet, among the five others than the one the ark is beside, or goes to. They may
+- **Course**: a player may choose the next planet, among the others of the system than the one the ark is beside, or goes to. They may
   change it or take it back until the departure. During a voyage, the choice is for the stop after: nothing changes the voyage
   under way. At the departure the choice is used up. Without one, the planet is drawn by chance.
 - **Leaving at once**: a player may, once a planet is chosen and 30 minutes aboard have passed beside the present one: 30 seconds of real time. Nothing else shortens a
@@ -34,11 +35,11 @@
 - A player acts by an order, obeyed at the next tick. One about the course tells for which stop it is, and leaving at once also
   tells to which planet: when the ark has left meanwhile, or the choice has changed, it does nothing. A change of speed on the way moves the
   arrival, not the stop. An order that changes nothing leaves no event.
-- Leaving and arriving are events, with the planet left or reached. Their cause: it was due, or a player for a departure at
+- Leaving and arriving are events, with the planet left or reached and its system. Their cause: it was due, or a player for a departure at
   once. Choosing and taking back are events too, with the planet and the player, and so is a change of speed, with the speed and the player.
 - A new world starts beside planet b, and leaves 5 days later. So does a world saved before there were voyages, 5 days
   after the tick it was saved at: it loses nothing.
-- The world only knows its last two voyages: from which planet, to which one, and the ticks of departure and arrival, the changes of speed of the last one, the speed, and the planet chosen for the next one. Where the
+- The world only knows its system and its last two voyages: from which planet, to which one, and the ticks of departure and arrival, the changes of speed of the last one, the speed, and the planet chosen for the next one. Where the
   ark, the star and the planets are is computed from the tick to be shown, never saved, and no rule uses it.
 
 ### Where things are

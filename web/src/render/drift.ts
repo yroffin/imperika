@@ -1,6 +1,6 @@
-import type { Direction, SeenBody, SeenSky } from '../api/contract'
+import type { Direction, SeenBody, SeenSky, System } from '../api/contract'
 
-/** The star, then the six planets. */
+/** The star, then its planets: as many as the largest system has. */
 export const BODIES = 7
 /** Numbers kept for each body: its direction, that of its light, its radius and its distance. */
 export const NUMBERS = 8
@@ -9,6 +9,8 @@ export const NUMBERS = 8
 export class Drift {
   /** The angle of the bow, as it is shown. */
   bow = 0
+  /** The system shown, null before the first news. */
+  system: System | null = null
   /** NUMBERS for each body, as they are shown. The same array for ever. */
   readonly shown = new Float32Array(BODIES * NUMBERS)
   readonly #from = new Float32Array(BODIES * NUMBERS)
@@ -19,12 +21,13 @@ export class Drift {
   #made = 1
   #tick: number | null = null
 
-  /** Takes the last news. After missed ticks, or with reduced motion, all is put where it is, and the bow at the end
+  /** Takes the last news. After missed ticks, in another system, or with reduced motion, all is put where it is, and the bow at the end
    * of its turn. */
   follow(tick: number, sky: SeenSky, reducedMotion: boolean): void {
     if (tick === this.#tick) return
-    const slides = this.#tick !== null && tick === this.#tick + 1 && !reducedMotion
+    const slides = this.#tick !== null && tick === this.#tick + 1 && sky.system === this.system && !reducedMotion
     this.#tick = tick
+    this.system = sky.system
     this.#from.set(this.shown)
     this.#bowFrom = this.bow
     write(this.#to, 0, sky.star, NOWHERE)

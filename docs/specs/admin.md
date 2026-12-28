@@ -9,6 +9,7 @@ The page `/admin`, for the emails of `ADMIN_EMAILS` only. Someone else gets the 
 - **Journal**: when, what, why, the last event first. New ones come by themselves. A button reads older ones, 200
   at a time. After a cut, the events missed come back. The choices of a room are hidden, unless a box is ticked.
 - The last 100 000 choices of a room are kept, about three days, and the last 100 000 of all the other events.
+- An event about a planet names its system too.
 - An event has a cause: it was due, a player is there, no player watches, hunger, fatigue, a low morale, loneliness or company, a
   player who set the course or the speed, or an intervention. The last two come with an address. Those of an intervention stand out.
 - Events today: the world wakes, a day begins, a player comes or leaves, the Vigil goes, comes, is lifted or restored,

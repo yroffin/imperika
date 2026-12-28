@@ -1,4 +1,4 @@
-import type { Activity, Cause, EventKind, KnownPlanet, Place, Planet, SeenCourse, SeenSpeed, SeenVigil, SeenVoyage, ShipTime, Speed, Throttle, Told, Who } from './api/contract'
+import type { Activity, Cause, EventKind, KnownPlanet, Place, Planet, SeenCourse, SeenSpeed, SeenVigil, SeenVoyage, ShipTime, Speed, System, Throttle, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -55,8 +55,9 @@ const places: Record<Place, readonly [string, string]> = {
   engines: ['Machines', 'les machines'],
 }
 const speeds: Record<Speed, string> = { slow: 'Lente', cruise: 'Croisière', fast: 'Rapide', ultra: 'Ultra' }
+const systems: Record<System, string> = { hd110067: 'HD 110067', hd136352: 'HD 136352' }
 /** The planets have no name of ours: their star, then their letter. */
-const planetName = (planet: Planet) => `HD 110067 ${planet}`
+const planetName = (system: System, planet: Planet) => `${systems[system]} ${planet}`
 const name = ({ name, robot }: Who) => name || `Robot ${robot}`
 
 const throttles: Record<Throttle, string> = {
@@ -77,8 +78,8 @@ export const t = {
     if (guards) return left === null ? 'La Veille protège l’arche' : `La Veille s’efface dans ${duration(left)}`
     return left === null ? 'L’arche est entre vos mains' : `La Veille revient dans ${duration(left)}`
   },
-  voyage: ({ planet, left }: SeenVoyage) => (left === null ? `Près de ${planetName(planet)}` : `Vers ${planetName(planet)}, arrivée dans ${duration(left)}`),
-  next: (planet: Planet) => `Ensuite : ${planetName(planet)}`,
+  voyage: (system: System, { planet, left }: SeenVoyage) => (left === null ? `Près de ${planetName(system, planet)}` : `Vers ${planetName(system, planet)}, arrivée dans ${duration(left)}`),
+  next: (system: System, planet: Planet) => `Ensuite : ${planetName(system, planet)}`,
   planet: planetName,
   course: {
     title: 'Cap',
@@ -180,9 +181,9 @@ export const t = {
     journalFailed: 'Le journal n’a pas pu être lu.',
     choices: 'Montrer aussi les choix de pièce',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice, who, planet, speed }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'speed'>) => {
+    told: ({ kind, choice, who, planet, system, speed }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed'>) => {
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
-      if (planet) return events[kind].replace('une planète', planetName(planet))
+      if (planet && system) return events[kind].replace('une planète', planetName(system, planet))
       if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
       return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
     },

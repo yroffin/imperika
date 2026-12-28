@@ -32,6 +32,8 @@ export interface SeenVigil {
   readonly strength: number
 }
 
+export type System = 'hd110067' | 'hd136352'
+
 export type Planet = 'b' | 'c' | 'd' | 'e' | 'f' | 'g'
 
 export interface SeenVoyage {
@@ -67,6 +69,7 @@ export interface Seen {
   readonly time: ShipTime
   readonly vigil: SeenVigil
   readonly watched: boolean
+  readonly system: System
   readonly voyage: SeenVoyage
   readonly course: SeenCourse
 }
@@ -81,6 +84,13 @@ export interface KnownPlanet {
   readonly planet: Planet
   readonly rank: number
   readonly size: number
+}
+
+export interface KnownSystem {
+  readonly system: System
+  readonly lightYears: number
+  readonly sunSeen: boolean
+  readonly planets: readonly KnownPlanet[]
 }
 
 export interface KnownSpeed {
@@ -107,6 +117,7 @@ export interface SeenPlanet {
 }
 
 export interface SeenSky {
+  readonly system: System
   readonly bow: number
   readonly bound: number
   readonly star: SeenBody
@@ -147,7 +158,7 @@ export interface SeenPerson {
 export interface Welcome {
   readonly seen: Seen
   readonly deck: Deck
-  readonly planets: readonly KnownPlanet[]
+  readonly systems: readonly KnownSystem[]
   readonly speeds: readonly KnownSpeed[]
   readonly sky: SeenSky
   readonly crew: readonly SeenPerson[]
@@ -171,6 +182,7 @@ export interface Told {
   readonly choice: Choice | null
   readonly who: Who | null
   readonly planet: Planet | null
+  readonly system: System | null
   readonly speed: Speed | null
 }
 

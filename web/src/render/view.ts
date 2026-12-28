@@ -1,7 +1,8 @@
 import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Scene, Vector3, WebGLRenderer, type WebGLRenderTarget } from 'three'
 import crewFile from './crew.glb?url'
-import skyFile from './sky.bin?url'
-import { CELLS_PER_TILE, type Deck, type Planet, type Seen, type SeenPerson, type SeenSky } from '../api/contract'
+import skyOfHD110067 from './sky.bin?url'
+import skyOfHD136352 from './sky-hd136352.bin?url'
+import { CELLS_PER_TILE, type Deck, type Planet, type Seen, type SeenPerson, type SeenSky, type System } from '../api/contract'
 import { insist } from '../retry'
 import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
@@ -19,6 +20,10 @@ import { Portrait } from './portrait'
 import { reflections, shining } from './shine'
 import { bringSky, type Stars } from './sky'
 import { VigilMesh } from './vigil-mesh'
+
+/** The stars of each system. */
+const SKIES: Readonly<Record<System, string>> = { hd110067: skyOfHD110067, hd136352: skyOfHD136352 }
+const SYSTEMS = Object.keys(SKIES) as System[]
 
 /** Pixels the pointer may move and still be a click. */
 const STILL = 5
@@ -58,7 +63,8 @@ export class View {
   readonly #scene = new Scene()
   readonly #camera = new PerspectiveCamera()
   readonly #sky = space()
-  #stars: Stars | null = null
+  /** The stars of the systems seen so far: null while they come. */
+  readonly #stars: Partial<Record<System, Stars | null>> = {}
   readonly #planets = new Planets(themeColour)
   readonly #drift = new Drift()
   readonly #vigil: VigilMesh
@@ -115,7 +121,6 @@ export class View {
     this.#hull = shapeOf(hull.geometry.getAttribute('position').array)
     this.#listen()
     void this.#bring()
-    void this.#bringStars()
   }
 
   /** The people come after the deck: they are heavy. Until then, the marks and the clicks already work. */
@@ -134,16 +139,18 @@ export class View {
     this.#onCrew(true)
   }
 
-  /** The stars come after the deck too. Nobody is told when they are late: nothing is missing to play. */
-  async #bringStars(): Promise<void> {
+  /** The stars of a system come after the deck too, once. Nobody is told when they are late: nothing is missing to play. */
+  async #bringStars(system: System): Promise<void> {
+    this.#stars[system] = null
     const { signal } = this.#gone
-    const stars = await insist(() => bringSky(skyFile, themeColour, signal), console.error, signal)
+    const stars = await insist(() => bringSky(SKIES[system], themeColour, signal), console.error, signal)
     if (!stars) return
     if (signal.aborted) {
       stars.geometry.dispose()
       return stars.material.dispose()
     }
-    this.#stars = stars
+    stars.visible = false // until it is known which system is shown
+    this.#stars[system] = stars
     this.#sky.around.add(stars)
   }
 
@@ -172,7 +179,13 @@ export class View {
     this.#azimuthShown = this.#reducedMotion.matches || Math.abs(left) < 0.001 ? this.#framing.azimuth : this.#azimuthShown + left * Math.min(1, seconds * 10)
     const distance = clearOf(this.#ship, this.#framing, this.#azimuthShown)
     aim(this.#camera, this.#framing, width / height, this.#azimuthShown, distance, MARGIN + awayFrom(this.#ship, this.#framing, this.#azimuthShown, distance))
-    if (this.#stars?.material.uniforms.ratio) this.#stars.material.uniforms.ratio.value = ratio
+    if (this.#stars[sky.system] === undefined) void this.#bringStars(sky.system)
+    for (const system of SYSTEMS) {
+      const stars = this.#stars[system]
+      if (!stars) continue
+      stars.visible = system === sky.system
+      if (stars.material.uniforms.ratio) stars.material.uniforms.ratio.value = ratio
+    }
     this.#sky.camera.quaternion.copy(this.#camera.quaternion)
     this.#sky.camera.fov = this.#camera.fov
     this.#sky.camera.aspect = this.#camera.aspect
@@ -359,6 +372,7 @@ export class View {
         object.material.dispose()
         if (object instanceof InstancedMesh) object.dispose()
       })
+    this.#planets.dispose()
     this.#clothed?.dispose()
     this.#reflections.dispose()
     this.#renderer.dispose()

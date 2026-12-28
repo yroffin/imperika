@@ -15,6 +15,8 @@ type World struct {
 	Deck    Deck  `json:"deck"`
 	// Crew is everyone aboard, always in the same order.
 	Crew []Person `json:"crew"`
+	// System is the one the ark is in: the planets below are its own.
+	System System `json:"system"`
 	// Voyage is the one under way, or the last one while the ark is beside a planet. Before is the one before it: it
 	// tells on which side of its planet the ark was when it left.
 	Voyage Voyage `json:"voyage"`
@@ -99,10 +101,13 @@ func (t *turn) tell(kind EventKind, why Cause, by string) {
 	t.record(Event{Kind: kind, Why: why, By: by})
 }
 
-// record numbers and dates an event.
+// record numbers and dates an event. A planet is one of the system the ark is in.
 func (t *turn) record(e Event) {
 	t.LastSeq++
 	e.Seq, e.Tick = t.LastSeq, t.Tick
+	if e.Planet != "" {
+		e.System = t.System
+	}
 	t.events = append(t.events, e)
 }
 

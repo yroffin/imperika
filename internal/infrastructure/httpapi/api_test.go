@@ -180,8 +180,8 @@ func TestPlayersSeeTheCourseButNeverWhoSetIt(t *testing.T) {
 	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
 	var welcome application.Welcome
 	message(t, stream, &welcome)
-	if len(welcome.Planets) != 6 || welcome.Seen.Course.Next != nil || len(welcome.Seen.Course.Open) != 5 {
-		t.Errorf("welcome: %+v, %+v", welcome.Planets, welcome.Seen.Course)
+	if len(welcome.Systems) != 2 || welcome.Seen.System != domain.HD110067 || welcome.Seen.Course.Next != nil || len(welcome.Seen.Course.Open) != 5 {
+		t.Errorf("welcome: %+v, %+v", welcome.Systems, welcome.Seen.Course)
 	}
 	s.call("admin", "POST", "/orders", `{"kind":"choose_course","planet":"e","stop":-2880}`)
 	s.world.Advance(start.Add(time.Second))

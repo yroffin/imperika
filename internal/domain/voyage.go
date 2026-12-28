@@ -2,10 +2,10 @@ package domain
 
 import "slices"
 
-// Planet is one of those of the system the ark is in (ADR 0023), by its letter.
+// Planet is one of those of a system (ADR 0023), by its letter: two systems may have the same.
 type Planet string
 
-// Planets, from the closest to the star to the farthest.
+// Planets, from the closest to their star to the farthest.
 const (
 	PlanetB Planet = "b"
 	PlanetC Planet = "c"
@@ -15,7 +15,7 @@ const (
 	PlanetG Planet = "g"
 )
 
-// Planets lists them all.
+// Planets lists all the letters. See System.Planets for those of a system.
 var Planets = []Planet{PlanetB, PlanetC, PlanetD, PlanetE, PlanetF, PlanetG}
 
 const (
@@ -36,9 +36,10 @@ type Voyage struct {
 	Arrives int64 `json:"arrives"`
 }
 
-// Moor puts a world without voyage beside its first planet, at cruise, as if the ark had just come there from the next one.
+// Moor puts a world without voyage beside the first planet of the first system, at cruise, as if the ark had just come there
+// from the next one.
 func Moor(w World) World {
-	w.Speed = Cruise
+	w.System, w.Speed = Systems[0], Cruise
 	w.Voyage = Voyage{From: PlanetC, To: PlanetB, Left: w.Tick - Crossing, Arrives: w.Tick}
 	return w
 }
@@ -53,9 +54,9 @@ func (w World) Stop() int64 { return w.Voyage.Left }
 // Departs is the tick the ark leaves this stop by itself.
 func (w World) Departs() int64 { return w.Voyage.Arrives + Mooring }
 
-// Open lists the planets a player may choose: all but the one of this stop.
+// Open lists the planets of the system a player may choose: all but the one of this stop.
 func (w World) Open() []Planet {
-	return slices.DeleteFunc(slices.Clone(Planets), func(p Planet) bool { return p == w.Voyage.To })
+	return slices.DeleteFunc(slices.Clone(w.System.Planets()), func(p Planet) bool { return p == w.Voyage.To })
 }
 
 // Leaving tells whether a player may leave at once, or why not.
