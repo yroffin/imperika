@@ -19,12 +19,14 @@ func story(tick int64) Input {
 	// Beside planet b, then on the way: the choices are for the stop after.
 	const by, soon = "p@example.com", 1500
 	switch tick {
+	case 20: // too soon to leave
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, ""}, Order{LeaveNow, by, PlanetF, -Crossing, ""}, Order{DropCourse, by, "", -Crossing, ""})
 	case 100:
 		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetE, -Crossing, ""}, Order{ChooseCourse, by, PlanetE, -Crossing, ""}, Order{ChooseCourse, by, PlanetB, -Crossing, ""})
 	case 200:
 		in.Orders = append(in.Orders, Order{DropCourse, by, "", -Crossing, ""}, Order{DropCourse, by, "", -Crossing, ""})
 	case 300:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, ""}, Order{LeaveNow, by, PlanetF, -Crossing, ""})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, ""})
 	case soon:
 		in.Orders = append(in.Orders, Order{LeaveNow, by, PlanetF, -Crossing, ""}, Order{ChooseCourse, by, PlanetC, -Crossing, ""})
 	case 2000:

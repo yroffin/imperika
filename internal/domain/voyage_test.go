@@ -160,10 +160,10 @@ func TestWhatCannotBeChosenChangesNothing(t *testing.T) {
 	}
 }
 
-func TestAPlayerLeavesAfterADay(t *testing.T) {
+func TestAPlayerLeavesAfterHalfAnHour(t *testing.T) {
 	w, _ := ordered(sailing(1), Order{ChooseCourse, player, PlanetE, first, ""})
 	w, _ = live(w, Shortest-3, alone)
-	if can, wait := w.Leaving(); can != TooSoon || wait != 2 {
+	if can, wait := w.Leaving(); Shortest != 30 || can != TooSoon || wait != 2 {
 		t.Errorf("%s, %d", can, wait)
 	}
 	leave := Order{LeaveNow, player, PlanetE, first, ""}
@@ -174,7 +174,7 @@ func TestAPlayerLeavesAfterADay(t *testing.T) {
 		t.Error("the choice had changed: it must not leave for another planet")
 	}
 	w, told := ordered(w, leave, leave)
-	want := []Event{{Seq: 3, Tick: Shortest, Kind: ArkLeft, Why: ByPlayer, By: player, Planet: PlanetB}}
+	want := []Event{{Seq: 2, Tick: Shortest, Kind: ArkLeft, Why: ByPlayer, By: player, Planet: PlanetB}}
 	if w.Voyage != (Voyage{PlanetB, PlanetE, Shortest, Shortest + Crossing}) || w.Next != "" || !reflect.DeepEqual(told, want) {
 		t.Errorf("%+v, %+v", w.Voyage, told)
 	}

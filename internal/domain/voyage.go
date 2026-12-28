@@ -23,8 +23,8 @@ const (
 	Mooring = 5 * TicksPerDay
 	// Crossing is the ticks from a planet to another, at cruise.
 	Crossing = 2 * TicksPerDay
-	// Shortest is the ticks before a player may leave a planet.
-	Shortest = TicksPerDay
+	// Shortest is the ticks before a player may leave a planet: 30 real seconds.
+	Shortest = TicksPerHour / 2
 )
 
 // Voyage goes from a planet to another. Once arrived, the ark stays beside that one until the next voyage.

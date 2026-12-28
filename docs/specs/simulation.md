@@ -21,7 +21,7 @@
 - **Course**: a player may choose the next planet, among the five others than the one the ark is beside, or goes to. They may
   change it or take it back until the departure. During a voyage, the choice is for the stop after: nothing changes the voyage
   under way. At the departure the choice is used up. Without one, the planet is drawn by chance.
-- **Leaving at once**: a player may, once a planet is chosen and 1 day has passed beside the present one. Nothing else shortens a
+- **Leaving at once**: a player may, once a planet is chosen and 30 minutes aboard have passed beside the present one: 30 seconds of real time. Nothing else shortens a
   stay, and nothing makes it longer.
 - **Speed**: a whole voyage takes 4 days when slow, 2 at cruise, 1 when fast and 6 hours when ultra: 96, 48, 24 and 6 minutes of real time. A player may
   set it, beside a planet as well as on the way. It stays for the next voyages, until someone changes it. A new world is at cruise. Only the ark

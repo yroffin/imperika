@@ -24,7 +24,8 @@ order that goes through the rules and is signed in the journal.
 - A world is replayed from its seed, its presences and its orders, those of the players included.
 - The journal holds the addresses of the players: it stays for admins only, and the news of players have no events.
 - One choice for all: two players may undo each other. A vote would be a change of its own.
-- With a choice at each stop, the ark may make a voyage every 3 days instead of 7.
+- With a choice at each stop, the ark hardly stops: a player may leave after 30 minutes aboard. It was 1 day at first, 24 minutes of real
+  time: too long to wait when one wants to go on.
 - The planet to reach goes down to 77 degrees under the horizon at the arrival. A search over 168 directions and four sizes of window, a panel open or not, found a
   clear view each time, most often with the ship aside.
 - Behind the star, nothing can be done: it happens in 16 voyages out of 300, and 1 moment in 200.
