@@ -7,9 +7,16 @@
   prow, the stern is almost flat. The metal catches the light. From above, it never hides the inside. From below, it hides
   all of it: the rooms, the crew, and the mark of the one chosen. One cannot walk on it.
 - **Under way**: streaks of dust go by around and under the ship, from its bow, at the end of the larger x, to its stern,
-  half as fast when it is slow, twice as fast when it is fast, 8 times when it is ultra. The pace changes gently, in about 2 seconds. They never cross the ship nor the Vigil. They also go by above the ship, but one only sees those from under
-  the floor: none passes between the eye and the deck. They only go by during a voyage, and during a jump at the pace of ultra: beside a planet, they
-  are still. Nothing goes by with reduced motion, nor while the link is lost.
+  half as fast when it is slow, twice as fast when it is fast, 8 times when it is ultra. The faster, the longer the streaks: 0.8 tile
+  when slow, 1.4 at cruise, 2.5 when fast, 9 when ultra. And the more of them: 70 % when slow, 85 % at cruise, all from fast on. Pace,
+  length and number change together, in about 2 seconds.
+  - A streak is a flat ribbon that faces the eye, bright at its head, on the side of the stern, and fading to nothing at its tail. A few
+    are thick, and the near ones are larger than the far ones. None is thinner than 1.5 pixels: it is fainter instead.
+  - They never cross the ship nor the Vigil. They also go by above the ship, but one only sees those from under the floor: none passes
+    between the eye and the deck. A streak fades when it is close to the eye.
+  - They only go by during a voyage, and during a jump at the pace of ultra. At the arrival they slow down, shorten and fade out in 2
+    seconds: beside a planet, there is none. They come back the same way. When the page opens, they are there at once, or not at all.
+  - When the link is lost, they stop at once and fade out, and come back with it. With reduced motion, there is none.
 - **Sky**: the real stars that a naked eye would see from the system of the ark, without its own star. The Sun is too faint to be among them from
   HD 110067, and a faint star from HD 136352. The brighter a star, the larger and brighter it is drawn, from blue to orange, white when its
   tint is unknown. The sky turns with the camera, and when the bow of the ark turns. The deck shows without waiting for it: until it is

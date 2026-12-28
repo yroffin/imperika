@@ -8,7 +8,7 @@ import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
 import { Drift, NUMBERS } from './drift'
-import { Dust, paceOf } from './dust'
+import { Dust, goingOf } from './dust'
 import { Fade, FADES } from './fade'
 import { type Axis, awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameDeck, HALF, hold, orbit, type Pointer, slide, zoom } from './framing'
 import { hullGeometry } from './hull'
@@ -202,8 +202,8 @@ export class View {
     this.#sky.around.rotation.y = this.#drift.bow
     this.#planets.show(this.#drift, FIELD / height, this.#fading.seen)
     if (this.#named.body !== 0) this.#name(name, seen.tick, width, height)
-    this.#dust.seenFrom(this.#framing.tilt)
-    this.#dust.advance(seconds, paceOf(seen, connected, this.#reducedMotion.matches))
+    this.#dust.seenFrom(this.#framing.tilt, (2 * HALF) / height)
+    this.#dust.advance(seconds, goingOf(seen, connected, this.#reducedMotion.matches))
     this.#vigil.show(seen.vigil, seconds)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
     if (this.#framing.tilt < 0) this.#crew.mark.visible = false // it is drawn over everything, the hull too
