@@ -61,6 +61,7 @@ const VERTEX = `
 
 const FRAGMENT = `
   uniform float smallest;
+  uniform float seen;
   varying vec3 vWay;
   varying vec3 vAt;
   varying vec3 vLight;
@@ -89,7 +90,7 @@ const FRAGMENT = `
     if (vLooks.x < 0.5) { // the star
       float edge = sqrt(max(0.0, 1.0 - pow(min(1.0, off / vRadius), 2.0)));
       float glow = pow(max(0.0, 1.0 - (off - vRadius) / min(vRadius * 2.0, 0.35)), 3.0) * 0.45;
-      gl_FragColor = vec4(mix(vCloud, vec3(1.0), 0.55 * edge * inside), max(inside, glow));
+      gl_FragColor = vec4(mix(vCloud, vec3(1.0), 0.55 * edge * inside), seen * max(inside, glow));
       gl_FragDepth = inside > 0.5 ? vDepth : 1.0; // the glow hides nothing
     } else {
       if (inside <= 0.0) discard;
@@ -106,7 +107,7 @@ const FRAGMENT = `
       colour = colour * (0.07 + 0.93 * day) + vCloud * rim * (0.05 + 0.35 * day);
       // From afar, a point as bright as a star, whatever side is lit.
       colour = mix(colour, mix(vCloud, vec3(1.0), 0.35), vPoint);
-      gl_FragColor = vec4(colour, inside);
+      gl_FragColor = vec4(colour, seen * inside);
       gl_FragDepth = vDepth;
     }
     #include <colorspace_fragment>
@@ -135,20 +136,23 @@ export class Planets {
   /** Made once for all the systems: going from one to the other makes nothing. */
   readonly #dressed: Readonly<Record<System, InstancedBufferGeometry>>
   readonly #smallest = { value: 0 }
+  readonly #seen = { value: 1 }
 
   constructor(paint: Paint) {
     this.#numbers = new InstancedInterleavedBuffer(new Float32Array(BODIES * NUMBERS), NUMBERS)
     this.#numbers.setUsage(DynamicDrawUsage)
     this.#dressed = { hd110067: dressed('hd110067', this.#numbers, paint), hd136352: dressed('hd136352', this.#numbers, paint) }
     this.mesh = new Mesh<BufferGeometry, ShaderMaterial>(this.#dressed.hd110067, new ShaderMaterial({
-      uniforms: { smallest: this.#smallest }, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true,
+      uniforms: { smallest: this.#smallest, seen: this.#seen }, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true,
     }))
     this.mesh.frustumCulled = false // they are all around
     this.mesh.renderOrder = 1 // in front of the stars, which are not in the depth
   }
 
-  /** Puts them where they are. A pixel is an angle, in radians. Called for each image: it allocates nothing. */
-  show(drift: Drift, pixel: number): void {
+  /** Puts them where they are. A pixel is an angle, in radians. From 0 to 1, how much of them is seen. Called for each image: it allocates nothing. */
+  show(drift: Drift, pixel: number, seen = 1): void {
+    this.mesh.visible = seen > 0
+    this.#seen.value = seen
     if (drift.system) this.mesh.geometry = this.#dressed[drift.system]
     ;(this.#numbers.array as Float32Array).set(drift.shown)
     this.#numbers.needsUpdate = true

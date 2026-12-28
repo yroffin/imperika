@@ -366,6 +366,20 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 		t.Errorf("its voyage goes on: %d, %q, %q", world.Tick, world.Next, world.Speed)
 	}
 
+	// It may jump at once, and a jump is found again after a stop, with its events.
+	leaps, asked := domain.Step(world, domain.Input{Orders: []domain.Order{{Kind: domain.PrepareJump, By: "p@example.com", System: domain.HD136352, Stop: world.Stop()}}})
+	must(t, store.Save(ctx, domain.Saved{World: leaps, At: saved.At}, asked))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if !leaps.Held() || !reflect.DeepEqual(again.World, leaps) {
+		t.Errorf("saved again, it differs: %+v", again.World.Jump)
+	}
+	if events, err := store.Events(ctx, math.MaxInt64, 100, true); err != nil || !reflect.DeepEqual(events, latestFirst(asked)) {
+		t.Errorf("got %+v, %v", events, err)
+	}
+	_, err = store.App.DB().NewQuery("DELETE FROM journal").Execute()
+	must(t, err)
+
 	// Both systems have a planet b: the journal tells which. A line without a system is older than the second one.
 	other := domain.Event{Seq: told[len(told)-1].Seq + 1, Kind: domain.ArkLeft, Why: domain.ByTime, Planet: domain.PlanetB, System: domain.HD136352}
 	told = append(told, other)

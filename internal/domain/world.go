@@ -27,6 +27,10 @@ type World struct {
 	Speed Speed `json:"speed"`
 	// Changes are those of the speed during Voyage, in order. Never write in it, see Step.
 	Changes []Change `json:"changes"`
+	// Jump is the one asked for or under way, empty when none is.
+	Jump Jump `json:"jump"`
+	// Ready is the tick from which the engines may jump again.
+	Ready int64 `json:"ready"`
 }
 
 // Order is an intervention of an admin, or a decision of a player (ADR 0025). It goes through the rules and leaves an
@@ -40,6 +44,8 @@ type Order struct {
 	Stop int64
 	// Speed is the one wanted, for SetSpeed.
 	Speed Speed
+	// System is the one to reach, for PrepareJump.
+	System System
 }
 
 // OrderKind names what is asked.
@@ -47,6 +53,8 @@ type OrderKind string
 
 // Kinds of orders.
 const (
+	PrepareJump  OrderKind = "prepare_jump"
+	CallOffJump  OrderKind = "call_off_jump"
 	LiftVigil    OrderKind = "lift_vigil"
 	RestoreVigil OrderKind = "restore_vigil"
 	ChooseCourse OrderKind = "choose_course"
@@ -58,7 +66,7 @@ const (
 // Who may ask for what: nobody asks for the orders of the others.
 var (
 	AdminOrders  = []OrderKind{LiftVigil, RestoreVigil}
-	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed}
+	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed, PrepareJump, CallOffJump}
 )
 
 // Input is all that comes from outside during a tick.
@@ -129,6 +137,10 @@ func (t *turn) obey(order Order) {
 		t.steer(order)
 	case SetSpeed:
 		t.setSpeed(order)
+	case PrepareJump:
+		t.prepareJump(order)
+	case CallOffJump:
+		t.callOffJump(order)
 	default:
 		panic(fmt.Sprintf("domain: unknown order %q", order.Kind)) // refused before, see AdminOrders and PlayerOrders
 	}

@@ -332,7 +332,11 @@ func (s *system) spared(at place) place {
 	return place{}.plus(at, math.Pow(math.Pow(far, sharp)+math.Pow(closest, sharp), 1.0/sharp)/far)
 }
 
-func (c *chart) see(w domain.World) SeenSky {
+// see gives nothing during a jump: the ark is in no system, and a page cannot show what it does not have.
+func (c *chart) see(w domain.World) *SeenSky {
+	if w.Between() {
+		return nil
+	}
 	s, ark := systems[w.System], c.arkAt(w)
 	body := func(at place, radius float64) SeenBody {
 		way := at.plus(ark, -1)
@@ -345,5 +349,5 @@ func (c *chart) see(w domain.World) SeenSky {
 		at := s.planetAt(p, float64(w.Tick))
 		sky.Planets[i] = SeenPlanet{Planet: p, Body: body(at, s.orbits[p].radius*earthRadius), Light: place{}.plus(at, -1).direction()}
 	}
-	return sky
+	return &sky
 }

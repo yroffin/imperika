@@ -56,10 +56,11 @@ const (
 	BowTurns     Throttle = "bow_turns"
 	EnginesRest  Throttle = "engines_rest"
 	NearsArrival Throttle = "nears_arrival"
+	JumpHolds    Throttle = "jump"
 )
 
 // Throttles lists them all.
-var Throttles = []Throttle{Free, SameSpeed, BowTurns, EnginesRest, NearsArrival}
+var Throttles = []Throttle{Free, SameSpeed, BowTurns, EnginesRest, NearsArrival, JumpHolds}
 
 // after gives the ticks left once the speed changed, for those left now.
 func (w World) after(left int64, s Speed) int64 {
@@ -72,6 +73,8 @@ func (w World) Throttle(s Speed) (Throttle, int64) {
 	switch {
 	case s == w.Speed:
 		return SameSpeed, 0
+	case w.Held():
+		return JumpHolds, 0
 	case !w.UnderWay():
 		return Free, 0
 	}

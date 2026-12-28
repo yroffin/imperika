@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, LineSegments, ShaderMaterial } from 'three'
-import type { SeenVoyage, Speed } from '../api/contract'
+import type { Seen, Speed } from '../api/contract'
 import { themeColour } from './palette'
 
 /** How fast the ship seems to go at each speed, and how long a streak is, in tiles. */
@@ -29,16 +29,18 @@ export function grains(depth: number, chance: () => number = Math.random): { x: 
   })
 }
 
-/** Tells whether the dust goes by: only on the way, and while the world is known to go on. */
-export function underWay(voyage: SeenVoyage, connected: boolean, reducedMotion: boolean): boolean {
-  return voyage.left !== null && connected && !reducedMotion
+/** The speed at which the dust goes by: only on the way or during a jump, and while the world is known to go on. Null when it is still. */
+export function paceOf({ voyage, course, jump }: Pick<Seen, 'voyage' | 'course' | 'jump'>, connected: boolean, reducedMotion: boolean): Speed | null {
+  if (!connected || reducedMotion) return null
+  if (jump.can === 'jumping') return 'ultra' // whatever the speed of the ark
+  return voyage && voyage.left !== null ? course.speed : null
 }
 
 /** Dust going by, all in one draw call: the shader moves it. It is what tells that the ship is under way. */
 export class Dust {
   readonly mesh: LineSegments
   readonly #gone = { value: 0 }
-  /** The pace shown, null before the first image. */
+  /** The pace shown, null while it is still. */
   #pace: number | null = null
   /** How much of the dust above is seen, from 0 to 1. */
   readonly #under = { value: 0 }
@@ -83,7 +85,12 @@ export class Dust {
     this.#under.value = Math.min(1, Math.max(0, -tilt / SEEN))
   }
 
-  advance(seconds: number, speed: Speed): void {
+  /** Goes by at the pace of a speed, or not at all. */
+  advance(seconds: number, speed: Speed | null): void {
+    if (speed === null) {
+      this.#pace = null
+      return
+    }
     const pace = PACES[speed]
     this.#pace = this.#pace === null ? pace : this.#pace + (pace - this.#pace) * Math.min(1, seconds * GENTLY)
     this.#gone.value = (this.#gone.value + seconds * this.#pace) % LONG

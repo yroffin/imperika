@@ -1,9 +1,9 @@
 import { type Ref, useEffect, useRef, useState } from 'react'
-import type { Me, Planet, SeenPerson } from '../api/contract'
+import type { Me, SeenPerson } from '../api/contract'
 import { keyOf, suitOf } from '../api/crew'
 import { useLive } from '../api/live'
 import { t } from '../i18n'
-import { View } from '../render/view'
+import { type Target, View } from '../render/view'
 import { Course } from './Course'
 
 /** Windows where a panel leaves no room for the planet: as in index.css. */
@@ -18,17 +18,18 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   // One panel at a time: the course, or someone aboard.
   const [chosen, setChosen] = useState<string | null>(null)
   const [courseOpen, setCourseOpen] = useState(false)
-  const [named, setNamed] = useState<Planet | null>(null)
+  const [named, setNamed] = useState<Target | null>(null)
   const last = useRef({ live, chosen })
   useEffect(() => { last.current = { live, chosen } })
   /** Asked for, and done at the next image: the panels closed are then gone. */
-  const looks = useRef(false)
-  function look() {
+  const looks = useRef<'planet' | 'sun' | null>(null)
+  function look(at: 'planet' | 'sun' = 'planet') {
+    if (!last.current.live.sky) return // during a jump, there is nothing to look at
     if (matchMedia(SMALL).matches) {
       setChosen(null)
       setCourseOpen(false)
     }
-    looks.current = true
+    looks.current = at
   }
   function choose(key: string | null) {
     setChosen(key)
@@ -66,10 +67,10 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
       const { live: { seen, sky, crew, connected }, chosen } = last.current
-      if (seen && sky) {
+      if (seen) {
         view.show(seen, sky, crew, chosen, portrait.current, name.current, connected, Math.max(0, now - before) / 1000)
-        if (looks.current) view.look(seen.voyage.planet, sky, Array.from(document.querySelectorAll('.panel, .help'), (panel) => panel.getBoundingClientRect()))
-        looks.current = false
+        if (looks.current && sky && seen.voyage) view.look(looks.current === 'sun' ? 'sun' : seen.voyage.planet, sky, Array.from(document.querySelectorAll('.panel, .help'), (panel) => panel.getBoundingClientRect()))
+        looks.current = null
       }
       before = now
       request = requestAnimationFrame(image)
@@ -80,12 +81,11 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
   }, [deck === null]) // the plan of the ship does not change yet: a new welcome must not build the view again
 
-  const system = live.systems.find((known) => known.system === seen?.system)
   const person = live.crew.find(({ who }) => keyOf(who) === chosen)
   return (
     <>
       <canvas ref={canvas} className="view" />
-      <div ref={name} className="planet-name">{named && seen && t.planet(seen.system, named)}</div>
+      <div ref={name} className="planet-name">{named === 'sun' ? t.sun : named && seen?.system && t.planet(seen.system, named)}</div>
       <div className="hud">
         <div className="panel">
           <h1>{t.title}</h1>
@@ -98,13 +98,14 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {seen && connected && (
             <button ref={voyage} type="button" className="voyage figures" aria-expanded={courseOpen} title={t.course.open}
               onClick={() => { setChosen(null); setCourseOpen(!courseOpen) }}>
-              <span>{t.voyage(seen.system, seen.voyage)}</span>
-              {seen.course.next && <span>{t.next(seen.system, seen.course.next)}</span>}
+              {seen.system && seen.voyage && <span>{t.voyage(seen.system, seen.voyage)}</span>}
+              {seen.system && seen.course.next && <span>{t.next(seen.system, seen.course.next)}</span>}
+              {seen.jump.to && <span>{t.jump(seen.jump)}</span>}
             </button>
           )}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
-        {courseOpen && seen && system && <Course seen={seen} system={system} speeds={live.speeds} onLook={look} onClose={closeCourse} onRefused={onRefused} />}
+        {courseOpen && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} onLook={look} onClose={closeCourse} onRefused={onRefused} />}
         {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{t.help}</p>}
       </div>

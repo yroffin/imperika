@@ -180,7 +180,7 @@ func TestPlayersSeeTheCourseButNeverWhoSetIt(t *testing.T) {
 	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
 	var welcome application.Welcome
 	message(t, stream, &welcome)
-	if len(welcome.Systems) != 2 || welcome.Seen.System != domain.HD110067 || welcome.Seen.Course.Next != nil || len(welcome.Seen.Course.Open) != 5 {
+	if len(welcome.Systems) != 2 || *welcome.Seen.System != domain.HD110067 || welcome.Seen.Course.Next != nil || len(welcome.Seen.Course.Open) != 5 {
 		t.Errorf("welcome: %+v, %+v", welcome.Systems, welcome.Seen.Course)
 	}
 	s.call("admin", "POST", "/orders", `{"kind":"choose_course","planet":"e","stop":-2880}`)
@@ -200,5 +200,23 @@ func TestPlayersSeeTheCourseButNeverWhoSetIt(t *testing.T) {
 	}
 	if e := events[0]; e.Kind != domain.CourseChosen || e.Why != domain.ByPlayer || e.By != "admin@example.com" || *e.Planet != domain.PlanetE {
 		t.Errorf("an admin who plays is a player: %+v", e)
+	}
+}
+
+func TestAPlayerPreparesAJump(t *testing.T) {
+	s := newSite(t)
+	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
+	var welcome application.Welcome
+	message(t, stream, &welcome)
+	s.call("player", "POST", "/orders", `{"kind":"prepare_jump","system":"hd136352","stop":-2880}`)
+	s.world.Advance(start.Add(time.Second))
+	var news json.RawMessage
+	message(t, stream, &news)
+	var read application.News
+	if err := json.Unmarshal(news, &read); err != nil || read.Seen.Jump.To == nil || *read.Seen.Jump.To != domain.HD136352 || strings.Contains(string(news), "@") {
+		t.Errorf("all see it, and not who asked: %s, %v", news, err)
+	}
+	if res := s.call("admin", "POST", "/admin/orders", `{"kind":"prepare_jump"}`); res.StatusCode != 400 {
+		t.Errorf("the route of the admins does not take it: %d", res.StatusCode)
 	}
 }

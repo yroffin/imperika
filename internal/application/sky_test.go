@@ -29,7 +29,7 @@ func planet(sky SeenSky, p domain.Planet) SeenPlanet {
 
 // Without a memory, for a world seen once.
 func arkAt(w domain.World) place                    { return new(chart).arkAt(w) }
-func seeSky(w domain.World) SeenSky                 { return new(chart).see(w) }
+func seeSky(w domain.World) SeenSky                 { return *new(chart).see(w) }
 func firstWay(w domain.World) way                   { return new(chart).follow(w)[0] }
 func bowOf(w domain.World, v domain.Voyage) float64 { return of(w).heading(v.From, v.To, v.Arrives) }
 
@@ -499,7 +499,7 @@ func TestThePagesKnowTheCourse(t *testing.T) {
 	if p := welcome.Systems[0].Planets; len(p) != 6 || p[0] != (KnownPlanet{domain.PlanetB, 1, 2.2}) || p[5].Rank != 6 {
 		t.Errorf("%+v", p)
 	}
-	if c := welcome.Seen.Course; c.Next != nil || c.Leaving != domain.NoCourse || c.Departs != domain.Mooring || slices.Contains(c.Open, domain.PlanetB) {
+	if c := welcome.Seen.Course; c.Next != nil || c.Leaving != domain.NoCourse || *c.Departs != domain.Mooring || slices.Contains(c.Open, domain.PlanetB) {
 		t.Errorf("%+v", c)
 	}
 	if err := l.Decide(domain.Order{Kind: domain.LiftVigil}); !errors.Is(err, ErrUnknownOrder) {
@@ -526,7 +526,7 @@ func TestThePagesKnowTheCourse(t *testing.T) {
 	}
 	l.world.Tick = domain.Mooring - 1
 	l.Advance(after(3))
-	if c := (<-news).Seen.Course; c.Next != nil || c.Leaving != domain.StillUnderWay || c.Departs != domain.Crossing+domain.Mooring || slices.Contains(c.Open, domain.PlanetD) {
+	if c := (<-news).Seen.Course; c.Next != nil || c.Leaving != domain.StillUnderWay || *c.Departs != domain.Crossing+domain.Mooring || slices.Contains(c.Open, domain.PlanetD) {
 		t.Errorf("%+v", c)
 	}
 }
@@ -547,14 +547,14 @@ func TestThePagesKnowTheSystems(t *testing.T) {
 		{domain.HD110067, 104.9, false, welcome.Systems[0].Planets},
 		{domain.HD136352, 47.9, true, []KnownPlanet{{domain.PlanetB, 1, 1.643}, {domain.PlanetC, 2, 2.857}, {domain.PlanetD, 3, 2.507}}},
 	}
-	if !reflect.DeepEqual(welcome.Systems, want) || welcome.Seen.System != domain.HD110067 || welcome.Sky.System != domain.HD110067 {
+	if !reflect.DeepEqual(welcome.Systems, want) || *welcome.Seen.System != domain.HD110067 || welcome.Sky.System != domain.HD110067 {
 		t.Errorf("%+v", welcome.Systems)
 	}
 	if first, second := systems[domain.HD110067].sun(), systems[domain.HD136352].sun(); math.Abs(first-7.4) > 0.05 || math.Abs(second-5.7) > 0.05 {
 		t.Errorf("the Sun has magnitudes %v and %v", first, second)
 	}
 	w := domain.World{Tick: 7300, System: domain.HD136352, Voyage: domain.Voyage{From: domain.PlanetC, To: domain.PlanetB, Arrives: 1}}
-	if seen := see(w); seen.System != domain.HD136352 || len(seen.Course.Open) != 2 {
+	if seen := see(w); *seen.System != domain.HD136352 || len(seen.Course.Open) != 2 {
 		t.Errorf("%+v", seen)
 	}
 	told := tell([]domain.Event{{Kind: domain.ArkLeft, Planet: domain.PlanetB, System: domain.HD136352}, {Kind: domain.DayBegan}})

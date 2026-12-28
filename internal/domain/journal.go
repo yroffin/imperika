@@ -21,10 +21,14 @@ const (
 	CourseChosen  EventKind = "course_chosen"
 	CourseDropped EventKind = "course_dropped"
 	SpeedSet      EventKind = "speed_set"
+	JumpPrepared  EventKind = "jump_prepared"
+	JumpCalledOff EventKind = "jump_called_off"
+	JumpBegan     EventKind = "jump_began"
+	JumpEnded     EventKind = "jump_ended"
 )
 
 // EventKinds lists them all.
-var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet}
+var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded}
 
 // Cause tells why something happened: what makes a behaviour understandable afterwards (ADR 0012).
 type Cause string
@@ -60,7 +64,7 @@ type Event struct {
 	Room Place `json:"room"`
 	// Planet is the one left, reached, chosen or no longer chosen.
 	Planet Planet `json:"planet"`
-	// System is the one of the planet, empty without one.
+	// System is the one of the planet, or the one to reach for a jump prepared or called off. Empty for the rest.
 	System System `json:"system"`
 	// Speed is the one chosen, for SpeedSet only.
 	Speed Speed `json:"speed"`

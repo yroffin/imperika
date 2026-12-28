@@ -167,6 +167,8 @@ type CourseRequest struct {
 	Stop int64 `json:"stop"`
 	// Speed is null for all but a speed.
 	Speed *domain.Speed `json:"speed"`
+	// System is null for all but a jump to prepare.
+	System *domain.System `json:"system"`
 }
 
 func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
@@ -180,6 +182,9 @@ func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
 	}
 	if body.Speed != nil {
 		order.Speed = *body.Speed
+	}
+	if body.System != nil {
+		order.System = *body.System
 	}
 	accept(w, a.World.Decide(order))
 }

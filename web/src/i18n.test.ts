@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { SeenCourse, SeenSpeed } from './api/contract'
+import type { SeenCourse, SeenJump, SeenSpeed } from './api/contract'
 import { t } from './i18n'
 
 it('tells the time aboard', () => {
@@ -44,7 +44,7 @@ it('tells where the ark is, and where it goes', () => {
   expect(t.admin.kind('ark_left')).toBe('L’arche quitte une planète')
 })
 it('tells the course', () => {
-  const course = { stop: 0, next: null, open: [], departs: 7200, leaving: 'no_course', wait: 0, speed: 'cruise', speeds: [] } as const
+  const course = { stop: 0, next: null, open: [], held: false, departs: 7200, leaving: 'no_course', wait: 0, speed: 'cruise', speeds: [] } as const
   const beside = { planet: 'b', left: null } as const
   expect(t.next('hd110067', 'e')).toBe('Ensuite : HD 110067 e')
   expect(t.course.departs(course, beside)).toBe('Départ dans 2 h 00, vers une planète tirée au sort.')
@@ -60,9 +60,23 @@ it('tells the course', () => {
   expect(t.admin.cause({ why: 'player', by: 'a@example.com' })).toBe('décision de a@example.com')
   expect(t.help).toContain('V : voir la planète.')
 })
+it('tells the jump, and why it is not possible', () => {
+  const jump = (can: SeenJump['can'], wait = 0, to: SeenJump['to'] = null): SeenJump => ({ can, wait, to, open: [] })
+  expect(t.jump(jump('ready'))).toBe('')
+  expect(t.jump(jump('preparing', 28, 'hd136352'))).toBe('Saut vers HD 136352 dans 28 s')
+  expect(t.jump(jump('jumping', 28, 'hd136352'))).toBe('Saut vers HD 136352, arrivée dans 28 s')
+  expect((['ready', 'preparing', 'jumping'] as const).map((can) => t.course.jump.why(jump(can)))).toEqual(['', '', ''])
+  expect(t.course.jump.why(jump('under_way', 125))).toBe('Sauter : impossible pendant un voyage, arrivée dans 2 min 05.')
+  expect(t.course.jump.why(jump('engines_rest', 720))).toBe('Sauter : les moteurs seront prêts dans 12 min 00.')
+  const event = { choice: null, who: null, planet: null, system: 'hd136352', speed: null } as const
+  expect(t.admin.told({ ...event, kind: 'jump_prepared' })).toBe('Saut préparé vers HD 136352')
+  expect(t.admin.told({ ...event, kind: 'jump_called_off' })).toBe('Saut annulé vers HD 136352')
+  expect(t.admin.told({ ...event, kind: 'jump_began', planet: 'c', system: 'hd110067' })).toBe('L’arche saute depuis HD 110067 c')
+  expect(t.admin.told({ ...event, kind: 'jump_ended', planet: 'd' })).toBe('L’arche arrive d’un saut près de HD 136352 d')
+})
 it('tells the speeds, and why they cannot change', () => {
   const course = (slow: SeenSpeed['throttle'], fast: SeenSpeed['throttle'], wait = 0, other = wait): SeenCourse => ({
-    stop: 0, next: null, open: [], departs: 0, leaving: 'under_way', wait: 0, speed: 'cruise',
+    stop: 0, next: null, open: [], held: false, departs: 0, leaving: 'under_way', wait: 0, speed: 'cruise',
     speeds: [{ speed: 'slow', throttle: slow, wait }, { speed: 'cruise', throttle: 'same', wait: 0 }, { speed: 'fast', throttle: fast, wait: other }],
   })
   expect([5760, 2880, 1440].map(t.course.lasts)).toEqual(['96 min', '48 min', '24 min'])

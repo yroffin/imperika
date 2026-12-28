@@ -21,6 +21,7 @@ export function starry(geometry: BufferGeometry, paint: Paint): Stars {
   const stars = new Points(geometry, new ShaderMaterial({
     uniforms: {
       ratio: { value: 1 }, // the pixels of the screen for one of the page
+      seen: { value: 1 }, // from 0 to 1, when the system changes
       blue: { value: paint('star-blue') },
       white: { value: paint('star-white') },
       orange: { value: paint('star-orange') },
@@ -29,13 +30,14 @@ export function starry(geometry: BufferGeometry, paint: Paint): Stars {
       attribute float light;
       attribute float tint;
       uniform float ratio;
+      uniform float seen;
       uniform vec3 blue;
       uniform vec3 white;
       uniform vec3 orange;
       varying vec4 vColour;
       void main() {
         vec3 colour = tint < 0.5 ? mix(blue, white, tint * 2.0) : mix(white, orange, tint * 2.0 - 1.0);
-        vColour = vec4(colour, min(1.0, 0.35 + 1.6 * light));
+        vColour = vec4(colour, seen * min(1.0, 0.35 + 1.6 * light));
         gl_PointSize = ratio * (1.7 + 8.0 * light * light);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,

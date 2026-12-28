@@ -30,6 +30,9 @@ export interface Ball {
   readonly radius: number
 }
 
+/** Where the Sun is, on the axes of a sky: every file of stars has it there (assets/sky). */
+export const SUN: Axis = [1, 0, 0]
+
 /** Pixels kept around the planet, and under it for its name. */
 const MARGIN = 10
 const NAME = 28

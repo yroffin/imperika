@@ -11,10 +11,11 @@ type Seen struct {
 	Vigil SeenVigil       `json:"vigil"`
 	// Watched is true while a player looks.
 	Watched bool `json:"watched"`
-	// System is the one the ark is in.
-	System domain.System `json:"system"`
-	Voyage SeenVoyage    `json:"voyage"`
-	Course SeenCourse    `json:"course"`
+	// System is the one the ark is in, and Voyage where it is there. Both are null during a jump: it is in none.
+	System *domain.System `json:"system"`
+	Voyage *SeenVoyage    `json:"voyage"`
+	Course SeenCourse     `json:"course"`
+	Jump   SeenJump       `json:"jump"`
 }
 
 // SeenCourse is where the ark goes next, and what a player may do about it. It never tells who chose.
@@ -25,14 +26,27 @@ type SeenCourse struct {
 	Next *domain.Planet `json:"next"`
 	// Open lists the planets that may be chosen.
 	Open []domain.Planet `json:"open"`
-	// Departs is the number of ticks before the ark leaves this stop by itself.
-	Departs int `json:"departs"`
+	// Held is true from the order of a jump to its arrival: nothing below may change.
+	Held bool `json:"held"`
+	// Departs is the number of ticks before the ark leaves this stop by itself, null when a jump holds it.
+	Departs *int `json:"departs"`
 	// Leaving tells whether it may leave at once, and Wait the ticks to wait when it is too soon.
 	Leaving domain.Leaving `json:"leaving"`
 	Wait    int            `json:"wait"`
 	// Speed is the present one, and Speeds what may be done about each.
 	Speed  domain.Speed `json:"speed"`
 	Speeds []SeenSpeed  `json:"speeds"`
+}
+
+// SeenJump tells whether a player may ask for a jump, or why not, or where the one asked for is. It never tells who asked.
+type SeenJump struct {
+	Can domain.Jumping `json:"can"`
+	// Wait is the ticks to wait, or those left of the preparation or of the jump.
+	Wait int `json:"wait"`
+	// To is the system of the jump asked for, null when none is.
+	To *domain.System `json:"to"`
+	// Open lists the systems one may jump to.
+	Open []domain.System `json:"open"`
 }
 
 // SeenSpeed tells whether a speed may be chosen, or why not, with the ticks to wait.
@@ -95,15 +109,17 @@ type Welcome struct {
 	Systems []KnownSystem `json:"systems"`
 	// Speeds goes from the slowest to the fastest.
 	Speeds []KnownSpeed `json:"speeds"`
-	Sky    SeenSky      `json:"sky"`
+	// Sky is null during a jump.
+	Sky *SeenSky `json:"sky"`
 	// Crew is everyone aboard.
 	Crew []SeenPerson `json:"crew"`
 }
 
 // News is sent after each tick.
 type News struct {
-	Seen Seen    `json:"seen"`
-	Sky  SeenSky `json:"sky"`
+	Seen Seen `json:"seen"`
+	// Sky is null during a jump.
+	Sky *SeenSky `json:"sky"`
 	// Events is what happened, for the admins only: always empty for a player.
 	Events []Told `json:"events"`
 	// Crew is those who changed.
@@ -187,7 +203,7 @@ type Told struct {
 	Who *domain.Who `json:"who"`
 	// Planet is the one left, reached, chosen or no longer chosen, null for the rest.
 	Planet *domain.Planet `json:"planet"`
-	// System is the one of the planet, null without one.
+	// System is the one of the planet, or the one to reach for a jump prepared or called off. Null for the rest.
 	System *domain.System `json:"system"`
 	// Speed is the one chosen, null for the rest.
 	Speed *domain.Speed `json:"speed"`
@@ -208,8 +224,10 @@ func tell(events []domain.Event) []Told {
 			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
 		case domain.MoraleLow, domain.MoraleBack:
 			out[i].Who = &e.Who
-		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped:
+		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped, domain.JumpBegan, domain.JumpEnded:
 			out[i].Planet, out[i].System = &e.Planet, &e.System
+		case domain.JumpPrepared, domain.JumpCalledOff:
+			out[i].System = &e.System
 		case domain.SpeedSet:
 			out[i].Speed = &e.Speed
 		}
@@ -248,11 +266,15 @@ func paces() []KnownSpeed {
 
 func seeCourse(w domain.World) SeenCourse {
 	leaving, wait := w.Leaving()
-	seen := SeenCourse{Stop: w.Stop(), Open: w.Open(), Departs: int(w.Departs() - w.Tick), Leaving: leaving, Wait: int(wait),
+	seen := SeenCourse{Stop: w.Stop(), Open: w.Open(), Held: w.Held(), Leaving: leaving, Wait: int(wait),
 		Speed: w.Speed, Speeds: make([]SeenSpeed, len(domain.Speeds))}
 	for i, s := range domain.Speeds {
 		throttle, wait := w.Throttle(s)
 		seen.Speeds[i] = SeenSpeed{Speed: s, Throttle: throttle, Wait: int(wait)}
+	}
+	if !w.Held() {
+		departs := int(w.Departs() - w.Tick)
+		seen.Departs = &departs
 	}
 	if next := w.Next; next != "" {
 		seen.Next = &next
@@ -260,9 +282,21 @@ func seeCourse(w domain.World) SeenCourse {
 	return seen
 }
 
+func seeJump(w domain.World) SeenJump {
+	can, wait := w.Jumping()
+	seen := SeenJump{Can: can, Wait: int(wait), Open: w.Reach()}
+	if to := w.Jump.To; to != "" {
+		seen.To = &to
+	}
+	return seen
+}
+
 func see(w domain.World) Seen {
 	seen := Seen{Tick: w.Tick, Time: domain.TimeAt(w.Tick), Watched: w.Watched,
-		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, System: w.System, Voyage: SeenVoyage{Planet: w.Voyage.To}, Course: seeCourse(w)}
+		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, Course: seeCourse(w), Jump: seeJump(w)}
+	if !w.Between() {
+		seen.System, seen.Voyage = &w.System, &SeenVoyage{Planet: w.Voyage.To}
+	}
 	if w.UnderWay() {
 		arrives := int(w.Voyage.Arrives - w.Tick)
 		seen.Voyage.Left = &arrives

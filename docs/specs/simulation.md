@@ -15,8 +15,8 @@
 ## Voyage
 
 - The ark is in a real system. There are two: the star HD 110067, 105 light-years from the Sun, and its six planets, named b to g from
-  the closest to the farthest; the star HD 136352, 48 light-years from the Sun, and its three planets, b to d. The rules are the same in both. A world starts at HD 110067,
-  and nothing leads to the other yet. The ark never lands nor enters an atmosphere.
+  the closest to the farthest; the star HD 136352, 48 light-years from the Sun, and its three planets, b to d. The rules are the same in both. A world starts at HD 110067.
+  The ark never lands nor enters an atmosphere.
 - It stays 5 days beside a planet, then takes 2 days to reach another at cruise: 2 hours and 48 minutes of real time in all. Watched
   or not, it goes on alone: nothing aboard depends on where the ark is.
 - **Course**: a player may choose the next planet, among the others of the system than the one the ark is beside, or goes to. They may
@@ -39,8 +39,20 @@
   once. Choosing and taking back are events too, with the planet and the player, and so is a change of speed, with the speed and the player.
 - A new world starts beside planet b, and leaves 5 days later. So does a world saved before there were voyages, 5 days
   after the tick it was saved at: it loses nothing.
-- The world only knows its system and its last two voyages: from which planet, to which one, and the ticks of departure and arrival, the changes of speed of the last one, the speed, and the planet chosen for the next one. Where the
+- The world only knows its system, the jump asked for and when the engines will be ready for another, and its last two voyages: from which planet, to which one, and the ticks of departure and arrival, the changes of speed of the last one, the speed, and the planet chosen for the next one. Where the
   ark, the star and the planets are is computed from the tick to be shown, never saved, and no rule uses it.
+
+### Jump
+
+- Players may take the ark to the other system, back and forth. It never goes there alone. A jump is asked for beside a planet, at any time of the stay. The first one is possible
+  at once; then the engines need 12 hours aboard after each arrival: 12 minutes of real time.
+- It is prepared for 30 minutes aboard, 30 seconds of real time. Any player may call it off meanwhile, and prepare another at once. Then it lasts 30 minutes more, and nothing stops it.
+- From the order to the arrival, the course, the speed and the departure cannot be changed. A departure that was due waits: called off, the ark leaves at once. If the jump begins, that departure is dropped, and so is
+  the planet chosen.
+- The ark arrives beside the farthest planet of the other system, at the speed it had, without a planet chosen. It stays there 5 days, as anywhere.
+- Life aboard, needs and the Vigil go on as if nothing happened.
+- Preparing, calling off, beginning and arriving are events. The first two have the system to reach and the player; the others were due, with the planet and the system left or reached.
+- An order about a jump tells for which stop it is, like those about the course.
 
 ### Where things are
 

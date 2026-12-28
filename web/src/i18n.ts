@@ -1,4 +1,4 @@
-import type { Activity, Cause, EventKind, KnownPlanet, Place, Planet, SeenCourse, SeenSpeed, SeenVigil, SeenVoyage, ShipTime, Speed, System, Throttle, Told, Who } from './api/contract'
+import type { Activity, Cause, EventKind, KnownPlanet, KnownSystem, Place, Planet, SeenCourse, SeenJump, SeenSpeed, SeenVigil, SeenVoyage, ShipTime, Speed, System, Throttle, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -28,6 +28,10 @@ const events: Record<EventKind, string> = {
   course_chosen: 'Cap choisi : une planète',
   course_dropped: 'Cap abandonné : une planète',
   speed_set: 'Vitesse changée',
+  jump_prepared: 'Saut préparé vers un système',
+  jump_called_off: 'Saut annulé vers un système',
+  jump_began: 'L’arche saute depuis une planète',
+  jump_ended: 'L’arche arrive d’un saut près d’une planète',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
@@ -66,6 +70,7 @@ const throttles: Record<Throttle, string> = {
   bow_turns: 'L’arche tourne, réessayez dans',
   engines_rest: 'Les moteurs seront prêts dans',
   nears_arrival: 'Trop près de l’arrivée, attendez',
+  jump: '',
 }
 const throttled = ({ throttle, wait }: SeenSpeed) => (throttles[throttle] ? `${throttles[throttle]} ${duration(wait)}.` : '')
 
@@ -81,6 +86,13 @@ export const t = {
   voyage: (system: System, { planet, left }: SeenVoyage) => (left === null ? `Près de ${planetName(system, planet)}` : `Vers ${planetName(system, planet)}, arrivée dans ${duration(left)}`),
   next: (system: System, planet: Planet) => `Ensuite : ${planetName(system, planet)}`,
   planet: planetName,
+  system: (system: System) => systems[system],
+  sun: 'Le Soleil',
+  /** The jump asked for or under way, nothing otherwise. */
+  jump: ({ can, wait, to }: SeenJump) => {
+    if (!to) return ''
+    return can === 'jumping' ? `Saut vers ${systems[to]}, arrivée dans ${duration(wait)}` : `Saut vers ${systems[to]} dans ${duration(wait)}`
+  },
   course: {
     title: 'Cap',
     open: 'Ouvrir le cap',
@@ -90,8 +102,9 @@ export const t = {
     here: 'L’arche est ici',
     towards: 'L’arche y va',
     chosen: 'Choisie',
-    departs: ({ departs, next }: SeenCourse, { left }: SeenVoyage) =>
-      `Départ${left === null ? '' : ', après la prochaine escale,'} dans ${duration(departs)}${next ? '' : ', vers une planète tirée au sort'}.`,
+    departs: ({ departs, next }: SeenCourse, voyage: SeenVoyage | null) =>
+      departs === null ? 'Le cap et la vitesse attendent la fin du saut.'
+        : `Départ${voyage?.left ? ', après la prochaine escale,' : ''} dans ${duration(departs)}${next ? '' : ', vers une planète tirée au sort'}.`,
     drop: 'Annuler le choix',
     leave: 'Partir maintenant',
     leaving: ({ leaving, wait }: SeenCourse) => ({
@@ -99,6 +112,7 @@ export const t = {
       under_way: 'Partir maintenant : impossible pendant un voyage.',
       no_course: 'Partir maintenant : choisissez d’abord une planète.',
       too_soon: `Partir maintenant : possible dans ${duration(wait)}.`,
+      jump: '',
     })[leaving],
     speed: 'Vitesse',
     speeds,
@@ -111,6 +125,24 @@ export const t = {
       return others.filter(({ throttle }) => throttle !== 'free').map((seen) => `${speeds[seen.speed]} : ${throttled(seen)}`).join(' ')
     },
     look: 'Voir la planète',
+    lookAtSun: 'Voir le Soleil',
+    sunTooFaint: 'Le Soleil est trop pâle pour être vu d’ici.',
+    jump: {
+      title: 'Saut',
+      there: ({ system, planets, lightYears }: KnownSystem) => `${systems[system]} : ${planets.length} planètes, à ${decimal.format(lightYears)} années-lumière du Soleil.`,
+      here: ({ system, lightYears }: KnownSystem) => `Ici, ${systems[system]} : à ${decimal.format(lightYears)} années-lumière du Soleil.`,
+      go: 'Sauter',
+      confirm: 'Confirmer le saut',
+      giveUp: 'Renoncer',
+      callOff: 'Annuler le saut',
+      why: ({ can, wait }: SeenJump) => ({
+        ready: '',
+        under_way: `Sauter : impossible pendant un voyage, arrivée dans ${duration(wait)}.`,
+        engines_rest: `Sauter : les moteurs seront prêts dans ${duration(wait)}.`,
+        preparing: '',
+        jumping: '',
+      })[can],
+    },
     failed: 'L’ordre n’est pas parti. Réessayez.',
   },
   name,
@@ -159,6 +191,9 @@ export const t = {
     voyage: 'Voyage',
     next: 'Ensuite',
     noNext: 'Au hasard',
+    system: 'Système',
+    between: 'Aucun : l’arche saute',
+    jump: 'Saut',
     act: 'Intervenir',
     lift: 'Lever la Veille',
     liftHelp: 'L’arche devient vulnérable, même sans joueur, jusqu’à ce que vous la rétablissiez.',
@@ -183,7 +218,8 @@ export const t = {
     kind: (kind: EventKind) => events[kind],
     told: ({ kind, choice, who, planet, system, speed }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed'>) => {
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
-      if (planet && system) return events[kind].replace('une planète', planetName(system, planet))
+      if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet))
+      if (system) return events[kind].replace('un système', systems[system])
       if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
       return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
     },

@@ -8,10 +8,11 @@ import { aim } from './camera'
 import { CrewMesh } from './crew-mesh'
 import { cellLines, deckMesh } from './deck-mesh'
 import { Drift, NUMBERS } from './drift'
-import { Dust, underWay } from './dust'
+import { Dust, paceOf } from './dust'
+import { Fade, FADES } from './fade'
 import { type Axis, awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameDeck, HALF, hold, orbit, type Pointer, slide, zoom } from './framing'
 import { hullGeometry } from './hull'
-import { glide, hides, lookAt, type Panel, type Scenery, shapeOf } from './look'
+import { glide, hides, lookAt, type Panel, type Scenery, shapeOf, SUN } from './look'
 import { themeColour } from './palette'
 import { bringPeople, type Clothed } from './people'
 import { nearest } from './pick'
@@ -29,6 +30,11 @@ const SYSTEMS = Object.keys(SKIES) as System[]
 const STILL = 5
 /** Pixels around a body that still choose it: they are small on the screen. */
 const REACH = 12
+
+/** What the view turns to: a planet of the system, or the Sun. */
+export type Target = Planet | 'sun'
+/** The place of the Sun, where planets have theirs in the drift. */
+const THE_SUN = -1
 
 /** Seconds to turn towards a planet. */
 const TURNS = 1.2
@@ -56,7 +62,7 @@ function space(): { scene: Scene; around: Group; camera: PerspectiveCamera } {
 }
 
 /** The 3D view: shows the world, never changes it. Throws when the browser has no WebGL. Says when the crew cannot be
- * shown yet, and when it is there, and which planet has its name written, if any. */
+ * shown yet, and when it is there, and what has its name written, if anything. */
 export class View {
   readonly #canvas: HTMLCanvasElement
   readonly #renderer: WebGLRenderer
@@ -65,6 +71,11 @@ export class View {
   readonly #sky = space()
   /** The stars of the systems seen so far: null while they come. */
   readonly #stars: Partial<Record<System, Stars | null>> = {}
+  /** How much of them is seen, once there: they come gently, also when they are late. */
+  readonly #come: Record<System, number> = { hd110067: 0, hd136352: 0 }
+  readonly #fading = new Fade()
+  /** The system of the last image, null during a jump. */
+  #system: System | null = null
   readonly #planets = new Planets(themeColour)
   readonly #drift = new Drift()
   readonly #vigil: VigilMesh
@@ -77,7 +88,7 @@ export class View {
   readonly #reflections: WebGLRenderTarget
   readonly #onChoose: (key: string | null) => void
   readonly #onCrew: (there: boolean) => void
-  readonly #onName: (planet: Planet | null) => void
+  readonly #onName: (target: Target | null) => void
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   /** The size of the deck, in tiles. */
   readonly #width: number
@@ -89,13 +100,13 @@ export class View {
   #azimuthShown: number
   /** The way to a planet, null once there. */
   #turning: { readonly from: Framing; readonly to: Framing; readonly now: { -readonly [K in keyof Framing]: Framing[K] }; made: number } | null = null
-  /** The planet whose name is written: its place in the drift, and where its name was put. */
+  /** What has its name written: its place in the drift, or THE_SUN, 0 for nothing, and where its name was put. */
   readonly #named = { body: 0, tick: 0, left: 0, top: 0 }
   readonly #way = new Vector3()
   readonly #hull: readonly Axis[]
   readonly #gone = new AbortController()
 
-  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void, onCrew: (there: boolean) => void, onName: (planet: Planet | null) => void) {
+  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void, onCrew: (there: boolean) => void, onName: (target: Target | null) => void) {
     this.#canvas = canvas
     this.#onChoose = onChoose
     this.#onCrew = onCrew
@@ -163,8 +174,8 @@ export class View {
   }
 
   /** Draws one image, with the real seconds since the last one. The one chosen is also seen alone through the frame.
-   * The name is the one of a planet, put beside it. Without the link, the dust stops. */
-  show(seen: Seen, sky: SeenSky, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, name: HTMLElement | null, connected: boolean, seconds: number): void {
+   * The name is the one of a planet or of the Sun, put beside it. Without the link, the dust stops. During a jump, there is no sky. */
+  show(seen: Seen, sky: SeenSky | null, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, name: HTMLElement | null, connected: boolean, seconds: number): void {
     this.#chosen = chosen
     this.#portrait.through(frame)
     const width = this.#canvas.clientWidth
@@ -179,25 +190,20 @@ export class View {
     this.#azimuthShown = this.#reducedMotion.matches || Math.abs(left) < 0.001 ? this.#framing.azimuth : this.#azimuthShown + left * Math.min(1, seconds * 10)
     const distance = clearOf(this.#ship, this.#framing, this.#azimuthShown)
     aim(this.#camera, this.#framing, width / height, this.#azimuthShown, distance, MARGIN + awayFrom(this.#ship, this.#framing, this.#azimuthShown, distance))
-    if (this.#stars[sky.system] === undefined) void this.#bringStars(sky.system)
-    for (const system of SYSTEMS) {
-      const stars = this.#stars[system]
-      if (!stars) continue
-      stars.visible = system === sky.system
-      if (stars.material.uniforms.ratio) stars.material.uniforms.ratio.value = ratio
-    }
+    this.#fading.follow(seen.tick, sky?.system ?? null, seconds)
+    this.#starsAs(sky?.system ?? null, seen.jump.to, ratio, seconds)
     this.#sky.camera.quaternion.copy(this.#camera.quaternion)
     this.#sky.camera.fov = this.#camera.fov
     this.#sky.camera.aspect = this.#camera.aspect
     this.#sky.camera.updateProjectionMatrix()
 
-    this.#drift.follow(seen.tick, sky, this.#reducedMotion.matches)
+    if (sky && sky.system === this.#fading.system) this.#drift.follow(seen.tick, sky, this.#reducedMotion.matches)
     this.#drift.advance(seconds)
     this.#sky.around.rotation.y = this.#drift.bow
-    this.#planets.show(this.#drift, FIELD / height)
-    if (this.#named.body > 0) this.#name(name, seen.tick, width, height)
+    this.#planets.show(this.#drift, FIELD / height, this.#fading.seen)
+    if (this.#named.body !== 0) this.#name(name, seen.tick, width, height)
     this.#dust.seenFrom(this.#framing.tilt)
-    if (underWay(seen.voyage, connected, this.#reducedMotion.matches)) this.#dust.advance(seconds, seen.course.speed)
+    this.#dust.advance(seconds, paceOf(seen, connected, this.#reducedMotion.matches))
     this.#vigil.show(seen.vigil, seconds)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
     if (this.#framing.tilt < 0) this.#crew.mark.visible = false // it is drawn over everything, the hull too
@@ -205,27 +211,50 @@ export class View {
     this.#draw()
   }
 
-  /** Turns towards a planet, with a part of the ship, out of the panels. Its name comes with it. The player turns the
+  /** The stars of the system shown, and of the one the ark is about to jump to, brought during the preparation. */
+  #starsAs(system: System | null, next: System | null, ratio: number, seconds: number): void {
+    if (system !== this.#system) {
+      // Nothing to look at any more, or something else.
+      this.#system = system
+      this.#turning = null
+      this.#forget()
+    }
+    if (system && this.#stars[system] === undefined) void this.#bringStars(system)
+    if (next && this.#stars[next] === undefined) void this.#bringStars(next)
+    for (const each of SYSTEMS) {
+      const stars = this.#stars[each]
+      if (!stars) continue
+      const shown = each === this.#fading.system && this.#fading.seen > 0
+      this.#come[each] = !shown ? 0 : this.#fading.placed ? 1 : Math.min(1, this.#come[each] + seconds / FADES)
+      const { ratio: pixels, seen } = stars.material.uniforms
+      if (pixels) pixels.value = ratio
+      if (seen) seen.value = Math.min(this.#fading.seen, this.#come[each])
+      stars.visible = shown
+    }
+  }
+
+  /** Turns towards a planet or the Sun, with a part of the ship, out of the panels. Its name comes with it. The player turns the
    * camera again as soon as they move it. */
-  look(planet: Planet, sky: SeenSky, panels: readonly Panel[]): void {
-    const body = sky.planets.findIndex((seen) => seen.planet === planet) + 1
-    const to = body > 0 && lookAt({ way: this.#towards(body).toArray(), radius: this.#radius(body) }, this.#scenery(panels), this.#azimuthShown)
+  look(target: Target, sky: SeenSky, panels: readonly Panel[]): void {
+    const body = target === 'sun' ? THE_SUN : sky.planets.findIndex((seen) => seen.planet === target) + 1
+    const to = body !== 0 && lookAt({ way: this.#towards(body).toArray(), radius: this.#radius(body) }, this.#scenery(panels), this.#azimuthShown)
     if (!to) return
     const from = this.#shown()
     this.#turning = { from, to, now: { ...from }, made: this.#reducedMotion.matches ? 1 : 0 }
     Object.assign(this.#named, { body, left: NaN })
-    this.#onName(planet)
+    this.#onName(target)
   }
 
-  /** The direction of a planet from the ship, as it is shown. The same vector for ever. */
+  /** The direction of a planet or of the Sun from the ship, as it is shown. The same vector for ever. */
   #towards(body: number): Vector3 {
     const { shown, bow } = this.#drift
-    const [x, y, z] = [shown[body * NUMBERS] as number, shown[body * NUMBERS + 1] as number, shown[body * NUMBERS + 2] as number]
+    const at = body * NUMBERS
+    const [x, y, z] = body === THE_SUN ? SUN : [shown[at] as number, shown[at + 1] as number, shown[at + 2] as number]
     return this.#way.set(x * Math.cos(bow) + z * Math.sin(bow), y, z * Math.cos(bow) - x * Math.sin(bow))
   }
 
   #radius(body: number): number {
-    return Math.max(this.#drift.shown[body * NUMBERS + 6] as number, (SMALLEST * FIELD) / Math.max(this.#canvas.clientHeight, 1))
+    return Math.max(body === THE_SUN ? 0 : (this.#drift.shown[body * NUMBERS + 6] as number), (SMALLEST * FIELD) / Math.max(this.#canvas.clientHeight, 1))
   }
 
   #scenery(panels: readonly Panel[]): Scenery {
@@ -243,7 +272,7 @@ export class View {
     if (turning.made >= 1) this.#turning = null
   }
 
-  /** Puts the name of the planet under it, or takes it away once the planet is out of sight. */
+  /** Puts the name of the planet, or of the Sun, under it, or takes it away once the planet is out of sight. */
   #name(name: HTMLElement | null, tick: number, width: number, height: number): void {
     const named = this.#named
     // Its direction is on the axes of the ship: the camera of the sky is at their centre.

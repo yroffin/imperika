@@ -132,7 +132,7 @@ it('is one draw call in the colours of the theme, where light makes a star large
   for (const name of asked) expect(theme).toContain(`--color-${name}:`)
   expect(sky.material.vertexShader).toMatch(/gl_PointSize = [^;]*\+[^;]*light/)
   expect(sky.material.vertexShader).toMatch(/vColour = vec4\([^;]*\+[^;]*light/)
-  expect(Object.keys(sky.material.uniforms)).toEqual(['ratio', 'blue', 'white', 'orange']) // no time: it never moves by itself
+  expect(Object.keys(sky.material.uniforms)).toEqual(['ratio', 'seen', 'blue', 'white', 'orange']) // no time: it never moves by itself
 })
 it('refuses a file that is missing, cut or something else', async () => {
   expect(() => readSky(new TextEncoder().encode('<!doctype html>').buffer as ArrayBuffer)).toThrow('not a file of stars')

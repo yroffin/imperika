@@ -1,6 +1,7 @@
 import { Color, type ShaderMaterial } from 'three'
 import { expect, it, vi } from 'vitest'
-import { Dust, grains, LONG, underWay } from './dust'
+import type { Jumping, SeenCourse } from '../api/contract'
+import { Dust, grains, LONG, paceOf } from './dust'
 
 vi.mock('./palette', () => ({ themeColour: () => new Color() }))
 
@@ -25,10 +26,13 @@ it('is above the ship only for who looks from under the floor', () => {
   expect(seen.slice(5)).toEqual([1, 1])
   expect(vertexShader).toContain('mix(1.0, under, above)')
 })
-it('only goes by during a voyage, seen as it goes, without reduced motion', () => {
-  const [voyage, beside] = [{ planet: 'c', left: 12 }, { planet: 'c', left: null }] as const
-  expect(underWay(voyage, true, false)).toBe(true)
-  expect([underWay(beside, true, false), underWay(voyage, false, false), underWay(voyage, true, true)]).toEqual([false, false, false])
+it('only goes by during a voyage or a jump, seen as it goes, without reduced motion', () => {
+  const seen = (left: number | null, can: Jumping = 'ready') => ({
+    voyage: can === 'jumping' ? null : { planet: 'c' as const, left }, course: { speed: 'slow' } as SeenCourse, jump: { can, wait: 0, to: null, open: [] },
+  } as const)
+  expect([paceOf(seen(12), true, false), paceOf(seen(null), true, false), paceOf(seen(null, 'preparing'), true, false)]).toEqual(['slow', null, null])
+  expect(paceOf(seen(null, 'jumping'), true, false)).toBe('ultra') // whatever the speed
+  for (const each of [seen(12), seen(null, 'jumping')]) expect([paceOf(each, false, false), paceOf(each, true, true)]).toEqual([null, null])
 })
 const gone = (dust: Dust) => (dust.mesh.material as ShaderMaterial).uniforms.gone?.value as number
 it('goes on with time only, and comes back without end', () => {
@@ -57,4 +61,13 @@ it('goes half as fast when slow, twice when fast, 8 times when ultra, and change
   expect(steps[0]).toBeLessThan(cruise * 1.1)
   expect(steps.every((step, i) => i === 0 || step > (steps[i - 1] ?? 0) - 1e-6)).toBe(true)
   expect(steps[99]).toBeGreaterThan(fast * 0.95)
+})
+it('starts at its own pace after a stop, and not at the one of the jump before', () => {
+  const dust = new Dust(20, 12)
+  dust.advance(0.02, 'ultra')
+  const before = gone(dust)
+  dust.advance(5, null)
+  expect(gone(dust)).toBe(before)
+  dust.advance(0.02, 'cruise')
+  expect(gone(dust) - before).toBeCloseTo(0.18)
 })

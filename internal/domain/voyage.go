@@ -54,8 +54,12 @@ func (w World) Stop() int64 { return w.Voyage.Left }
 // Departs is the tick the ark leaves this stop by itself.
 func (w World) Departs() int64 { return w.Voyage.Arrives + Mooring }
 
-// Open lists the planets of the system a player may choose: all but the one of this stop.
+// Open lists the planets of the system a player may choose: all but the one of this stop,
+// and none when a jump holds the course.
 func (w World) Open() []Planet {
+	if w.Held() {
+		return []Planet{}
+	}
 	return slices.DeleteFunc(slices.Clone(w.System.Planets()), func(p Planet) bool { return p == w.Voyage.To })
 }
 
@@ -68,15 +72,18 @@ const (
 	StillUnderWay Leaving = "under_way"
 	NoCourse      Leaving = "no_course"
 	TooSoon       Leaving = "too_soon"
+	HeldByJump    Leaving = "jump"
 )
 
 // Leavings lists them all.
-var Leavings = []Leaving{Ready, StillUnderWay, NoCourse, TooSoon}
+var Leavings = []Leaving{Ready, StillUnderWay, NoCourse, TooSoon, HeldByJump}
 
 // Leaving gives the ticks to wait too, when it is too soon.
 func (w World) Leaving() (Leaving, int64) {
 	wait := w.Voyage.Arrives + Shortest - w.Tick
 	switch {
+	case w.Held():
+		return HeldByJump, 0
 	case w.UnderWay():
 		return StillUnderWay, 0
 	case w.Next == "":
@@ -89,7 +96,7 @@ func (w World) Leaving() (Leaving, int64) {
 
 // steer obeys a player. An order for another stop, or that is not possible, changes nothing.
 func (t *turn) steer(order Order) {
-	if order.Stop != t.Stop() {
+	if order.Stop != t.Stop() || t.Held() {
 		return
 	}
 	switch order.Kind {
@@ -124,12 +131,15 @@ func (t *turn) leave(why Cause, by string) {
 	t.record(Event{Kind: ArkLeft, Why: why, By: by, Planet: from})
 }
 
-// sail arrives and leaves when it is time.
+// sail arrives and leaves when it is time. A departure waits for a jump: called off, the ark leaves at once if it was due.
 func (t *turn) sail() {
-	switch t.Tick {
-	case t.Voyage.Arrives:
+	if t.Tick == t.Voyage.Arrives {
 		t.record(Event{Kind: ArkArrived, Why: ByTime, Planet: t.Voyage.To})
-	case t.Departs():
+	}
+	switch {
+	case t.Held():
+		t.leap()
+	case t.Tick >= t.Departs():
 		t.leave(ByTime, "")
 	}
 }

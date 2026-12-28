@@ -4,7 +4,7 @@ import type { Deck } from '../api/contract'
 import { aim } from './camera'
 import { type Axis, BEYOND, type Box, clearOf, type Framing } from './framing'
 import { hullGeometry } from './hull'
-import { type Ball, glide, hides, lookAt, type Panel, type Scenery, shapeOf } from './look'
+import { type Ball, glide, hides, lookAt, type Panel, type Scenery, shapeOf, SUN } from './look'
 
 const rows = Array.from({ length: 48 }, (_, z) => {
   const cut = Math.max(0, 10 - Math.min(z, 47 - z))
@@ -98,4 +98,15 @@ it('goes gently from a view to another', () => {
   expect(shown).toEqual({ x: 5, z: -5, distance: 40, azimuth: 1, tilt: -0.5 })
   glide(shown, from, to, 1)
   expect(shown).toEqual(to)
+})
+it('finds a view of the Sun, a point at the horizon, wherever the bow is', { timeout: 20_000 }, () => {
+  expect(SUN).toEqual([1, 0, 0])
+  const wrong: string[] = []
+  for (const [name, scenery] of Object.entries(windows))
+    for (let bow = 0; bow < 360; bow += 45) {
+      const ball = { way: way((-bow * Math.PI) / 180, 0), radius: 0.002 }
+      const framing = lookAt(ball, scenery, 0)
+      wrong.push(...(framing ? faults(ball, scenery, framing) : ['none']).map((fault) => `${name}, ${bow}: ${fault}`))
+    }
+  expect(wrong).toEqual([])
 })

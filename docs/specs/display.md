@@ -8,12 +8,15 @@
   all of it: the rooms, the crew, and the mark of the one chosen. One cannot walk on it.
 - **Under way**: streaks of dust go by around and under the ship, from its bow, at the end of the larger x, to its stern,
   half as fast when it is slow, twice as fast when it is fast, 8 times when it is ultra. The pace changes gently, in about 2 seconds. They never cross the ship nor the Vigil. They also go by above the ship, but one only sees those from under
-  the floor: none passes between the eye and the deck. They only go by during a voyage: beside a planet, they
+  the floor: none passes between the eye and the deck. They only go by during a voyage, and during a jump at the pace of ultra: beside a planet, they
   are still. Nothing goes by with reduced motion, nor while the link is lost.
 - **Sky**: the real stars that a naked eye would see from the system of the ark, without its own star. The Sun is too faint to be among them from
   HD 110067, and a faint star from HD 136352. The brighter a star, the larger and brighter it is drawn, from blue to orange, white when its
   tint is unknown. The sky turns with the camera, and when the bow of the ark turns. The deck shows without waiting for it: until it is
   there, the background is plain. If it cannot be loaded, the page tries again as it does for the link, without a message.
+- **Jump**: when it begins, the stars, the star and the planets fade in 1.5 seconds, and only the dust goes by. Those of the other system appear as gently at the arrival. Nothing of a system is ever
+  shown with the other. The new stars are loaded during the preparation; late, they come when they are there. It is the same with reduced motion, without the dust. When the page opens, comes back or misses ticks, there
+  is no fading.
 - **Star and planets**: seen from where the ark is, in front of the stars, at their true sizes, but never smaller than a bright
   star. Beside a planet, it is a disc of about 10 degrees, under the horizon of the deck. In the view of the opening on a
   wide screen, it is whole, at the lower left, and neither the ship nor a panel hides it. From afar it is a bright point. It
@@ -65,20 +68,24 @@
   one the ark is beside. It is whole on the screen, with a part of the ship, which goes aside when needed: neither the ship nor a panel
   hides it, whatever the moment and the shape of the window. Only the star may pass in front, about once in 20 voyages, for a short while. On a
   small screen, the panel open closes first: the course or the one of someone aboard. The turn is animated, or at once with reduced motion; moving the camera stops it.
+- **Looking at the Sun**: a button of the course turns the view to it in the same way, and writes "Le Soleil" under it. From HD 110067, the button says that it is too faint to be seen.
+- During a jump, there is nothing to look at: V does nothing.
 - Then the name of the planet is written under it, and follows it on the screen. It goes as soon as the player moves the camera, or
   when the planet is no longer in sight. The view does not follow the planet: V finds it again.
 - **Vigil**: a pale glow of facets surrounds the deck while it guards, and fades as it goes.
 - **Panels**: name and version on the left; day, hour and Vigil on the right, with the time left before it comes
-  or goes; there too, the planet the ark is beside, or the one it goes to and the time left, in real time as for the Vigil, and the planet chosen for the
-  next departure; the keys at the bottom.
+  or goes; there too, the planet the ark is beside, or the one it goes to and the time left, in real time as for the Vigil, the planet chosen for the
+  next departure, and the jump, prepared or under way, with the time left; the keys at the bottom.
 - **Course**: a click on the voyage, in the panel at the top, opens it. It shows the planets of the system, from the closest to the star: colour,
   name, size compared to the Earth, rank; where the ark is or goes; the one chosen; the time before the departure. One chooses
   a planet, or takes the choice back. "Leave now" says why when it is not possible: a voyage is under way, no planet is chosen, or how long
   to wait. The page shows a choice once the server has it, and says so when an order could not be sent.
 - The course also shows the four speeds: the present one, how long a whole voyage takes with each, in real time, and why a speed cannot be
   chosen for now, with the time to wait.
+- The course has a part for the jump: the other system, its number of planets, its distance to the Sun and the one of the present system. "Jump" asks to confirm, and says why when it is not possible, with the time to
+  wait. "Call off" is there during the preparation. During the jump, no planet is listed.
 - When the course is too high for the window, only the list of the planets scrolls: the speeds and the buttons stay in sight. In a window less than
-  560 pixels high, such as a phone on its side, there is no room for both: all of it scrolls.
+  560 pixels high or 640 wide, such as a phone, there is no room for both: all of it scrolls.
 - The course works with the keyboard and on a small screen. Escape closes it. It and the panel of someone aboard are never open
   together: opening one closes the other.
 - **Link**: the page opens on the panels, and the deck shows once the server has answered. When the link is

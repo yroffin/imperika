@@ -12,4 +12,4 @@ Ideas for later, in this order, one change each:
 - the 3D view for an admin, without being present;
 - furniture and machines, on the small cubes;
 - orders from the player; build and move rooms;
-- the convoy, the systems, gathering and the jump.
+- the convoy, gathering, and what a jump costs.

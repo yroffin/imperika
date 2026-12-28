@@ -23,7 +23,7 @@ const (
 	//   5: an ark that travels
 	//   6: a planet chosen for the next departure; without the field, none is
 	//   7: a speed
-	//   8: a system
+	//   8: a system; without the fields of a jump, none is asked and the engines are ready
 	format = 8
 	// longestJournal is the number of events kept, the oldest go first. The choices of a room have as many for
 	// themselves, or they would push the rest out in three days (ADR 0014).

@@ -16,7 +16,7 @@ export interface Live {
   systems: readonly KnownSystem[]
   /** What never changes of the speeds, from the slowest. */
   speeds: readonly KnownSpeed[]
-  /** The star and the planets around the ark. */
+  /** The star and the planets around the ark, null during a jump. */
   sky: SeenSky | null
   /** Everyone aboard. */
   crew: readonly SeenPerson[]
