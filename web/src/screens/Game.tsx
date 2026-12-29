@@ -15,15 +15,19 @@ import { Builder } from './Builder'
 import { Capsule } from './Capsule'
 import { Course } from './Course'
 import { Found } from './Found'
-import { clicked, type Panel, pressed, toggled } from './panel'
+import { labelsOf } from './labels'
+import { clicked, type OnScreen, type Opened, type Panel, pressed, toggled } from './panel'
 import { Printer } from './Printer'
 import { Stock } from './Stock'
 import { Technologies } from './Technologies'
+import { TreeOfLight } from './TreeOfLight'
 
 /** Windows where a panel leaves no room for the planet: as in index.css. */
 const SMALL = '(max-width: 640px), (max-height: 560px)'
 /** The main pointer is a finger: one does not draw on the deck with it. */
 const FINGER = '(pointer: coarse)'
+/** Nothing is to move by itself. */
+const STILL = '(prefers-reduced-motion: reduce)'
 const NOTHING: readonly Strip[] = []
 
 export function Game({ me, version, onRefused }: { me: Me; version: string; onRefused: () => void }) {
@@ -35,7 +39,23 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const build = useRef<HTMLButtonElement>(null)
   const store = useRef<HTMLButtonElement>(null)
   const learn = useRef<HTMLButtonElement>(null)
-  const [panel, setPanel] = useState<Panel>(null)
+  const side = useRef<HTMLElement>(null)
+  const { lore, study } = live
+  const [on, setOn] = useState<OnScreen>({ panel: null, tree: false })
+  const [broken, setBroken] = useState(false)
+  /** The tree was tried, and cannot be drawn. */
+  const [treeless, setTreeless] = useState(false)
+  const small = useMedia(SMALL)
+  const trees = !small && !broken && !treeless
+  useEffect(() => { if (on.tree && !trees) setOn({ panel: 'technologies', tree: false }) }, [on.tree, trees])
+  /** The tree is there in place of the ship, whose panel waits. */
+  const inTree = on.tree && trees && lore !== null && study !== null
+  const panel = inTree ? null : on.panel
+  const setPanel = (next: (panel: Panel) => Panel) => setOn((on) => ({ ...on, panel: next(on.panel) }))
+  const [picked, setPicked] = useState<number | null>(null)
+  const [flat, setFlat] = useState(false)
+  const labels = useMemo(() => (lore ? labelsOf(lore) : []), [lore])
+  useEffect(() => { setPicked(null) }, [lore?.technologies.length]) // the server has another file
   const [named, setNamed] = useState<Target | null>(null)
   const finger = useMedia(FINGER)
   const chosen = panel && typeof panel === 'object' && 'chosen' in panel ? panel.chosen : null
@@ -43,12 +63,11 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const printer = corner && oneAt(live.printers, corner)
   const cradle = panel && typeof panel === 'object' && 'capsule' in panel ? panel.capsule : null
   const capsule = cradle && oneAt(live.capsules, cradle)
-  useEffect(() => { if ((corner && !printer) || (cradle && !capsule)) setPanel(null) }, [corner, printer, cradle, capsule]) // taken away: another one put there is not this one
+  useEffect(() => { if ((corner && !printer) || (cradle && !capsule)) setPanel(() => null) }, [corner, printer, cradle, capsule]) // taken away: another one put there is not this one
   const building = panel === 'builder' && !finger
 
   /** What was found or studied while this page is open and that nobody closed yet, the oldest first. */
   const [learned, setLearned] = useState<readonly Learned[]>([])
-  const { lore, study } = live
   const known = useRef<Lore>({ lore: null, study: null })
   useEffect(() => {
     const more = learnedSince(known.current, { lore, study })
@@ -80,8 +99,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     return building && shown ? { target: shown, changes: answer?.changes ?? NOTHING, refused: [...(missed?.strips ?? NOTHING), ...(answer?.refusal?.strips ?? NOTHING)], shape: draws ? shapeOf(tool, way) : null, tool, way, berths: draws ? berths(tool, shown.things, answer?.marks ?? marks) : [], marks: answer?.marks ?? marks } : null
   }, [building, answer, missed, target, marks, draws, tool, way])
 
-  const last = useRef({ live, chosen, plan, tool, way })
-  useEffect(() => { last.current = { live, chosen, plan, tool, way } })
+  const last = useRef({ live, chosen, plan, tool, way, inTree, labels, picked, flat })
+  useEffect(() => { last.current = { live, chosen, plan, tool, way, inTree, labels, picked, flat } })
   /** Asked for, and done at the next image: the panels closed are then gone, and those opened are there. */
   const looks = useRef<'planet' | 'sun' | 'deck' | null>(null)
   function look(at: 'planet' | 'sun' = 'planet') {
@@ -95,30 +114,37 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     if (gesture) drafting.draw(gesture)
   }
   const turn = () => setWay(turned)
-  /** Opens a panel in place of the one there. Once it is closed, the keyboard goes back to the button that opens it. */
-  function show(next: Panel) {
-    if (next === panel) return
-    if (next === 'builder') {
+  /** Shows something else, a panel or the tree. Once it is closed, the keyboard goes back to the button that opens it. */
+  function show(next: OnScreen) {
+    if (next.panel === on.panel && next.tree === on.tree) return
+    if (next.panel === 'builder' && (on.panel !== 'builder' || on.tree)) {
       if (!last.current.live.target) return // nothing to draw on yet
       looks.current = 'deck'
     }
-    setPanel(next)
-    if (next === null && typeof panel === 'string') ({ course: voyage, builder: build, stock: store, technologies: learn })[panel]?.current?.focus()
+    if (next.tree && !on.tree) {
+      setPicked(null)
+      setFlat(matchMedia(STILL).matches) // turned, the tree would not tell all at once
+    }
+    setOn(next)
+    if (on.tree && !next.tree) learn.current?.focus()
+    else if (next.panel === null && !next.tree && typeof on.panel === 'string') ({ course: voyage, builder: build, stock: store, technologies: learn })[on.panel]?.current?.focus()
   }
-  const close = () => show(null)
+  const open = (which: Opened) => show(toggled(on, which, trees))
+  const close = () => show({ panel: null, tree: false })
+  const toShip = () => show({ ...on, tree: false })
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' && (event.ctrlKey || event.metaKey || event.altKey || event.repeat)) return
       if (event.key === 'Escape' && message) return read() // it is above the panels
       const letter = event.key.toLowerCase()
-      if (letter === 'v') look()
+      if (inTree && letter === 'f') setFlat((flat) => !flat)
+      if (!inTree && letter === 'v') look()
       if (letter === 't' && building && turns(last.current.tool)) turn()
-      show(pressed(panel, event.key, finger))
+      show(pressed(on, event.key, finger, trees))
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [panel, finger, message])
-  const [broken, setBroken] = useState(false)
+  }, [on, inTree, trees, finger, message])
   const [crewShown, setCrewShown] = useState(true)
 
   const { deck, seen, connected } = live
@@ -134,15 +160,25 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
-      const { live: { seen, sky, deck, printers, capsules, painted, crew, lore, connected }, chosen, plan } = last.current
-      if (deck) view.build(deck, printers, capsules, painted, plan, lore?.materials ?? null)
-      if (seen) {
-        view.show(seen, sky, crew, chosen, portrait.current, name.current, connected, Math.max(0, now - before) / 1000)
-        if (looks.current === 'deck') {
-          const tools = document.querySelector('.builder')
-          if (tools) view.above(tools.getBoundingClientRect())
-        } else if (looks.current && sky && seen.voyage) view.look(looks.current === 'sun' ? 'sun' : seen.voyage.planet, sky, Array.from(document.querySelectorAll('.panel, .help'), (panel) => panel.getBoundingClientRect()))
-        looks.current = null
+      const { live: { seen, sky, deck, printers, capsules, painted, crew, lore, study, connected }, chosen, plan, inTree, labels, picked, flat } = last.current
+      const seconds = Math.max(0, now - before) / 1000
+      if (inTree && lore && study) {
+        try {
+          view.showTree({ lore, study, labels, picked, flat, aside: side.current ? innerWidth - side.current.offsetLeft : 0 }, setPicked, seconds)
+        } catch (error) {
+          console.error(error)
+          setTreeless(true)
+        }
+      } else {
+        if (deck) view.build(deck, printers, capsules, painted, plan, lore?.materials ?? null)
+        if (seen) {
+          view.show(seen, sky, crew, chosen, portrait.current, name.current, connected, seconds)
+          if (looks.current === 'deck') {
+            const tools = document.querySelector('.builder')
+            if (tools) view.above(tools.getBoundingClientRect())
+          } else if (looks.current && sky && seen.voyage) view.look(looks.current === 'sun' ? 'sun' : seen.voyage.planet, sky, Array.from(document.querySelectorAll('.panel, .help'), (panel) => panel.getBoundingClientRect()))
+          looks.current = null
+        }
       }
       before = now
       request = requestAnimationFrame(image)
@@ -158,7 +194,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     <>
       {/* A click takes the focus: the panel it opens then has no ring around, as from a button. */}
       <canvas ref={canvas} className="view" tabIndex={-1} />
-      <div ref={name} className="planet-name">{named === 'sun' ? t.sun : named && seen?.system && t.planet(seen.system, named)}</div>
+      <div ref={name} className={inTree ? 'planet-name away' : 'planet-name'}>{named === 'sun' ? t.sun : named && seen?.system && t.planet(seen.system, named)}</div>
       <div className="hud">
         <div className="panel">
           <h1>{t.title}</h1>
@@ -170,15 +206,15 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {seen && connected && <span className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</span>}
           {seen && connected && (
             <button ref={voyage} type="button" className="voyage figures" aria-expanded={panel === 'course'} title={t.course.open}
-              onClick={() => show(toggled(panel, 'course'))}>
+              onClick={() => open('course')}>
               {seen.system && seen.voyage && <span>{t.voyage(seen.system, seen.voyage)}</span>}
               {seen.system && seen.course.next && <span>{t.next(seen.system, seen.course.next)}</span>}
               {seen.jump.to && <span>{t.jump(seen.jump)}</span>}
             </button>
           )}
-          {seen && connected && !finger && <button ref={build} type="button" aria-expanded={building} onClick={() => show(toggled(panel, 'builder'))}>{t.builder.open}</button>}
-          {seen && connected && <button ref={store} type="button" aria-expanded={panel === 'stock'} onClick={() => show(toggled(panel, 'stock'))}>{t.stock.title}</button>}
-          {seen && connected && <button ref={learn} type="button" aria-expanded={panel === 'technologies'} onClick={() => show(toggled(panel, 'technologies'))}>{t.technologies.title}</button>}
+          {seen && connected && !finger && <button ref={build} type="button" aria-expanded={building} onClick={() => open('builder')}>{t.builder.open}</button>}
+          {seen && connected && <button ref={store} type="button" aria-expanded={panel === 'stock'} onClick={() => open('stock')}>{t.stock.title}</button>}
+          {seen && connected && <button ref={learn} type="button" aria-expanded={inTree || panel === 'technologies'} onClick={() => open('technologies')}>{t.technologies.title}</button>}
           {seen?.works && connected && <span className="figures">{t.works(seen.works)}</span>}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
@@ -189,8 +225,9 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
         {capsule && <Capsule key={`${capsule.at.x} ${capsule.at.z}`} capsule={capsule} lore={lore} system={seen?.system ?? null} onClose={close} onRefused={onRefused} />}
         {person && <Person person={person} load={materialOf(lore, person.load)?.name ?? null} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {building && <Builder drafted={drafted} tool={tool} connected={connected} onTool={setTool} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={close} />}
+        {inTree && <TreeOfLight lore={lore} study={study} picked={picked} flat={flat} side={side} onFlat={() => setFlat(!flat)} onList={() => show({ panel: 'technologies', tree: false })} onBack={toShip} onRefused={onRefused} />}
         {message && <Found key={message.about.id} learned={message} onClose={read} />}
-        {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{building ? t.builder.help : t.help(!finger)}</p>}
+        {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{inTree ? (flat ? t.technologies.tree.helpFlat : t.technologies.tree.help) : building ? t.builder.help : t.help(!finger)}</p>}
       </div>
     </>
   )

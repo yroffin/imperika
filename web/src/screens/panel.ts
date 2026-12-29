@@ -16,15 +16,24 @@ export function clicked(panel: Panel, on: string | Thing | null, printers: reado
   return typeof panel === 'string' ? panel : null
 }
 
-/** What a key makes of it: a letter opens its panel, or closes it, and Escape closes any. The builder is not for a finger. */
-export function pressed(panel: Panel, key: string, finger: boolean): Panel {
-  if (key === 'Escape') return null
-  const letter = key.toLowerCase()
-  if (letter === 's') return toggled(panel, 'stock')
-  if (letter === 'g') return toggled(panel, 'technologies')
-  if (letter === 'b' && !finger) return toggled(panel, 'builder')
-  return panel
+/** What is on the screen: the ship with its panel, or the tree of the technologies in its place. The panel is then the one that the ship has again after. */
+export interface OnScreen {
+  readonly panel: Panel
+  readonly tree: boolean
 }
 
-/** Opens a panel in place of the one there, or closes it. */
-export const toggled = (panel: Panel, which: Opened): Panel => (panel === which ? null : which)
+/** What a key makes of it: a letter opens what it is for, or closes it, and Escape closes any. The builder is not for a finger. Trees is whether the tree can be shown. */
+export function pressed(on: OnScreen, key: string, finger: boolean, trees: boolean): OnScreen {
+  if (key === 'Escape') return on.tree ? { ...on, tree: false } : { ...on, panel: null }
+  const letter = key.toLowerCase()
+  if (letter === 's') return toggled(on, 'stock', trees)
+  if (letter === 'g') return toggled(on, 'technologies', trees)
+  if (letter === 'b' && !finger) return toggled(on, 'builder', trees)
+  return on
+}
+
+/** Opens a panel in place of the one there, or closes it. The technologies are the tree, in place of the ship, unless it cannot be shown. From there, the others go back to the ship and open. */
+export function toggled({ panel, tree }: OnScreen, which: Opened, trees: boolean): OnScreen {
+  if (which === 'technologies' && trees) return tree ? { panel, tree: false } : { panel: panel === 'builder' || panel === 'technologies' ? null : panel, tree: true }
+  return { panel: panel === which && !tree ? null : which, tree: false }
+}

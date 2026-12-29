@@ -5,7 +5,7 @@ The page `/admin`, for the emails of `ADMIN_EMAILS` only. Someone else gets the 
 - **Now**: clock aboard, tick, whether a player watches, the Vigil, the system, the jump prepared or under way, and the planet the ark is
   beside, or the one it goes to and the time left, the planet chosen for the next departure, the speed, and the works: how many cells are left, and how many people are at it. It follows each tick, also when the tab is hidden.
 - **Stock**: the same table as in the game (`display.md`): where the cubes of each material are. It follows each tick.
-- **Technologies**: the same as in the game (`display.md`), without the choice of the goal. It follows each tick.
+- **Technologies**: the same list as in the game (`display.md`), without the choice of the goal nor the tree. It follows each tick.
 - **Aboard**: everyone, with their name or number, what they do, the cube they carry, where they are, since when they do it, and
   the hunger, fatigue and morale of the humans. It follows each tick.
 - **Journal**: when, what, why, the last event first. New ones come by themselves. A button reads older ones, 200

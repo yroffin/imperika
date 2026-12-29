@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type Ref, useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
 import type { DecisionRequest, KnownLore, SeenStudy } from '../api/contract'
 import { namesOf } from '../api/lore'
@@ -7,15 +7,21 @@ import { Changes } from './Found'
 
 type Choose = (kind: DecisionRequest['kind'], technology: string | null) => void
 
-/** The technologies of the players: what is known, what is studied, and the goal of all. A choice shows once the server has it (ADR 0036). */
-export function Technologies({ lore, study, onClose, onRefused }: { lore: KnownLore; study: SeenStudy; onClose: () => void; onRefused: () => void }) {
+/** Chooses the goal of all, or takes it back, and tells whether the order failed. */
+function useChoice(onRefused: () => void): readonly [Choose, boolean] {
   const [failed, setFailed] = useState(false)
-  const panel = useRef<HTMLElement>(null)
-  useEffect(() => { panel.current?.focus() }, [])
   const choose: Choose = (kind, technology) => {
     decide(kind, { technology })
       .then(() => setFailed(false), (error: unknown) => (isRefused(error) ? onRefused() : setFailed(true)))
   }
+  return [choose, failed]
+}
+
+/** The technologies of the players: what is known, what is studied, and the goal of all. A choice shows once the server has it (ADR 0036). */
+export function Technologies({ lore, study, onClose, onRefused }: { lore: KnownLore; study: SeenStudy; onClose: () => void; onRefused: () => void }) {
+  const [choose, failed] = useChoice(onRefused)
+  const panel = useRef<HTMLElement>(null)
+  useEffect(() => { panel.current?.focus() }, [])
   return (
     <section ref={panel} className="panel sheet technologies" tabIndex={-1} aria-label={t.technologies.title}>
       <header>
@@ -28,30 +34,52 @@ export function Technologies({ lore, study, onClose, onRefused }: { lore: KnownL
   )
 }
 
+/** What is told at the side of the tree, of the one chosen: the same as in the panel (ADR 0037). */
+export function Chosen({ lore, study, of, side, onRefused }: { lore: KnownLore; study: SeenStudy; of: number; side: Ref<HTMLElement>; onRefused: () => void }) {
+  const [choose, failed] = useChoice(onRefused)
+  return (
+    <section ref={side} className="panel sheet technologies side" aria-label={t.technologies.title}>
+      <Aims lore={lore} study={study} chooses />
+      <Detail key={of} lore={lore} study={study} of={of} choose={choose} comes={false} />
+      <p role="alert">{failed && t.technologies.failed}</p>
+    </section>
+  )
+}
+
+const nameOf = ({ technologies }: Pick<KnownLore, 'technologies'>, i: number) => technologies[i]?.about?.name ?? t.technologies.unknown
+
+/** The goal, what is studied for it, and why it waits. */
+function Aims({ lore, study, chooses }: { lore: Pick<KnownLore, 'technologies'>; study: SeenStudy; chooses: boolean }) {
+  const studied = study.studied === null ? undefined : study.progress[study.studied]
+  return (
+    <>
+      <p>{study.goal === null ? t.technologies.noGoal : t.technologies.goal(nameOf(lore, study.goal))}</p>
+      {study.studied !== null && studied && <p className="figures">{t.technologies.studied(nameOf(lore, study.studied), studied)}</p>}
+      {study.misses && <p className="waits">{t.technologies.missing}</p>}
+      {study.printers === 0 && <p className="waits">{t.technologies.noPrinter(chooses)}</p>}
+    </>
+  )
+}
+
 /** The graph by columns, as the server places it, and what there is to read of the one picked. Without choose, one only reads. */
 export function Tree({ lore: { technologies, materials }, study, choose }: { lore: KnownLore; study: SeenStudy; choose?: Choose }) {
   const [picked, setPicked] = useState(study.goal)
   /** What was picked by hand is brought in sight, not what is there when it opens. */
   const [byHand, setByHand] = useState(false)
-  const name = (i: number) => technologies[i]?.about?.name ?? t.technologies.unknown
   const columns = Array.from({ length: Math.max(0, ...technologies.map(({ column }) => column + 1)) }, (_, column) => technologies.flatMap((one, i) => (one.column === column ? [i] : [])))
-  const studied = study.studied === null ? undefined : study.progress[study.studied]
   return (
     <>
-      <p>{study.goal === null ? t.technologies.noGoal : t.technologies.goal(name(study.goal))}</p>
-      {study.studied !== null && studied && <p className="figures">{t.technologies.studied(name(study.studied), studied)}</p>}
-      {study.misses && <p className="waits">{t.technologies.missing}</p>}
-      {study.printers === 0 && <p className="waits">{t.technologies.noPrinter(choose !== undefined)}</p>}
+      <Aims lore={{ technologies }} study={study} chooses={choose !== undefined} />
       <div className="tree">
         {columns.map((column, i) => (
           <ul key={i}>
             {column.map((i) => (
-              <li key={i}><Row name={name(i)} found={technologies[i]?.about != null} progress={study.progress[i]} goal={study.goal === i} picked={picked === i} onPick={() => { setPicked(i); setByHand(true) }} /></li>
+              <li key={i}><Row name={nameOf({ technologies }, i)} found={technologies[i]?.about != null} progress={study.progress[i]} goal={study.goal === i} picked={picked === i} onPick={() => { setPicked(i); setByHand(true) }} /></li>
             ))}
           </ul>
         ))}
       </div>
-      {picked === null || !technologies[picked] ? <p className="quiet">{t.technologies.pick}</p> : <Detail key={picked} lore={{ technologies, materials }} study={study} of={picked} name={name} choose={choose} comes={byHand} />}
+      {picked === null || !technologies[picked] ? <p className="quiet">{t.technologies.pick}</p> : <Detail key={picked} lore={{ technologies, materials }} study={study} of={picked} choose={choose} comes={byHand} />}
     </>
   )
 }
@@ -70,7 +98,7 @@ function Row({ name, found, progress, goal, picked, onPick }: { name: string; fo
   )
 }
 
-function Detail({ lore, study, of, name, choose, comes }: { lore: Pick<KnownLore, 'technologies' | 'materials'>; study: SeenStudy; of: number; name: (of: number) => string; choose: Choose | undefined; comes: boolean }) {
+function Detail({ lore, study, of, choose, comes }: { lore: Pick<KnownLore, 'technologies' | 'materials'>; study: SeenStudy; of: number; choose: Choose | undefined; comes: boolean }) {
   const detail = useRef<HTMLDivElement>(null)
   useEffect(() => { if (comes) detail.current?.scrollIntoView({ block: 'nearest' }) }, [])
   const [technology, progress] = [lore.technologies[of], study.progress[of]]
@@ -78,7 +106,7 @@ function Detail({ lore, study, of, name, choose, comes }: { lore: Pick<KnownLore
   const { about, needs } = technology
   return (
     <div ref={detail} className="detail">
-      <h3>{name(of)}</h3>
+      <h3>{nameOf(lore, of)}</h3>
       <p className="quiet">{about ? t.technologies.standing(progress.standing) : t.technologies.toFind}</p>
       {about && <p>{about.description}</p>}
       {about && about.changes.length > 0 && <><h4>{t.technologies.changes}</h4><Changes about={about} /></>}
@@ -92,7 +120,7 @@ function Detail({ lore, study, of, name, choose, comes }: { lore: Pick<KnownLore
       {needs.length > 0 && (
         <>
           <h4>{t.technologies.needs}</h4>
-          <ul className="needs">{needs.map((need) => <li key={need}>{t.technologies.need(name(need), lore.technologies[need]?.about ? study.progress[need]?.standing : undefined)}</li>)}</ul>
+          <ul className="needs">{needs.map((need) => <li key={need}>{t.technologies.need(nameOf(lore, need), lore.technologies[need]?.about ? study.progress[need]?.standing : undefined)}</li>)}</ul>
         </>
       )}
       {about && about.trials > 0 && progress.standing !== 'known' && (

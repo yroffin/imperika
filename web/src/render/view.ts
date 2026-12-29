@@ -27,6 +27,7 @@ import { Portrait } from './portrait'
 import { reflections, shining } from './shine'
 import { bringSky, type Stars } from './sky'
 import { frontsOf, ThingsMesh } from './things-mesh'
+import { TreeScene, type TreeShown } from './tree'
 import { VigilMesh } from './vigil-mesh'
 
 /** The stars of each system. */
@@ -135,6 +136,10 @@ export class View {
   readonly #named = { body: 0, tick: 0, left: 0, top: 0 }
   readonly #way = new Vector3()
   readonly #hull: readonly Axis[]
+  /** The tree of the technologies, in place of the ship while it is there. */
+  #tree: TreeScene | null = null
+  /** What listens to the player for the ship: nothing while the tree is there. */
+  #ears = new AbortController()
   readonly #gone = new AbortController()
 
   constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (chosen: string | Thing | null) => void, onCrew: (there: boolean) => void, onName: (target: Target | null) => void, onStroke: (from: Cell, to: Cell) => void) {
@@ -263,15 +268,12 @@ export class View {
   /** Draws one image, with the real seconds since the last one. The one chosen is also seen alone through the frame.
    * The name is the one of a planet or of the Sun, put beside it. Without the link, the dust stops. During a jump, there is no sky. */
   show(seen: Seen, sky: SeenSky | null, crew: readonly SeenPerson[], chosen: string | null, frame: HTMLElement | null, name: HTMLElement | null, connected: boolean, seconds: number): void {
+    if (this.#tree) this.#fell()
     this.#chosen = chosen
     this.#portrait.through(frame)
     const width = this.#canvas.clientWidth
     const height = Math.max(this.#canvas.clientHeight, 1)
-    const ratio = Math.min(devicePixelRatio, 2) // more costs a lot and does not show
-    if (this.#canvas.width !== Math.floor(width * ratio) || this.#canvas.height !== Math.floor(height * ratio)) {
-      this.#renderer.setPixelRatio(ratio)
-      this.#renderer.setSize(width, height, false)
-    }
+    const ratio = this.#fit(width, height)
     this.#turn(seconds)
     const left = this.#framing.azimuth - this.#azimuthShown
     this.#azimuthShown = this.#reducedMotion.matches || Math.abs(left) < 0.001 ? this.#framing.azimuth : this.#azimuthShown + left * Math.min(1, seconds * 10)
@@ -305,6 +307,42 @@ export class View {
     if (this.#framing.tilt < 0) this.#crew.mark.visible = false // it is drawn over everything, the hull too
     this.#crew.detail(this.#camera, height)
     this.#draw()
+  }
+
+  /** Draws one image of the tree in place of the ship, which is not drawn: it waits as it is, and show brings it back. Throws when the tree cannot be drawn. */
+  showTree(shown: TreeShown, onPick: (picked: number | null) => void, seconds: number): void {
+    if (this.#tree && !this.#tree.fits(shown.lore.technologies)) {
+      this.#tree.dispose()
+      this.#tree = null
+    }
+    if (!this.#tree) {
+      this.#tree = new TreeScene(this.#canvas, shown, themeColour, onPick)
+      this.#ears.abort()
+      this.#renderer.debug.onShaderError = () => { throw new Error('The tree cannot be drawn') } // it would only be written in the console
+      this.#portrait.through(null) // it would draw the ship again as its panel goes
+      this.#hold(false)
+      this.#aim(null)
+    }
+    this.#fit(this.#canvas.clientWidth, Math.max(this.#canvas.clientHeight, 1))
+    this.#tree.show(this.#renderer, shown, seconds)
+  }
+
+  /** The ship is there again. */
+  #fell(): void {
+    this.#tree?.dispose()
+    this.#tree = null
+    this.#renderer.debug.onShaderError = null
+    this.#listen()
+  }
+
+  /** Gives the image the size of the canvas, and tells how many of its pixels are one of the page. */
+  #fit(width: number, height: number): number {
+    const ratio = Math.min(devicePixelRatio, 2) // more costs a lot and does not show
+    if (this.#canvas.width !== Math.floor(width * ratio) || this.#canvas.height !== Math.floor(height * ratio)) {
+      this.#renderer.setPixelRatio(ratio)
+      this.#renderer.setSize(width, height, false)
+    }
+    return ratio
   }
 
   /** The stars of the system shown, and of the one the ark is about to jump to, brought during the preparation. */
@@ -422,7 +460,8 @@ export class View {
 
   #listen(): void {
     const canvas = this.#canvas
-    const { signal } = this.#gone
+    this.#ears = new AbortController()
+    const { signal } = this.#ears
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault()
       this.#move(zoom(this.#framing, Math.exp(Math.sign(event.deltaY) * 0.1), this.#shown().distance))
@@ -532,6 +571,8 @@ export class View {
   /** Gives back what the graphics card holds. */
   dispose(): void {
     this.#gone.abort()
+    this.#ears.abort()
+    this.#tree?.dispose()
     this.#planned.show(this.#shownDeck, null)
     this.#portrait.dispose()
     for (const scene of [this.#scene, this.#sky.scene, this.#portrait.scene])

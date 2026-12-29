@@ -76,6 +76,8 @@ const causes: Record<Cause, string> = {
   software: 'il manque un logiciel, à trouver sur un monde oublié',
   file: 'le serveur a démarré avec un autre fichier',
 }
+/** Without the seconds or the minutes when there are none: there is little room. */
+const brief = (ticks: number) => duration(ticks).replace(/ 00$/, '')
 /** A name of the file inside a sentence. */
 const low = (name: string) => name.charAt(0).toLocaleLowerCase('fr') + name.slice(1)
 /** One that the players may not know of has no name. */
@@ -342,6 +344,20 @@ export const t = {
     /** When one was just studied. */
     learned: (name: string) => `Technologie étudiée : ${low(name)}`,
     newRecipe: 'Les imprimantes ont maintenant sa recette.',
+    /** The tree in place of the ship. */
+    tree: {
+      name: 'Arbre des technologies',
+      back: 'Revenir à l’arche',
+      flat: 'À plat',
+      list: 'Liste',
+      help: 'Glisser : tourner l’arbre. Molette : approcher. A et E : quart de tour. R : vue de départ. Clic ou flèches : choisir. F : à plat. G ou Échap : revenir à l’arche.',
+      helpFlat: 'Glisser : se déplacer. Molette : approcher. R : vue de départ. Clic ou flèches : choisir. F : replier l’arbre. G ou Échap : revenir à l’arche.',
+      /** What is between the materials of a recipe written in one line, and what comes after. */
+      and: ' + ',
+      gives: ' → ',
+      lasts: (ticks: number) => ` · ${brief(ticks)}`,
+      times: (trials: number) => ` × ${count.format(trials)}`,
+    },
   },
   capsule: {
     title: things.capsule,

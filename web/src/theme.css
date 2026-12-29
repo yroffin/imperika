@@ -79,6 +79,13 @@
   --color-drafted: #ff5cf0;
   --color-aimed: #ffffff;
   --color-refused: #ff3b30;
+  /* The tree of the technologies: the light of each state, of the links, and of the way to the goal */
+  --color-tree-known: #7fe3d4;
+  --color-tree-studied: #f2b84b;
+  --color-tree-reach: #e6ecfa;
+  --color-tree-later: #8296c4;
+  --color-tree-link: #4c65a8;
+  --color-tree-way: #ffc861;
   /* The humans: their skins and hairs, and what they all wear */
   --color-skin-1: #f0c3a0;
   --color-skin-2: #a86b45;
