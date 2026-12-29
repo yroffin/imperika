@@ -5,14 +5,10 @@ import "slices"
 // Capsules fetch cubes from the planet beside the ark, by themselves (ADR 0034). Nobody is in them, and none is ever left behind.
 
 const (
-	// Reaching is the ticks to go to the planet, and at most those to come back.
-	Reaching = TicksPerHour
+	// LongestWay is the most ticks to go to the planet, or to come back, whatever is known: see CapsuleWayMinutes.
+	LongestWay = TicksPerHour
 	// Loading is the ticks to load all its cubes, one after the other.
 	Loading = 2 * TicksPerHour
-	// CapsuleCubes is how many cubes a capsule brings.
-	CapsuleCubes = 16
-	// TripLasts is the ticks of a whole trip.
-	TripLasts = Reaching + Loading + Reaching
 	// AtCapsule is the side of a trip that empties a capsule, after those of a printer.
 	AtCapsule = AtOutput + 1
 	// PadAround is the cells of a landing pad on each side of its capsule.
@@ -42,27 +38,31 @@ type CapsuleAt struct {
 	// Left and Turns are the ticks when it left, and when it turns back.
 	Left  int64 `json:"left"`
 	Turns int64 `json:"turns"`
+	// Way is the ticks to go of the trip under way, and Hold how many cubes it brings, or brought if it still has some. They stay those it
+	// left with, whatever is learned meanwhile.
+	Way  int64 `json:"way"`
+	Hold int   `json:"hold"`
 }
 
 // Away tells whether it is not on its cradle.
 func (c CapsuleAt) Away() bool { return c.To != "" }
 
 // Back is the tick when it is on its cradle again: the way back is as long as the one it made.
-func (c CapsuleAt) Back() int64 { return c.Turns + min(Reaching, c.Turns-c.Left) }
+func (c CapsuleAt) Back() int64 { return c.Turns + min(c.Way, c.Turns-c.Left) }
 
 // Searches tells whether the trip under way is a search, cut short or not.
-func (c CapsuleAt) Searches() bool { return c.Away() && c.Of == "" }
+func (c CapsuleAt) Searches() bool { return c.Away() && c.Of == 0 }
 
 // whole tells whether the trip under way was not cut short: all the time there is spent, or to be.
-func (c CapsuleAt) whole() bool { return c.Turns >= c.Left+Reaching+Loading }
+func (c CapsuleAt) whole() bool { return c.Turns >= c.Left+c.Way+Loading }
 
 // Loaded counts the cubes it has at a tick, away or not.
 func (c CapsuleAt) Loaded(tick int64) int {
 	if !c.Away() || c.Searches() {
 		return c.Cubes
 	}
-	spent := min(tick, c.Turns) - c.Left - Reaching
-	return int(min(max(spent, 0), Loading)) * CapsuleCubes / Loading
+	spent := min(tick, c.Turns) - c.Left - c.Way
+	return int(min(max(spent, 0), Loading)) * c.Hold / Loading
 }
 
 func (c CapsuleAt) empty() bool { return !c.Away() && c.Cubes == 0 }
@@ -83,7 +83,7 @@ func (c CapsuleAt) lands(at Cell) bool {
 }
 
 // Keeps tells whether the target still has a capsule. Otherwise it goes no more.
-func (w World) Keeps(c CapsuleAt) bool { return slices.Contains(w.Target.Things, c.thing()) }
+func (w *World) Keeps(c CapsuleAt) bool { return slices.Contains(w.Target.Things, c.thing()) }
 
 // away gives the tick when the last capsule is back, false when all are there.
 func (w World) away() (back int64, some bool) {
@@ -132,7 +132,7 @@ func (w World) Gathering(c CapsuleAt) Gathering {
 	switch {
 	case c.Away() && w.Tick >= c.Turns:
 		return ComesBack
-	case c.Away() && w.Tick < c.Left+Reaching:
+	case c.Away() && w.Tick < c.Left+c.Way:
 		return Goes
 	case c.Searches():
 		return Explores
@@ -148,7 +148,7 @@ func (w World) Gathering(c CapsuleAt) Gathering {
 		return WaitsJump
 	case w.UnderWay():
 		return OnTheWay
-	case w.Parting.Asked || w.Tick+TripLasts >= w.Departs():
+	case w.Parting.Asked || w.Tick+int64(2*w.Number(CapsuleWayMinutes)+Loading) >= w.Departs():
 		return TooLate
 	}
 	return GoesSoon
@@ -160,7 +160,7 @@ func (w World) gathers() Material {
 		stock, printers, capsules, robots := w.Aboard(m)
 		return stock + printers + capsules + robots
 	}
-	holds := w.System.Holds(w.Voyage.To)
+	holds := w.Lore.Holds(w.Beside())
 	best := holds[0]
 	for _, m := range holds[1:] {
 		if total(m) < total(best) {
@@ -197,17 +197,17 @@ func (t *turn) land() {
 			t.learn(c)
 			c.Search = Search{}
 		case c.whole():
-			t.record(Event{Kind: CapsuleBack, Why: ByTime, At: c.At, Planet: c.To, Material: c.Of, Cubes: cubes})
+			t.record(Event{Kind: CapsuleBack, Why: ByTime, At: c.At, Planet: c.To, Material: t.Lore.Materials[c.Of].ID, Cubes: cubes})
 		default:
-			t.record(Event{Kind: CapsuleBack, Why: ByRecall, At: c.At, Planet: c.To, Material: c.Of, Cubes: cubes})
+			t.record(Event{Kind: CapsuleBack, Why: ByRecall, At: c.At, Planet: c.To, Material: t.Lore.Materials[c.Of].ID, Cubes: cubes})
 		}
 		if cubes > 0 && !slices.Contains(t.Had, c.Of) {
 			t.Had = append(slices.Clone(t.Had), c.Of)
 		}
 		t.Capsules = slices.Clone(t.Capsules)
-		c.To, c.Cubes, c.Left, c.Turns = "", cubes, 0, 0
+		c.To, c.Cubes, c.Left, c.Turns, c.Way = "", cubes, 0, 0, 0
 		if cubes == 0 {
-			c.Of = ""
+			c.Of, c.Hold = 0, 0
 		}
 		t.Capsules[i] = c
 	}
@@ -228,14 +228,15 @@ func (t *turn) launch() {
 		if t.Gathering(c) != GoesSoon {
 			continue
 		}
-		if of == "" {
+		if of == 0 {
 			of = t.gathers()
 		}
 		if c.Of = of; c.Search.Asked {
-			c.Of = ""
+			c.Of = 0
 		}
 		t.Capsules = slices.Clone(t.Capsules)
-		c.To, c.Left, c.Turns = t.Voyage.To, t.Tick, t.Tick+Reaching+Loading
+		c.Way, c.Hold = int64(t.Number(CapsuleWayMinutes)), t.Number(CapsuleCubes)
+		c.To, c.Left, c.Turns = t.Voyage.To, t.Tick, t.Tick+c.Way+Loading
 		t.Capsules[i] = c
 	}
 }

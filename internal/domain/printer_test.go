@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// checkCubes holds what is always true of the cubes: only a recipe and a capsule that comes back change their number, nothing holds too many, and nobody sets
+// checkCubes holds what is always true of the cubes: only a recipe, a trial and a capsule that comes back change their number, nothing holds too many, and nobody sets
 // out for what is not there.
 func checkCubes(t *testing.T, was, now World) {
 	t.Helper()
@@ -22,25 +22,25 @@ func checkCubes(t *testing.T, was, now World) {
 		}
 	}
 	for _, p := range was.Printers {
-		if made := recipe(p.Making); made != nil && now.Tick >= p.Ends {
-			came[made.Gives]++
-			for _, m := range made.Takes {
+		if p.busy() && now.Tick >= p.Ends {
+			came[lore.Recipes[p.Making].Gives]++ // nothing, for a trial
+			for _, m := range append(slices.Clone(lore.Recipes[p.Making].Takes), lore.Technologies[p.Trying].Takes...) {
 				came[m]--
 			}
 		}
 	}
-	for _, m := range Materials {
-		if len(now.Stock) > 0 && total(was, m)+came[m] != total(now, m) {
-			t.Fatalf("tick %d: %s was lost, or came from nowhere: %v, %v", now.Tick, m, was.Stock, now.Stock)
+	for m := range Material(len(now.Stock)) {
+		if m > 0 && total(was, m)+came[m] != total(now, m) {
+			t.Fatalf("tick %d: %s was lost, or came from nowhere: %v, %v", now.Tick, lore.Materials[m].ID, was.Stock, now.Stock)
 		}
 	}
 	if slices.ContainsFunc(now.Stock, func(n int) bool { return n < 0 }) {
 		t.Fatalf("tick %d: stock %v", now.Tick, now.Stock)
 	}
-	at := turn{World: now}
-	for _, m := range Materials {
-		if len(now.Stock) > 0 && at.left(m) < 0 {
-			t.Fatalf("tick %d: too many robots for the %s", now.Tick, m)
+	at := turn{World: now, studied: now.Studied()}
+	for m := range Material(len(now.Stock)) {
+		if at.left(m) < 0 {
+			t.Fatalf("tick %d: too many robots for the %s", now.Tick, lore.Materials[m].ID)
 		}
 	}
 	checkCapsules(t, now)
@@ -50,7 +50,7 @@ func checkCubes(t *testing.T, was, now World) {
 		}
 		for side, pile := range p.Inputs {
 			coming := at.claimed(Trip{Printer: p.At, Side: side, Supply: true})
-			if pile.Cubes < 0 || pile.Cubes+coming > MostCubes || (pile.Cubes == 0) != (pile.Of == "") || at.claimed(Trip{Printer: p.At, Side: side}) > pile.Cubes+1 {
+			if pile.Cubes < 0 || pile.Cubes+coming > MostCubes || (pile.Cubes == 0) != (pile.Of == 0) || at.claimed(Trip{Printer: p.At, Side: side}) > pile.Cubes+1 {
 				t.Fatalf("tick %d: %d cubes on their way to %+v", now.Tick, coming, pile)
 			}
 		}
@@ -63,10 +63,10 @@ func checkCubes(t *testing.T, was, now World) {
 }
 
 // kept is a stock with these cubes, and none of the rest.
-func kept(cubes map[Material]int) []int {
-	stock := make([]int, len(Materials))
-	for i, m := range Materials {
-		stock[i] = cubes[m]
+func kept(cubes map[Material]int) Stock {
+	stock := make(Stock, len(lore.Materials))
+	for m, n := range cubes {
+		stock[m] = n
 	}
 	return stock
 }
@@ -74,7 +74,7 @@ func kept(cubes map[Material]int) []int {
 // shop is a world with a reserve and some printers, built at once.
 func shop(t *testing.T, seed uint64, things ...Thing) World {
 	t.Helper()
-	world, _ := NewWorld(seed)
+	world, _ := newWorld(seed)
 	world.Deck = sketched(t, world.Deck, puts(things...)...)
 	world.Target = world.Deck
 	for i := range world.Crew { // nobody inside
@@ -111,7 +111,7 @@ func lived(t *testing.T, w World, most int, until func(World) bool) (World, []Ev
 
 func TestAPrinterMakesAllTheSteelThereIs(t *testing.T) {
 	world := shop(t, 1, aReserve, aPrinter)
-	if len(world.Printers) != 1 || world.Printers[0].Recipe != "" || world.Crew[20].Task == Carries {
+	if len(world.Printers) != 1 || world.Printers[0].Recipe != 0 || world.Crew[20].Task == Carries {
 		t.Fatalf("a new printer has no recipe: %+v", world.Printers)
 	}
 	quiet, told := lived(t, world, 300, func(w World) bool { return w.Tick == world.Tick+200 })
@@ -119,27 +119,27 @@ func TestAPrinterMakesAllTheSteelThereIs(t *testing.T) {
 		t.Error("without a recipe, nothing is carried nor told")
 	}
 	world, told = Step(world, sets(SteelRecipe, aPrinter.At))
-	if got := only(told, RecipeSet); len(got) != 1 || got[0].By != player || got[0].At != aPrinter.At || got[0].Recipe != SteelRecipe {
+	if got := only(told, RecipeSet); len(got) != 1 || got[0].By != player || got[0].At != aPrinter.At || got[0].Recipe != "steel" {
 		t.Errorf("got %+v", told)
 	}
 	start := world.Tick
-	world, told = lived(t, world, 3000, func(w World) bool { return w.Stock[2] == 32 })
+	world, told = lived(t, world, 3000, func(w World) bool { return w.Stock[Steel] == 32 })
 	t.Logf("32 cubes of steel in %d ticks", world.Tick-start)
 	if !slices.Equal(world.Stock, kept(map[Material]int{Steel: 32})) || world.Tick-start < 32*30 || world.Tick-start > 32*30+200 {
 		t.Errorf("after %d ticks: %v", world.Tick-start, world.Stock)
 	}
-	if began := only(told, PrinterBegan); len(began) != 1 || began[0].Recipe != SteelRecipe {
+	if began := only(told, PrinterBegan); len(began) != 1 || began[0].Recipe != "steel" {
 		t.Errorf("told once, and not for each cube: %+v", began)
 	}
 	if len(only(told, PrinterStopped)) != 0 {
 		t.Error("it stopped before its end")
 	}
 	_, told = lived(t, world, 1000, func(w World) bool { return w.Tick == world.Tick+900 })
-	if stopped := only(told, PrinterStopped); len(stopped) != 1 || stopped[0].Why != ByLack || stopped[0].Material != IronOre {
+	if stopped := only(told, PrinterStopped); len(stopped) != 1 || stopped[0].Why != ByLack || stopped[0].Material != "iron_ore" {
 		t.Errorf("got %+v", stopped)
 	}
 	if does, lacked := world.Printing(world.Printers[0]); does != Lacks || lacked != IronOre {
-		t.Errorf("%s, %s", does, lacked)
+		t.Errorf("%s, %d", does, lacked)
 	}
 }
 
@@ -163,7 +163,7 @@ func TestAFullOutputTakesNothingMore(t *testing.T) {
 	full := world.Printers[0]
 	world, told := live(world, TicksPerDay, alone)
 	p := world.Printers[0]
-	if p.Inputs != full.Inputs || p.Output != full.Output || p.Making != "" {
+	if p.Inputs != full.Inputs || p.Output != full.Output || p.Making != 0 {
 		t.Errorf("after a day: %+v", p)
 	}
 	if stopped := only(told, PrinterStopped); len(stopped) != 1 || stopped[0].Why != ByFull || stopped[0].Tick-p.Still != StillFor {
@@ -173,7 +173,7 @@ func TestAFullOutputTakesNothingMore(t *testing.T) {
 		t.Errorf("it is %s", does)
 	}
 	world.Crew = append(world.Crew, robots...)
-	_, told = lived(t, world, 400, func(w World) bool { return w.Printers[0].Making != "" })
+	_, told = lived(t, world, 400, func(w World) bool { return w.Printers[0].Making != 0 })
 	if len(only(told, PrinterBegan)) != 1 {
 		t.Error("it begins again by itself, and it is told")
 	}
@@ -210,7 +210,7 @@ func TestAShortWaitIsNotTold(t *testing.T) {
 			return w
 		}
 		world, told := live(fill(world), 1, alone)
-		for world.Printers[0].Making != "" {
+		for world.Printers[0].Making != 0 {
 			var more []Event
 			world, more = Step(world, Input{})
 			told = append(told, more...)
@@ -222,7 +222,7 @@ func TestAShortWaitIsNotTold(t *testing.T) {
 		world, more := live(fill(world), 1, alone)
 		told = append(told, more...)
 		stops := map[bool]int{true: 1}[wait == StillFor]
-		if world.Printers[0].Making == "" || len(only(told, PrinterStopped)) != stops || len(only(told, PrinterBegan)) != stops {
+		if world.Printers[0].Making == 0 || len(only(told, PrinterStopped)) != stops || len(only(told, PrinterBegan)) != stops {
 			t.Errorf("after %d ticks: %+v", wait, told)
 		}
 	}
@@ -244,7 +244,7 @@ func TestACubeIsTakenAndPutInATick(t *testing.T) {
 			if was.Walking() || next.Tick-was.Since != 1 {
 				t.Fatalf("tick %d: not a tick after it came: %+v", next.Tick, was)
 			}
-			if p.Load != "" {
+			if p.Load != 0 {
 				taken++
 			} else {
 				put++
@@ -287,15 +287,15 @@ func TestNobodySetsOutForAFullInput(t *testing.T) {
 func TestARecipeTakenAway(t *testing.T) {
 	world := shop(t, 3, aReserve, aPrinter)
 	world, _ = Step(world, sets(SteelRecipe, aPrinter.At))
-	world, _ = lived(t, world, 500, func(w World) bool { return w.Printers[0].Making != "" && w.Printers[0].Inputs[0].Cubes > 1 })
-	world, told := Step(world, sets("", aPrinter.At))
-	if got := only(told, RecipeDropped); len(got) != 1 || got[0].Recipe != SteelRecipe || world.Printers[0].Making == "" {
+	world, _ = lived(t, world, 500, func(w World) bool { return w.Printers[0].Making != 0 && w.Printers[0].Inputs[0].Cubes > 1 })
+	world, told := Step(world, sets(0, aPrinter.At))
+	if got := only(told, RecipeDropped); len(got) != 1 || got[0].Recipe != "steel" || world.Printers[0].Making == 0 {
 		t.Fatalf("got %+v", told)
 	}
 	made, _ := lived(t, world, 500, func(w World) bool {
-		return w.Printers[0].empty() && w.Stock[0] == w.Stock[1] && w.Stock[0]+w.Stock[2] == 32
+		return w.Printers[0].empty() && w.Stock[IronOre] == w.Stock[Coal] && w.Stock[IronOre]+w.Stock[Steel] == 32
 	})
-	if made.Stock[2] == 0 {
+	if made.Stock[Steel] == 0 {
 		t.Error("the one being made was lost")
 	}
 	// Given back at once, what is there stays.
@@ -315,11 +315,11 @@ func TestARecipeForNothing(t *testing.T) {
 		"no printer there": {world, Order{Kind: SetRecipe, At: Cell{50, 21}, Recipe: SteelRecipe}},
 		"a reserve":        {world, Order{Kind: SetRecipe, At: aReserve.At, Recipe: SteelRecipe}},
 		"already none":     {world, Order{Kind: SetRecipe, At: aPrinter.At}},
-		"unknown":          {world, Order{Kind: SetRecipe, At: aPrinter.At, Recipe: "bread"}},
+		"unknown":          {world, Order{Kind: SetRecipe, At: aPrinter.At, Recipe: lore.Recipe("bread")}},
 		"no software":      {world, Order{Kind: SetRecipe, At: aPrinter.At, Recipe: PlasticRecipe}},
 		"to be taken away": {leaving, Order{Kind: SetRecipe, At: aPrinter.At, Recipe: SteelRecipe}},
 	} {
-		if next, told := Step(c.world, Input{Orders: []Order{c.order}}); len(only(told, RecipeSet)) != 0 || len(next.Printers) == 1 && next.Printers[0].Recipe != "" {
+		if next, told := Step(c.world, Input{Orders: []Order{c.order}}); len(only(told, RecipeSet)) != 0 || len(next.Printers) == 1 && next.Printers[0].Recipe != 0 {
 			t.Errorf("%s: %+v", name, told)
 		}
 	}
@@ -327,7 +327,7 @@ func TestARecipeForNothing(t *testing.T) {
 
 // A printer that nobody can use from all its sides does not begin to serve.
 func TestAPrinterWaitsForItsSides(t *testing.T) {
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	plan := sketched(t, world.Deck, puts(aReserve, aPrinter)...)
 	world.Target = plan
 	world.Deck = sketched(t, plan, draws(Wall, Cell{34, 22}, Cell{34, 22}))
@@ -352,7 +352,7 @@ func TestAPrinterIsEmptiedBeforeItGoes(t *testing.T) {
 	} {
 		world := shop(t, 4, aReserve, aPrinter)
 		world, _ = Step(world, sets(SteelRecipe, aPrinter.At))
-		world, _ = lived(t, world, 500, func(w World) bool { return w.Printers[0].Making != "" && w.Printers[0].Inputs[1].Cubes > 1 })
+		world, _ = lived(t, world, 500, func(w World) bool { return w.Printers[0].Making != 0 && w.Printers[0].Inputs[1].Cubes > 1 })
 		world, _ = orderWorks(world, target)
 		if !world.Target.same(target) {
 			t.Fatalf("%s: refused", name)
@@ -361,9 +361,9 @@ func TestAPrinterIsEmptiedBeforeItGoes(t *testing.T) {
 			if printer := slices.ContainsFunc(w.Printers, func(p PrinterAt) bool { return p.At == aPrinter.At && !p.empty() }); printer && !w.Deck.whole(aReserve) {
 				t.Fatalf("%s: the reserve went first", name)
 			}
-			return w.Deck.same(target) && !slices.ContainsFunc(w.Crew, func(p Person) bool { return p.Load != "" })
+			return w.Deck.same(target) && !slices.ContainsFunc(w.Crew, func(p Person) bool { return p.Load != 0 })
 		})
-		if iron, coal, steel := world.Stock[0], world.Stock[1], world.Stock[2]; iron != coal || iron+steel != 32 || steel == 0 {
+		if iron, coal, steel := world.Stock[IronOre], world.Stock[Coal], world.Stock[Steel]; iron != coal || iron+steel != 32 || steel == 0 {
 			t.Errorf("%s: %v", name, world.Stock)
 		}
 	}
@@ -374,7 +374,7 @@ func TestASleeperBeforeAPrinter(t *testing.T) {
 	printer := Thing{Printer, Cell{20, 6}, Bow} // in the dormitory
 	world := shop(t, 5, aReserve, printer)
 	world, _ = Step(world, sets(SteelRecipe, printer.At))
-	world, _ = lived(t, world, 500, func(w World) bool { return w.Printers[0].Making != "" })
+	world, _ = lived(t, world, 500, func(w World) bool { return w.Printers[0].Making != 0 })
 	bed := printer.fronts()[AtOutput]
 	world.Crew = slices.Clone(world.Crew)
 	sleeper := &world.Crew[0]
@@ -387,7 +387,7 @@ func TestASleeperBeforeAPrinter(t *testing.T) {
 		}
 		return w.Deck.same(target)
 	})
-	if world.Stock[2] == 0 {
+	if world.Stock[Steel] == 0 {
 		t.Error("the steel was not taken")
 	}
 }
@@ -398,7 +398,7 @@ func TestWithoutAReserveForAWhile(t *testing.T) {
 	moved := Thing{Reserve, Cell{11, 21}, NoWay}
 	world := shop(t, 4, aReserve, aPrinter)
 	world, _ = Step(world, sets(SteelRecipe, aPrinter.At))
-	world, _ = lived(t, world, 500, func(w World) bool { return w.Printers[0].Making != "" })
+	world, _ = lived(t, world, 500, func(w World) bool { return w.Printers[0].Making != 0 })
 	replaced := sketched(t, FirstDeck(), puts(moved, aPrinter)...)
 	world, _ = orderWorks(world, replaced)
 	world, _ = lived(t, world, 2000, func(w World) bool { return !w.Deck.whole(aReserve) })
@@ -417,7 +417,7 @@ func TestWithoutAReserveForAWhile(t *testing.T) {
 	}
 	robot := &world.Crew[last]
 	robot.At, robot.Path, robot.Room, robot.Task, robot.Load, robot.Left = there[at], nil, Corridor, Carries, Coal, 1
-	world.Stock[1]--
+	world.Stock[Coal]--
 	instead := sketched(t, FirstDeck(), puts(Thing{Reserve, Cell{30, 21}, NoWay})...) // on the printer, which is not empty
 	for name, plan := range map[string]Deck{"on the printer": instead, "without a reserve": FirstDeck()} {
 		if refusal, refused := world.Refuses(plan); !refused || refusal.Why != CubesWaiting || Cells(refusal.Strips) != 16 {
@@ -436,7 +436,7 @@ func TestWithoutAReserveForAWhile(t *testing.T) {
 		if r := w.Crew[last]; !w.Deck.whole(moved) && (r.Load != Coal || r.Task != Carries) {
 			t.Fatalf("it does not wait: %+v", r)
 		}
-		return w.Deck.same(replaced) && w.Crew[last].Load == ""
+		return w.Deck.same(replaced) && w.Crew[last].Load == 0
 	})
 	world, _ = orderWorks(world, instead)
 	if !world.Target.same(instead) {
@@ -494,7 +494,7 @@ func TestWhichCubeComesFirst(t *testing.T) {
 	}
 	// One cube, two robots: the second does something else.
 	world.Target = world.Deck
-	world.Printers[1].Output[0] = ""
+	world.Printers[1].Output[0] = 0
 	other := robot
 	other.Who.Robot, other.At = 1, Cell{38, 25}
 	world.Crew = []Person{robot, other}
@@ -512,7 +512,7 @@ func TestAnyTargetIsReachedWithCubes(t *testing.T) {
 }
 
 func anyTargetWithCubes(t *testing.T, seed uint64) {
-	world, _ := NewWorld(seed)
+	world, _ := newWorld(seed)
 	world.Stock = kept(map[Material]int{IronOre: 1000, Coal: 1000})
 	draw, refused, waited, longest, gaps := lot(seed+40), 0, 0, 0, 0
 	for tries := range 60 {
@@ -565,10 +565,10 @@ func anyTargetWithCubes(t *testing.T, seed uint64) {
 		for tick := 0; tick < ticks || tries%4 == 0 && !world.Deck.same(world.Target); tick++ {
 			in := Input{}
 			for _, p := range world.Printers {
-				if p.Recipe == "" && draw(5) == 0 {
+				if p.Recipe == 0 && draw(5) == 0 {
 					in = sets(SteelRecipe, p.At)
 				} else if draw(1500) == 0 {
-					in = sets("", p.At)
+					in = sets(0, p.At)
 				}
 			}
 			next, _ := Step(world, in)
@@ -590,10 +590,10 @@ func TestAWorldWithCubesIsSavedWhole(t *testing.T) {
 	world := shop(t, 9, aReserve, aPrinter)
 	world, _ = Step(world, sets(SteelRecipe, aPrinter.At))
 	world, _ = lived(t, world, 500, func(w World) bool {
-		return w.Printers[0].Making != "" && slices.ContainsFunc(w.Crew, func(p Person) bool { return p.Load != "" })
+		return w.Printers[0].Making != 0 && slices.ContainsFunc(w.Crew, func(p Person) bool { return p.Load != 0 })
 	})
 	raw, _ := json.Marshal(world)
-	var read World
+	read := World{Lore: lore}
 	if err := json.Unmarshal(raw, &read); err != nil || !reflect.DeepEqual(read, world) {
 		t.Fatalf("it is another one: %v", err)
 	}
@@ -612,7 +612,7 @@ func BenchmarkPrinters(b *testing.B) {
 	for i := range 10 {
 		things = append(things, Thing{Printer, Cell{[]int{8, 16, 24, 48, 56}[i%5], []int{10, 33}[i/5]}, Starboard})
 	}
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	plan, _, _, err := world.Deck.Sketch(nil, puts(things...))
 	if _, refused := plan.Refuses(36); refused || err != nil {
 		b.Fatal("not a target")
@@ -629,9 +629,9 @@ func BenchmarkPrinters(b *testing.B) {
 	}
 	world, _ = Step(world, sets(SteelRecipe, at...))
 	world, _ = live(world, 1000, alone)
-	from, start := world.Stock[2], world.Tick
+	from, start := world.Stock[Steel], world.Tick
 	for b.Loop() {
 		world, _ = Step(world, Input{})
 	}
-	b.ReportMetric(float64(world.Stock[2]-from)/float64(world.Tick-start)*TicksPerDay, "steel/day")
+	b.ReportMetric(float64(world.Stock[Steel]-from)/float64(world.Tick-start)*TicksPerDay, "steel/day")
 }

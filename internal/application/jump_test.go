@@ -32,7 +32,7 @@ func TestThePagesKnowTheJump(t *testing.T) {
 		if between {
 			want = SeenJump{Can: domain.JumpGoing, Wait: 61 - tick}
 		} else if tick == 61 {
-			want = SeenJump{Can: domain.JumpEnginesRest, Wait: domain.Recovering}
+			want = SeenJump{Can: domain.JumpEnginesRest, Wait: 12 * domain.TicksPerHour}
 		}
 		if seen.Jump.Can != want.Can || seen.Jump.Wait != want.Wait {
 			t.Fatalf("at %d: %+v", tick, seen.Jump)

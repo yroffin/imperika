@@ -2,41 +2,21 @@ package domain
 
 import "slices"
 
-// A recipe needs its software (ADR 0035). The ark has one from the start, and the others are on worlds where people once lived: a player
-// has a capsule search them.
+// Some technologies are found, by their software (ADR 0035). It is on worlds where people once lived: a player has a capsule search them.
 
-// FirstSoftware is what the ark never forgot.
-func FirstSoftware() []RecipeKind { return []RecipeKind{SteelRecipe} }
-
-// Equip gives the first software to a world that has none, and counts in its stock the materials it did not know.
-func Equip(w World) World {
-	w.Software, w.Had = FirstSoftware(), []Material{IronOre, Coal} // the ark always had some
-	w.Stock = append(slices.Clone(w.Stock), make([]int, len(Materials)-len(w.Stock))...)
-	return w
-}
-
-// Knows tells whether the ark has the software of a recipe.
-func (w World) Knows(kind RecipeKind) bool { return slices.Contains(w.Software, kind) }
-
-// Known lists the recipes that a printer may follow, in the order of Recipes.
-func (w World) Known() []Recipe {
-	return slices.DeleteFunc(slices.Clone(Recipes), func(r Recipe) bool { return !w.Knows(r.Kind) })
-}
-
-// ForgottenWorld is a planet where people once lived.
+// ForgottenWorld is a planet where people once lived, and the technology whose software was left there.
 type ForgottenWorld struct {
-	System System     `json:"system"`
-	Planet Planet     `json:"planet"`
-	Recipe RecipeKind `json:"recipe"`
+	Site
+	Left Technology
 }
 
 // Searched lists the forgotten worlds whose software the ark has, and counts the others.
 func (w World) Searched() (searched []ForgottenWorld, left int) {
-	for _, s := range sites {
+	for i, t := range w.Lore.software {
 		switch {
-		case s.software == "":
-		case w.Knows(s.software):
-			searched = append(searched, ForgottenWorld{s.system, s.planet, s.software})
+		case t == 0:
+		case w.Knows(t):
+			searched = append(searched, ForgottenWorld{sites[i].Site, t})
 		default:
 			left++
 		}
@@ -48,18 +28,37 @@ func (w World) Searched() (searched []ForgottenWorld, left int) {
 func (w World) Listed() []Material {
 	var raw, made []Material
 	beside := !w.UnderWay() && !w.Between()
-	for i, m := range Materials {
-		from := slices.IndexFunc(Recipes, func(r Recipe) bool { return r.Gives == m })
-		switch {
-		case from >= 0:
-			if w.Knows(Recipes[from].Kind) || w.Stock[i] > 0 {
-				made = append(made, m)
+	for i, kind := range w.Lore.Materials {
+		switch m := Material(i); {
+		case m == 0:
+		case kind.Raw:
+			if slices.Contains(w.Had, m) || w.Stock[m] > 0 || beside && slices.Contains(w.Lore.Holds(w.Beside()), m) {
+				raw = append(raw, m)
 			}
-		case slices.Contains(w.Had, m) || w.Stock[i] > 0 || beside && slices.Contains(w.System.Holds(w.Voyage.To), m):
-			raw = append(raw, m)
+		case w.Stock[m] > 0 || w.makes(m):
+			made = append(made, m)
 		}
 	}
 	return append(raw, made...)
+}
+
+// makes tells whether a printer may give a material.
+func (w World) makes(m Material) bool {
+	return slices.ContainsFunc(w.Lore.Recipes, func(r Recipe) bool { return r.Gives == m && w.Knows(r.From) })
+}
+
+// Named lists the materials that players may know of: gathered, taken or given by a recipe that a printer may follow, or already aboard.
+func (w World) Named() (named []Material) {
+	for i, kind := range w.Lore.Materials[1:] {
+		m := Material(i + 1)
+		stock, printers, capsules, robots := w.Aboard(m)
+		if kind.Raw || stock+printers+capsules+robots > 0 || slices.ContainsFunc(w.Lore.Recipes, func(r Recipe) bool {
+			return w.Knows(r.From) && (r.Gives == m || slices.Contains(r.Takes, m))
+		}) {
+			named = append(named, m)
+		}
+	}
+	return named
 }
 
 // Searching tells whether a player may have a capsule search the world beside the ark, or why not.
@@ -80,11 +79,11 @@ var Searchings = []Searching{SearchReady, NothingToSearch, SearchDone, SearchLea
 
 // Searching tells it for one capsule. It may have to wait before it goes, as for cubes: see Gathering.
 func (w World) Searching(c CapsuleAt) Searching {
-	software := w.System.site(w.Voyage.To).software
+	left := w.Lore.Left(w.Beside())
 	switch {
-	case software == "" || w.UnderWay() || w.Between():
+	case left == 0 || w.UnderWay() || w.Between():
 		return NothingToSearch
-	case w.Knows(software):
+	case w.Knows(left):
 		return SearchDone
 	case !w.Keeps(c):
 		return SearchLeaves
@@ -109,9 +108,12 @@ func (t *turn) search(o Order) {
 
 // learn takes the software that a capsule brings back.
 func (t *turn) learn(c CapsuleAt) {
-	software := t.System.site(c.To).software
-	t.Software = append(slices.Clone(t.Software), software)
-	t.record(Event{Kind: SoftwareFound, Why: ByPlayer, By: c.Search.By, At: c.At, Planet: c.To, Software: software})
+	left := t.Lore.Left(Site{t.System, c.To})
+	if left == 0 || t.Knows(left) {
+		return // the file has changed since it left
+	}
+	t.know(left)
+	t.record(Event{Kind: SoftwareFound, Why: ByPlayer, By: c.Search.By, At: c.At, Planet: c.To, Software: t.Lore.Technologies[left].ID})
 }
 
 // dropSearches forgets those that did not begin before the ark leaves.

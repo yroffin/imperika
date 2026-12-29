@@ -15,6 +15,7 @@ import (
 
 	"github.com/yroffin/imperika/internal/application"
 	"github.com/yroffin/imperika/internal/domain"
+	"github.com/yroffin/imperika/internal/infrastructure/technologies/sample"
 )
 
 type emptyStore struct{}
@@ -37,7 +38,7 @@ type site struct {
 // newSite serves the routes, signed in by the header X-Me: nothing, "player" or "admin".
 func newSite(t *testing.T) site {
 	t.Helper()
-	world, err := application.Wake(context.Background(), emptyStore{}, 1, start)
+	world, err := application.Wake(context.Background(), emptyStore{}, sample.Lore, 1, start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,8 +360,8 @@ func TestAPlayerChoosesARecipe(t *testing.T) {
 	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
 	var welcome application.Welcome
 	message(t, stream, &welcome)
-	if len(welcome.Printers) != 1 || welcome.Printers[0].Recipe != nil || len(welcome.Stock) != 4 || len(welcome.Software.Recipes) != 1 {
-		t.Fatalf("welcome: %+v, %+v, %+v", welcome.Printers, welcome.Stock, welcome.Software.Recipes)
+	if len(welcome.Printers) != 1 || welcome.Printers[0].Recipe != nil || len(welcome.Stock) != 4 || len(welcome.Lore.Recipes) != 1 {
+		t.Fatalf("welcome: %+v, %+v, %+v", welcome.Printers, welcome.Stock, welcome.Lore.Recipes)
 	}
 	for i, c := range []struct {
 		recipe string
@@ -377,8 +378,73 @@ func TestAPlayerChoosesARecipe(t *testing.T) {
 		if err := json.NewDecoder(s.call("admin", "GET", "/admin/journal", "").Body).Decode(&events); err != nil {
 			t.Fatal(err)
 		}
-		if e := events[0]; e.Kind != c.kind || e.By != "player@example.com" || *e.At != (domain.Cell{X: 40, Z: 21}) || *e.Recipe != domain.SteelRecipe {
+		if e := events[0]; e.Kind != c.kind || e.By != "player@example.com" || *e.At != (domain.Cell{X: 40, Z: 21}) || *e.Recipe != "Acier" {
 			t.Errorf("got %+v", e)
+		}
+	}
+}
+
+func TestAPlayerChoosesAGoal(t *testing.T) {
+	s := newSite(t)
+	at := domain.Cell{X: 40, Z: 21}
+	target, _, _, err := domain.FirstDeck().Sketch(nil, []domain.Gesture{
+		{Thing: &domain.Thing{Kind: domain.Reserve, At: domain.Cell{X: 30, Z: 21}}},
+		{Thing: &domain.Thing{Kind: domain.Printer, At: at, Way: domain.Bow}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.call("player", "POST", "/orders", works(target))
+	s.world.Advance(start.Add(1000 * time.Second))
+	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
+	var welcome application.Welcome
+	message(t, stream, &welcome)
+	if welcome.Study.Goal != nil || len(welcome.Lore.Technologies) != 11 {
+		t.Fatalf("welcome: %+v", welcome.Study)
+	}
+	place := func(id string) int {
+		return slices.IndexFunc(welcome.Lore.Technologies, func(k application.KnownTechnology) bool { return k.About != nil && k.About.ID == id })
+	}
+	for i, c := range []struct {
+		order string
+		kind  domain.EventKind
+		goal  string
+	}{
+		{`{"kind":"choose_goal","technology":"hold"}`, domain.GoalChosen, "hold"},
+		{`{"kind":"set_study","at":{"x":40,"z":21}}`, domain.StudySet, "hold"},
+		{`{"kind":"choose_goal","technology":"no_such"}`, domain.StudySet, "hold"}, // nothing happens
+		{`{"kind":"drop_goal"}`, domain.GoalDropped, ""},
+	} {
+		if got := s.call("player", "POST", "/orders", c.order).StatusCode; got != 202 {
+			t.Errorf("%s: %d", c.order, got)
+		}
+		s.world.Advance(start.Add(time.Duration(1001+i) * time.Second))
+		var news json.RawMessage
+		message(t, stream, &news)
+		var read application.News
+		if err := json.Unmarshal(news, &read); err != nil || strings.Contains(string(news), "@") {
+			t.Errorf("all see it, and not who asked: %s", news)
+		}
+		if read.Study != nil {
+			welcome.Study = *read.Study
+		}
+		if goal := welcome.Study.Goal; (goal == nil) != (c.goal == "") || goal != nil && *goal != place(c.goal) {
+			t.Errorf("%s: %+v", c.order, welcome.Study)
+		}
+		if studies := welcome.Study.Printers; studies != map[bool]int{true: 1}[i > 0] {
+			t.Errorf("%s: %d printers study", c.order, studies)
+		}
+		var events []application.Told
+		if err := json.NewDecoder(s.call("admin", "GET", "/admin/journal", "").Body).Decode(&events); err != nil {
+			t.Fatal(err)
+		}
+		if e := events[0]; e.Kind != c.kind || e.By != "player@example.com" {
+			t.Errorf("%s: %+v", c.order, e)
+		}
+	}
+	for _, kind := range []string{"choose_goal", "drop_goal", "set_study"} {
+		if res := s.call("admin", "POST", "/admin/orders", `{"kind":"`+kind+`"}`); res.StatusCode != 400 {
+			t.Errorf("the route of the admins does not take %s: %d", kind, res.StatusCode)
 		}
 	}
 }

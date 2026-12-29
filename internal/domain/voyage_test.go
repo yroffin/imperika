@@ -8,7 +8,7 @@ import (
 
 // sailing is a world without anyone aboard: only the ark moves, and a year goes by at once.
 func sailing(seed uint64) World {
-	return Moor(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: FirstDeck(), Target: FirstDeck()})
+	return Moor(World{Lore: lore, Random: seed, Vigil: Vigil{Guards: true}, Deck: FirstDeck(), Target: FirstDeck()})
 }
 
 // sailingIn is the same in a system: the rules are those of both.
@@ -31,7 +31,7 @@ func voyages(told []Event) []Event {
 
 func TestTheArkStaysFiveDaysAndTravelsTwo(t *testing.T) {
 	eachSystem(t, func(t *testing.T, system System) {
-		world, _ := NewWorld(1)
+		world, _ := newWorld(1)
 		if world.UnderWay() || world.Voyage.To != PlanetB {
 			t.Fatalf("a new world is beside planet b: %+v", world.Voyage)
 		}
@@ -235,7 +235,7 @@ func TestASystemHasItsPlanets(t *testing.T) {
 	if after, told := ordered(w, Order{Kind: ChooseCourse, By: player, Planet: PlanetE, Stop: first}); after.Next != "" || len(told) != 0 {
 		t.Errorf("e is in the other system: %+v", told)
 	}
-	if world, _ := NewWorld(1); world.System != HD110067 {
+	if world, _ := newWorld(1); world.System != HD110067 {
 		t.Errorf("a new world is at %q", world.System)
 	}
 }

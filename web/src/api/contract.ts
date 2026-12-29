@@ -20,8 +20,7 @@ export const THING_WIDE = 4
 /** The most cubes at each input of a printer, and at its output. */
 export const MOST_CUBES = 4
 
-/** The cubes a capsule brings, and the cells of its landing pad on each side of it. */
-export const CAPSULE_CUBES = 16
+/** The cells of the landing pad of a capsule on each side of it. */
 export const PAD_AROUND = 4
 
 /** What each sign of the rows of a deck means. */
@@ -149,13 +148,11 @@ export interface Mark {
   readonly way: Way
 }
 
-export type Material = 'iron_ore' | 'coal' | 'steel' | 'copper_ore' | 'ice' | 'lithium' | 'plastic' | 'battery' | 'motor' | 'drill'
-
 export interface KnownPlanet {
   readonly planet: Planet
   readonly rank: number
   readonly size: number
-  readonly holds: readonly Material[]
+  readonly holds: readonly string[]
   readonly forgotten: boolean
 }
 
@@ -218,7 +215,7 @@ export interface SeenPerson {
   readonly room: Place | null
   readonly site: Cell | null
   readonly thing: ThingKind | null
-  readonly load: Material | null
+  readonly load: string | null
   readonly place: Place
   readonly since: ShipTime
   readonly at: Cell
@@ -226,23 +223,24 @@ export interface SeenPerson {
   readonly needs: SeenNeeds | null
 }
 
-export type RecipeKind = 'steel' | 'plastic' | 'motor' | 'battery' | 'drill'
-
 export interface SeenPile {
-  readonly of: Material | null
+  readonly of: string | null
   readonly cubes: number
 }
 
-export type Printing = 'works' | 'none' | 'leaving' | 'full' | 'lacks'
+export type Printing = 'works' | 'none' | 'leaving' | 'full' | 'lacks' | 'no_goal' | 'no_software' | 'last_trials'
 
 export interface SeenPrinter {
   readonly at: Cell
-  readonly recipe: RecipeKind | null
+  readonly recipe: string | null
   readonly held: boolean
+  readonly studies: boolean
+  readonly trial: boolean
+  readonly technology: number | null
   readonly inputs: readonly SeenPile[]
-  readonly output: readonly Material[]
+  readonly output: readonly string[]
   readonly state: Printing
-  readonly lacks: Material | null
+  readonly lacks: string | null
   readonly left: number | null
 }
 
@@ -260,12 +258,13 @@ export interface SeenCapsule {
   readonly planet: Planet | null
   readonly left: number | null
   readonly flight: number | null
-  readonly material: Material | null
+  readonly material: string | null
   readonly cubes: number
+  readonly hold: number
 }
 
 export interface SeenStock {
-  readonly material: Material
+  readonly material: string
   readonly stock: number
   readonly printers: number
   readonly capsules: number
@@ -273,23 +272,76 @@ export interface SeenStock {
   readonly total: number
 }
 
-export interface Recipe {
-  readonly kind: RecipeKind
-  readonly takes: readonly Material[]
-  readonly gives: Material
+export interface KnownMaterial {
+  readonly id: string
+  readonly name: string
+  readonly color: string
+}
+
+export interface KnownRecipe {
+  readonly id: string
+  readonly name: string
+  readonly description: string
+  readonly role: string
+  readonly takes: readonly (string | null)[]
+  readonly gives: string | null
   readonly lasts: number
 }
 
-export interface ForgottenWorld {
-  readonly system: System
-  readonly planet: Planet
-  readonly recipe: RecipeKind
+export type NumberName = 'wall_make_minutes' | 'wall_away_minutes' | 'capsule_cubes' | 'capsule_way_minutes' | 'recipe_speed_percent' | 'jump_rest_hours'
+
+export interface KnownChange {
+  readonly number: NumberName
+  readonly before: number
+  readonly after: number
 }
 
-export interface SeenSoftware {
-  readonly recipes: readonly Recipe[]
+export interface AboutTechnology {
+  readonly id: string
+  readonly name: string
+  readonly description: string
+  readonly recipe: KnownRecipe | null
+  readonly changes: readonly KnownChange[]
+  readonly takes: readonly (string | null)[]
+  readonly trials: number
+}
+
+export interface KnownTechnology {
+  readonly column: number
+  readonly needs: readonly number[]
+  readonly about: AboutTechnology | null
+}
+
+export interface SearchedWorld {
+  readonly system: System
+  readonly planet: Planet
+  readonly technology: number
+  readonly words: string
+}
+
+export interface KnownLore {
+  readonly materials: readonly KnownMaterial[]
+  readonly recipes: readonly KnownRecipe[]
+  readonly technologies: readonly KnownTechnology[]
   readonly toFind: number
-  readonly searched: readonly ForgottenWorld[]
+  readonly searched: readonly SearchedWorld[]
+}
+
+export type Standing = 'known' | 'studied' | 'reach' | 'later'
+
+export interface SeenProgress {
+  readonly standing: Standing
+  readonly made: number
+  readonly left: number
+}
+
+export interface SeenStudy {
+  readonly goal: number | null
+  readonly studied: number | null
+  readonly open: readonly number[]
+  readonly misses: boolean
+  readonly printers: number
+  readonly progress: readonly SeenProgress[]
 }
 
 export interface Welcome {
@@ -305,12 +357,13 @@ export interface Welcome {
   readonly printers: readonly SeenPrinter[]
   readonly capsules: readonly SeenCapsule[]
   readonly stock: readonly SeenStock[]
-  readonly software: SeenSoftware
+  readonly lore: KnownLore
+  readonly study: SeenStudy
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken' | 'departure_asked' | 'capsule_stopped' | 'capsule_freed' | 'capsule_back' | 'search_asked' | 'software_found'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken' | 'departure_asked' | 'capsule_stopped' | 'capsule_freed' | 'capsule_back' | 'search_asked' | 'software_found' | 'study_set' | 'study_dropped' | 'goal_chosen' | 'goal_dropped' | 'technology_studied' | 'technologies_changed'
 
-export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company' | 'works' | 'printing' | 'lack' | 'full' | 'gathering' | 'recall'
+export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company' | 'works' | 'printing' | 'lack' | 'full' | 'gathering' | 'recall' | 'study' | 'software' | 'file'
 
 export interface Choice {
   readonly who: Who
@@ -332,10 +385,12 @@ export interface Told {
   readonly added: number | null
   readonly rubbed: number | null
   readonly at: Cell | null
-  readonly recipe: RecipeKind | null
-  readonly material: Material | null
+  readonly recipe: string | null
+  readonly material: string | null
   readonly cubes: number | null
-  readonly software: RecipeKind | null
+  readonly software: string | null
+  readonly technology: string | null
+  readonly file: string | null
 }
 
 export interface Strip {
@@ -355,7 +410,8 @@ export interface News {
   readonly capsules: readonly SeenCapsule[]
   readonly dismantled: readonly Cell[]
   readonly stock: readonly SeenStock[] | null
-  readonly software: SeenSoftware | null
+  readonly lore: KnownLore | null
+  readonly study: SeenStudy | null
   readonly built: readonly Strip[]
   readonly things: readonly Thing[] | null
   readonly target: Deck | null
@@ -375,7 +431,7 @@ export interface Forecast {
   readonly counts: readonly Count[]
 }
 
-export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump' | 'order_works' | 'set_recipe' | 'stop_capsule' | 'free_capsule' | 'search_world'
+export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump' | 'order_works' | 'set_recipe' | 'stop_capsule' | 'free_capsule' | 'search_world' | 'set_study' | 'choose_goal' | 'drop_goal'
 
 export interface OrderRequest {
   readonly kind: OrderKind
@@ -390,7 +446,8 @@ export interface DecisionRequest {
   readonly target: Deck | null
   readonly marks: readonly Mark[]
   readonly at: Cell | null
-  readonly recipe: RecipeKind | null
+  readonly recipe: string | null
+  readonly technology: string | null
 }
 
 export interface Stroke {

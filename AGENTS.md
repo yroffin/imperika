@@ -43,7 +43,9 @@ Copilot...). CLAUDE.md only imports it.
 
 ## Game rules
 - Code, identifiers, comments and docs are in English. Texts on screen are in French, all of
-  them in web/src/i18n.ts.
+  them in web/src/i18n.ts, but for those of `config/technologies.yaml` (ADR 0036).
+- What the ark can make and learn is only in `config/technologies.yaml`: a material, a recipe, a technology, a duration or a name is
+  changed there, never in the code. An id never changes: saved worlds use it. A number that technologies may change is a rule: it is in `domain` (lore.go).
 - The world is the only truth, and it lives on the server, watched or not (ADR 0001). The page shows
   it and computes no rule, not even "to go faster": what it needs, the server sends ready to show.
 - While `World.Vigil.Guards` is true, nobody dies nor is hurt, and nothing aboard is broken or lost for good
@@ -61,25 +63,26 @@ Copilot...). CLAUDE.md only imports it.
 - One Go binary: PocketBase used as a library (storage, accounts, admin UI), our routes under /api/imperika,
   the built React app embedded, the world in memory.
 - Layers under internal/ (ADR 0002), checked by internal/architecture:
-  - `domain/`: the world, its rules, ports. Standard library only, no I/O, no clock, no lots.
+  - `domain/`: the world, its rules, ports. Standard library only, no I/O, no clock, no lots. Materials, recipes and technologies are ranks
+    there (`Lore`): no id is looked for in a tick.
   - `application/`: the living world (pace, catching up, presence), the sandbox, what the pages receive.
     Imports `domain` only. Tested with the in-memory store of living_world_test.go.
   - `infrastructure/`: `heart` (beats and saves), `httpapi` (routes, standard library only), `pocketbase`
-    (storage, sign-in, host of the routes), `contract` (TypeScript types), `lock`, `settings`.
+    (storage, sign-in, host of the routes), `contract` (TypeScript types), `technologies` (reads their file), `lock`, `settings`.
   - `main.go`: composition root, the only place that builds adapters.
 - Time is in ticks: 1 tick = 1 minute aboard = 1 real second (ADR 0004). No pause, no speed.
 - All is on cubes of 50 cm, the `Cell` (ADR 0016): walls, doors, rooms, people, robots, things. A tile, 4 cells or 2 m,
   is only a measure, and the unit of the 3D view. x along the ship, z across. Height only exists in the 3D view.
 - `Step` returns a new world: never write in the slices of the one given (`slices.Clone` first).
 - Chance is drawn with `Draw`, and its state goes back into the world.
-- A `World` that changes shape: raise `format` in pocketbase/store.go and convert the saved one, with a test.
+- A `World` that changes shape: raise `format` in pocketbase/store.go and convert the saved one, with a test. Ranks are saved as ids (state.go).
   The world of the players is never thrown away.
 - A type sent to the pages changes: `make contract`. contract.ts is never edited by hand.
 - News only hold what may have changed; the rest is in the welcome.
 - Collections: world (one record, a copy of the memory), journal. Their API rules stay nil.
 - A released migration is never edited: a schema change is a new file in migrations/.
 - web/: React, TypeScript strict, Three.js in `render/`, which does not know React. No text outside i18n.ts, no
-  colour outside theme.css, 3D included (ADR 0008).
+  colour outside theme.css, 3D included (ADR 0008), but for the names and the colours that the server sends from the file of the technologies (ADR 0036).
 
 ### Performance
 - A tick stays under 0.1 ms with everyone aboard: after a week stopped, the server lives 604 800 of them before it

@@ -12,6 +12,7 @@ import (
 	"github.com/yroffin/imperika/internal/application"
 	"github.com/yroffin/imperika/internal/infrastructure/httpapi"
 	"github.com/yroffin/imperika/internal/infrastructure/settings"
+	"github.com/yroffin/imperika/internal/infrastructure/technologies/sample"
 )
 
 // The real routes behind the real sessions, beside the pages: no route may clash with another.
@@ -46,7 +47,7 @@ func TestWhoEnters(t *testing.T) {
 				return app
 			},
 			BeforeTestFunc: func(tb testing.TB, app *tests.TestApp, e *core.ServeEvent) {
-				world, err := application.Wake(tb.Context(), Store{App: app}, 1, time.Now())
+				world, err := application.Wake(tb.Context(), Store{App: app, Lore: sample.Lore}, sample.Lore, 1, time.Now())
 				if err != nil {
 					tb.Fatal(err)
 				}

@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
-import type { DecisionRequest, ForgottenWorld, KnownPlanet, KnownSpeed, KnownSystem, Seen } from '../api/contract'
+import type { DecisionRequest, KnownLore, KnownPlanet, KnownSpeed, KnownSystem, Seen } from '../api/contract'
 import { t } from '../i18n'
+import { Matter } from './Matter'
 
 type Send = (kind: DecisionRequest['kind'], more?: Partial<DecisionRequest>) => void
 
 /** Where the ark goes next (ADR 0025, ADR 0028). The server says what may be done: a choice shows once it has it. */
-export function Course({ seen, systems, speeds, searched, onLook, onClose, onRefused }: {
+export function Course({ seen, systems, speeds, lore, onLook, onClose, onRefused }: {
   seen: Seen
   systems: readonly KnownSystem[]
   speeds: readonly KnownSpeed[]
-  /** The forgotten worlds searched, of all the systems. */
-  searched: readonly ForgottenWorld[]
+  /** The names of what is gathered, and what was found on the forgotten worlds, of all the systems. */
+  lore: KnownLore | null
   onLook: (at: 'planet' | 'sun') => void
   onClose: () => void
   onRefused: () => void
@@ -51,11 +52,11 @@ export function Course({ seen, systems, speeds, searched, onLook, onClose, onRef
                 <button type="button" aria-pressed={chosen} disabled={!course.open.includes(planet)} onClick={() => send('choose_course', { planet })}>
                   <span className="ball" style={{ background: `var(--color-planet-${system.system}-${planet})` }} />
                   <span className="known"><strong>{t.planet(system.system, planet)}</strong><span className="quiet">{t.course.size(known)}, {t.course.rank(known)}</span>
-                    <span className="holds quiet">{known.holds.map((of) => <span key={of} className="matter"><span className="swatch" style={{ background: `var(--color-cube-${of})` }} />{t.material(of)}</span>)}</span>
+                    <span className="holds quiet">{known.holds.map((of) => <Matter key={of} lore={lore} of={of} />)}</span>
                   </span>
                   <span className="state">{here ? (voyage.left === null ? t.course.here : t.course.towards) : chosen ? t.course.chosen : ''}</span>
                 </button>
-                <Forgotten planet={known} found={searched.find((world) => world.system === system.system && world.planet === planet)} />
+                <Forgotten planet={known} system={system.system} lore={lore} />
               </li>
             )
           })}
@@ -82,14 +83,16 @@ export function Course({ seen, systems, speeds, searched, onLook, onClose, onRef
 }
 
 /** What is told of a forgotten world: whether it was searched, and the message found there, to be read again. */
-function Forgotten({ planet: { forgotten }, found }: { planet: KnownPlanet; found: ForgottenWorld | undefined }) {
+function Forgotten({ planet: { planet, forgotten }, system, lore }: { planet: KnownPlanet; system: KnownSystem['system']; lore: KnownLore | null }) {
   const [open, setOpen] = useState(false)
   if (!forgotten) return null
+  const found = lore?.searched.find((world) => world.system === system && world.planet === planet)
+  const about = found && lore?.technologies[found.technology]?.about
   return (
     <div className="forgotten">
       <span className="quiet">{t.course.forgotten(found !== undefined)}</span>
       {found && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t.course.hide : t.course.read}</button>}
-      {found && open && <><p>{t.found.makes(found)}</p><blockquote>{t.found.words(found)}</blockquote></>}
+      {found && open && <>{about && <p>{t.found.makes(about)}</p>}<blockquote>{t.found.words(found)}</blockquote></>}
     </div>
   )
 }

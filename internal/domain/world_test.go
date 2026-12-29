@@ -61,8 +61,14 @@ func story(tick int64) Input {
 		in.Orders = append(in.Orders, Order{Kind: ChooseCourse, By: by, Planet: PlanetB, Stop: 19_960}, Order{Kind: LeaveNow, By: by, Planet: PlanetB, Stop: 19_960})
 	case 17_500:
 		in.Orders = append(in.Orders, Order{Kind: SetRecipe, By: by, At: aPrinter.At, Recipe: SteelRecipe})
-	case 18_800:
+	case 18_005: // there is still enough coal to study
 		in.Orders = append(in.Orders, Order{Kind: SetRecipe, By: "q@example.com", At: aPrinter.At})
+	case 17_900: // the last goal wins, and it is only studied once a printer does
+		in.Orders = append(in.Orders, Order{Kind: ChooseGoal, By: by, Technology: PowerWorks}, Order{Kind: DropGoal, By: "q@example.com"}, Order{Kind: ChooseGoal, By: by, Technology: Hold})
+	case 18_010:
+		in.Orders = append(in.Orders, Order{Kind: SetStudy, By: by, At: aPrinter.At})
+	case 20_260:
+		in.Orders = append(in.Orders, Order{Kind: SetRecipe, By: by, At: aPrinter.At})
 	case 1700, 1800, 2100, 6000, 9000: // on the way, some too soon
 		in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: by, Speed: Speeds[tick/100%3]})
 	}
@@ -79,15 +85,25 @@ func live(w World, ticks int, input func(int64) Input) (World, []Event) {
 	return w, events
 }
 
+// restarted is the story, with a stop of the server on the way: it starts again with another file.
+func restarted(w World, ticks int, input func(int64) Input) (World, []Event) {
+	w, events := live(w, 18_000, input)
+	w.Lore = otherLore
+	w, told := Reopen(w)
+	events = append(events, told...)
+	w, told = live(w, ticks-18_000, input)
+	return w, append(events, told...)
+}
+
 func TestTheSameSeedAndInputsGiveTheSameWorld(t *testing.T) {
-	first, born := NewWorld(42)
+	first, born := newWorld(42)
 	// Morale moves over days: one is about to lose it, another to have it back.
 	first.Crew[0].Needs.Morale = Low * MoralePoint
 	first.Crew[1].Needs.Morale, first.Crew[1].Needs.Lonely = Cheered*MoralePoint, true
 	again := first
 	again.Crew = slices.Clone(first.Crew)
-	a, eventsA := live(first, 20_300, story)
-	b, eventsB := live(again, 20_300, story)
+	a, eventsA := restarted(first, 20_300, story)
+	b, eventsB := restarted(again, 20_300, story)
 	if !reflect.DeepEqual(a, b) || !reflect.DeepEqual(eventsA, eventsB) {
 		t.Fatal("two lives of the same world differ")
 	}
@@ -105,10 +121,10 @@ func TestTheSameSeedAndInputsGiveTheSameWorld(t *testing.T) {
 	}
 }
 
-// What the journal says is enough to live the world again (ADR 0012).
+// What the journal says is enough to live the world again (ADR 0012), with the files that it names.
 func TestTheJournalReplaysTheWorld(t *testing.T) {
-	first, _ := NewWorld(7)
-	want, journal := live(first, 20_300, story)
+	first, _ := newWorld(7)
+	want, journal := restarted(first, 20_300, story)
 
 	inputs, watched := map[int64]Input{}, false
 	stop := int64(-Crossing)
@@ -122,8 +138,14 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 		case CourseDropped:
 			in.Orders = append(in.Orders, Order{Kind: DropCourse, By: e.By, Stop: stop})
 		case RecipeSet:
-			in.Orders = append(in.Orders, Order{Kind: SetRecipe, By: e.By, At: e.At, Recipe: e.Recipe})
-		case RecipeDropped:
+			in.Orders = append(in.Orders, Order{Kind: SetRecipe, By: e.By, At: e.At, Recipe: lore.Recipe(e.Recipe)})
+		case StudySet:
+			in.Orders = append(in.Orders, Order{Kind: SetStudy, By: e.By, At: e.At})
+		case GoalChosen:
+			in.Orders = append(in.Orders, Order{Kind: ChooseGoal, By: e.By, Technology: lore.Technology(e.Technology)})
+		case GoalDropped:
+			in.Orders = append(in.Orders, Order{Kind: DropGoal, By: e.By})
+		case RecipeDropped, StudyDropped:
 			in.Orders = append(in.Orders, Order{Kind: SetRecipe, By: e.By, At: e.At})
 		case SpeedSet:
 			in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: e.By, Speed: e.Speed})
@@ -161,7 +183,7 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 			arrivals[e.Tick] = e.Kind == PlayerArrived
 		}
 	}
-	got, again := live(first, 20_300, func(tick int64) Input {
+	got, again := restarted(first, 20_300, func(tick int64) Input {
 		if now, changed := arrivals[tick]; changed {
 			watched = now
 		}
@@ -175,7 +197,7 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 }
 
 func TestStepLeavesTheWorldGivenAsItWas(t *testing.T) {
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	world, _ = live(world, 1000, story)
 	before, _ := json.Marshal(world)
 	live(world, 5000, story)
@@ -185,16 +207,16 @@ func TestStepLeavesTheWorldGivenAsItWas(t *testing.T) {
 }
 
 func TestAWorldSurvivesJSON(t *testing.T) {
-	world, _ := NewWorld(1<<64 - 1)
+	world, _ := newWorld(1<<64 - 1)
 	raw, _ := json.Marshal(world)
-	var read World
+	read := World{Lore: lore}
 	if err := json.Unmarshal(raw, &read); err != nil || !reflect.DeepEqual(read, world) {
 		t.Errorf("got %+v, %v", read, err)
 	}
 }
 
 func TestAnAdminLiftsAndRestoresTheVigil(t *testing.T) {
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	world, told := Step(world, Input{Orders: []Order{{Kind: LiftVigil, By: "a@example.com"}}})
 	told = slices.DeleteFunc(told, func(e Event) bool { return e.Kind == RoomChosen })
 	if world.Vigil.Guards || len(told) != 1 || told[0].By != "a@example.com" || told[0].Why != ByOrder {
@@ -234,7 +256,7 @@ func TestDrawIsSpreadEvenly(t *testing.T) {
 }
 
 func BenchmarkStep(b *testing.B) {
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	for b.Loop() {
 		world, _ = Step(world, Input{})
 	}

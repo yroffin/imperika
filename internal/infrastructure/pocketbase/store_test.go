@@ -16,6 +16,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
 
 	"github.com/yroffin/imperika/internal/domain"
+	"github.com/yroffin/imperika/internal/infrastructure/technologies/sample"
 	_ "github.com/yroffin/imperika/migrations"
 )
 
@@ -31,6 +32,26 @@ func newApp(t *testing.T) core.App {
 	return app
 }
 
+func newStore(t *testing.T) Store {
+	t.Helper()
+	return Store{App: newApp(t), Lore: sample.Lore}
+}
+
+// older reads a world as it was saved, before anything is made of what it lacks.
+func older(t *testing.T, state string) domain.World {
+	t.Helper()
+	world := domain.World{Lore: sample.Lore}
+	must(t, decode([]byte(state), sample.Lore, &world))
+	return world
+}
+
+func technologies(ids ...string) (some []domain.Technology) {
+	for _, id := range ids {
+		some = append(some, sample.Lore.Technology(id))
+	}
+	return some
+}
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -39,11 +60,11 @@ func must(t *testing.T, err error) {
 }
 
 func TestTheWorldAndItsJournalAreFoundAgain(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	if _, found, err := store.Load(ctx); found || err != nil {
 		t.Fatalf("an empty database has no world: %v, %v", found, err)
 	}
-	world, born := domain.NewWorld(math.MaxUint64) // the largest seed: no digit may be lost
+	world, born := domain.NewWorld(sample.Lore, math.MaxUint64) // the largest seed: no digit may be lost
 	at := time.Date(2026, 12, 27, 1, 2, 3, 456789, time.UTC)
 	must(t, store.Save(ctx, domain.Saved{World: world, At: at}, born))
 	for range 100 { // until someone has chosen, and walks
@@ -71,8 +92,8 @@ func TestTheWorldAndItsJournalAreFoundAgain(t *testing.T) {
 }
 
 func TestASaveIsAllOrNothing(t *testing.T) {
-	store := Store{App: newApp(t)}
-	world, born := domain.NewWorld(1)
+	store := newStore(t)
+	world, born := domain.NewWorld(sample.Lore, 1)
 	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, born))
 	next, _ := domain.Step(world, domain.Input{})
 	if err := store.Save(ctx, domain.Saved{World: next, At: time.Now()}, born); err == nil {
@@ -84,8 +105,8 @@ func TestASaveIsAllOrNothing(t *testing.T) {
 }
 
 func TestAWorldOfAnotherFormatIsRefused(t *testing.T) {
-	store := Store{App: newApp(t)}
-	world, born := domain.NewWorld(1)
+	store := newStore(t)
+	world, born := domain.NewWorld(sample.Lore, 1)
 	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, born))
 	record, err := only(store.App, "world")
 	must(t, err)
@@ -106,7 +127,7 @@ func latestFirst(parts ...[]domain.Event) []domain.Event {
 var worldFormat1 string
 
 func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	at := time.Date(2026, 12, 27, 1, 2, 3, 0, time.UTC)
@@ -123,11 +144,10 @@ func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
 	if again, _, _ := store.Load(ctx); !reflect.DeepEqual(again, saved) {
 		t.Error("read twice, it must get the same people")
 	}
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat1), &old))
+	old := older(t, worldFormat1)
 	kept := saved.World
 	kept.Crew, kept.Random = nil, old.Random // the lots drawn for the crew
-	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	old = domain.Moor(old)
 	if !reflect.DeepEqual(kept, old) {
@@ -144,7 +164,7 @@ func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
 var worldFormat2 string
 
 func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 2)
@@ -154,10 +174,9 @@ func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
 
 	saved, found, err := store.Load(ctx)
 	must(t, err)
-	var want domain.World
-	must(t, json.Unmarshal([]byte(worldFormat2), &want))
+	want := older(t, worldFormat2)
 	want.Deck, want.Target = domain.FirstDeck(), domain.FirstDeck()
-	want.Stock = domain.FirstStock()
+	want.Stock = sample.Lore.FirstStock()
 	want = domain.Equip(want)
 	if !found || !reflect.DeepEqual(saved.World, domain.Moor(domain.GiveNeeds(want))) {
 		t.Errorf("only the deck, the needs and the voyage must change: %+v", saved.World)
@@ -184,7 +203,7 @@ func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
 var worldFormat3 string
 
 func TestAWorldWithoutNeedsGetsThem(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 3)
@@ -204,9 +223,8 @@ func TestAWorldWithoutNeedsGetsThem(t *testing.T) {
 		}
 		p.Needs = domain.Needs{}
 	}
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat3), &old))
-	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old := older(t, worldFormat3)
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	saved.World.Random = old.Random // the lots drawn for the needs
 	if !reflect.DeepEqual(saved.World, domain.Moor(old)) {
@@ -218,7 +236,7 @@ func TestAWorldWithoutNeedsGetsThem(t *testing.T) {
 var worldFormat4 string
 
 func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 4)
@@ -232,9 +250,8 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 	if !found || world.UnderWay() || world.Voyage.To != domain.PlanetB || world.Voyage.Arrives != world.Tick {
 		t.Errorf("it must be beside planet b, just arrived: %+v", world.Voyage)
 	}
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat4), &old))
-	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old := older(t, worldFormat4)
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	kept := world
 	kept.Voyage, kept.Speed, kept.System = domain.Voyage{}, "", ""
@@ -268,7 +285,7 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 var worldFormat5 string
 
 func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 5)
@@ -278,9 +295,8 @@ func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
 
 	saved, found, err := store.Load(ctx)
 	must(t, err)
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat5), &old))
-	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old := older(t, worldFormat5)
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	old.Speed, old.System = domain.Cruise, domain.HD110067
 	if !found || saved.World.Next != "" || !saved.World.UnderWay() || !reflect.DeepEqual(saved.World, old) {
@@ -307,7 +323,7 @@ func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
 var worldFormat6 string
 
 func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 6)
@@ -317,9 +333,8 @@ func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
 
 	saved, found, err := store.Load(ctx)
 	must(t, err)
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat6), &old))
-	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old := older(t, worldFormat6)
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	due := old.Voyage.Arrives
 	old.Speed, old.System = domain.Cruise, domain.HD110067
@@ -353,7 +368,7 @@ func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
 var worldFormat7 string
 
 func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 7)
@@ -363,9 +378,8 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 
 	saved, found, err := store.Load(ctx)
 	must(t, err)
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat7), &old))
-	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old := older(t, worldFormat7)
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	old.System = domain.HD110067
 	if !found || !reflect.DeepEqual(saved.World, old) {
@@ -417,7 +431,7 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 var worldFormat8 string
 
 func TestAWorldWithoutTargetHasItsDeckForOne(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 8)
@@ -427,10 +441,9 @@ func TestAWorldWithoutTargetHasItsDeckForOne(t *testing.T) {
 
 	saved, found, err := store.Load(ctx)
 	must(t, err)
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat8), &old))
+	old := older(t, worldFormat8)
 	was := old.Deck
-	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	if !found || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("nothing else may change: %+v", saved.World.Crew)
@@ -510,7 +523,7 @@ var worldFormat10 string
 
 // In the middle of works, with marks: nothing is lost, there is no thing, and the cubes that the ark had kept are there.
 func TestAWorldWithoutThingsHasAStock(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 10)
@@ -520,12 +533,11 @@ func TestAWorldWithoutThingsHasAStock(t *testing.T) {
 
 	saved, found, err := store.Load(ctx)
 	must(t, err)
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat10), &old))
+	old := older(t, worldFormat10)
 	if len(old.Marks) != 2 || reflect.DeepEqual(old.Deck, old.Target) || old.Deck.Things != nil || old.Stock != nil {
 		t.Fatal("the saved world must have marks, works under way, and nothing of what came after")
 	}
-	old.Stock, old.Deck.Things, old.Target.Things = []int{32, 32, 0}, []domain.Thing{}, []domain.Thing{}
+	old.Stock, old.Deck.Things, old.Target.Things = sample.Lore.FirstStock(), []domain.Thing{}, []domain.Thing{}
 	old = domain.Equip(old)
 	if !found || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("nothing else may change: %+v", saved.World.Target)
@@ -554,17 +566,17 @@ func TestAWorldWithoutThingsHasAStock(t *testing.T) {
 
 // Stopped while a printer works, all is found again: the cubes, who carries them, and what the journal says of it.
 func TestAWorldWithAPrinterIsFoundAgain(t *testing.T) {
-	store := Store{App: newApp(t)}
-	world, _ := domain.NewWorld(3)
+	store := newStore(t)
+	world, _ := domain.NewWorld(sample.Lore, 3)
 	at := domain.Cell{X: 30, Z: 21}
 	workshop, _, _, err := world.Deck.Sketch(nil, []domain.Gesture{{Thing: &domain.Thing{Kind: domain.Reserve, At: domain.Cell{X: 14, Z: 21}}},
 		{Thing: &domain.Thing{Kind: domain.Printer, At: at, Way: domain.Bow}}})
 	must(t, err)
 	world.Deck, world.Target = workshop, workshop
 	world, _ = domain.Step(world, domain.Input{})
-	world, told := domain.Step(world, domain.Input{Orders: []domain.Order{{Kind: domain.SetRecipe, By: "p@example.com", At: at, Recipe: domain.SteelRecipe}}})
-	carried := func(p domain.Person) bool { return p.Load != "" }
-	for world.Tick < 5000 && (len(world.Printers) == 0 || world.Printers[0].Making == "" || !slices.ContainsFunc(world.Crew, carried)) {
+	world, told := domain.Step(world, domain.Input{Orders: []domain.Order{{Kind: domain.SetRecipe, By: "p@example.com", At: at, Recipe: sample.Lore.Recipe("steel")}}})
+	carried := func(p domain.Person) bool { return p.Load != 0 }
+	for world.Tick < 5000 && (len(world.Printers) == 0 || world.Printers[0].Making == 0 || !slices.ContainsFunc(world.Crew, carried)) {
 		var more []domain.Event
 		world, more = domain.Step(world, domain.Input{})
 		told = append(told, more...)
@@ -575,7 +587,7 @@ func TestAWorldWithAPrinterIsFoundAgain(t *testing.T) {
 	if !slices.ContainsFunc(world.Crew, carried) || !reflect.DeepEqual(again.World, world) {
 		t.Errorf("saved again, it differs: %+v", again.World.Printers)
 	}
-	stopped := domain.Event{Seq: told[len(told)-1].Seq + 1, Tick: world.Tick, Kind: domain.PrinterStopped, Why: domain.ByLack, At: at, Recipe: domain.SteelRecipe, Material: domain.Coal}
+	stopped := domain.Event{Seq: told[len(told)-1].Seq + 1, Tick: world.Tick, Kind: domain.PrinterStopped, Why: domain.ByLack, At: at, Recipe: "steel", Material: "coal"}
 	must(t, store.Save(ctx, again, []domain.Event{stopped}))
 	events, err := store.Events(ctx, math.MaxInt64, 1000, true)
 	must(t, err)
@@ -590,7 +602,7 @@ var worldFormat11 string
 // With a printer at work, a robot that carries and a landing pad: nothing is lost, and there is no capsule until one is ordered. Stopped while
 // that one is away, it is found again, with what the journal says of it.
 func TestAWorldWithoutCapsulesHasNone(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 11)
@@ -600,9 +612,8 @@ func TestAWorldWithoutCapsulesHasNone(t *testing.T) {
 
 	saved, found, err := store.Load(ctx)
 	must(t, err)
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat11), &old))
-	if len(old.Printers) != 1 || !slices.ContainsFunc(old.Marks, func(m domain.Mark) bool { return m.Kind == domain.Landing }) || !slices.ContainsFunc(old.Crew, func(p domain.Person) bool { return p.Load != "" }) {
+	old := older(t, worldFormat11)
+	if len(old.Printers) != 1 || !slices.ContainsFunc(old.Marks, func(m domain.Mark) bool { return m.Kind == domain.Landing }) || !slices.ContainsFunc(old.Crew, func(p domain.Person) bool { return p.Load != 0 }) {
 		t.Fatal("the saved world must have a printer, a landing pad, and a cube on a robot")
 	}
 	old = domain.Equip(old)
@@ -653,7 +664,7 @@ func TestAWorldWithoutCapsulesHasNone(t *testing.T) {
 	for _, e := range events {
 		kinds[e.Kind] = e
 	}
-	if e := kinds[domain.CapsuleBack]; e.At != at || e.Cubes != domain.CapsuleCubes || e.Planet == "" || e.Material == "" || kinds[domain.CapsuleStopped].At != at || kinds[domain.CapsuleFreed].By != "p@example.com" {
+	if e := kinds[domain.CapsuleBack]; e.At != at || e.Cubes != 16 || e.Planet == "" || e.Material == "" || kinds[domain.CapsuleStopped].At != at || kinds[domain.CapsuleFreed].By != "p@example.com" {
 		t.Errorf("got %+v", kinds)
 	}
 }
@@ -664,7 +675,7 @@ var worldFormat12 string
 // With a printer at work and a capsule away: what they do goes on, the stock keeps its numbers, and only the software for steel is there.
 // Stopped during a search, it is found again, with what the journal says of it.
 func TestAWorldWithoutSoftwareHasTheOneForSteel(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	record, err := only(store.App, "world")
 	must(t, err)
 	record.Set("format", 12)
@@ -674,14 +685,20 @@ func TestAWorldWithoutSoftwareHasTheOneForSteel(t *testing.T) {
 
 	saved, found, err := store.Load(ctx)
 	must(t, err)
-	var old domain.World
-	must(t, json.Unmarshal([]byte(worldFormat12), &old))
-	if len(old.Stock) != 3 || old.Printers[0].Making != domain.SteelRecipe || !slices.ContainsFunc(old.Capsules, domain.CapsuleAt.Away) || !slices.ContainsFunc(old.Crew, func(p domain.Person) bool { return p.Load != "" }) || old.Software != nil {
+	old := older(t, worldFormat12)
+	if old.Printers[0].Making != sample.Lore.Recipe("steel") || !slices.ContainsFunc(old.Capsules, domain.CapsuleAt.Away) || !slices.ContainsFunc(old.Crew, func(p domain.Person) bool { return p.Load != 0 }) || old.Known != nil {
 		t.Fatal("the saved world must have a printer at work, a capsule away, a cube on a robot, and no software")
 	}
 	want := old
-	want.Stock = append(slices.Clone(old.Stock), 0, 0, 0, 0, 0, 0, 0)
-	want.Software, want.Had = []domain.RecipeKind{domain.SteelRecipe}, []domain.Material{domain.IronOre, domain.Coal}
+	want.Known, want.Had, want.File = technologies("steel"), []domain.Material{sample.Lore.Material("iron_ore"), sample.Lore.Material("coal")}, sample.Lore.File
+	want.Capsules = slices.Clone(old.Capsules)
+	for i := range want.Capsules {
+		if c := &want.Capsules[i]; c.Away() {
+			c.Way, c.Hold = 60, 16
+		} else if c.Cubes > 0 {
+			c.Hold = 16
+		}
+	}
 	if !found || !reflect.DeepEqual(saved.World, want) {
 		t.Errorf("nothing else may change: %+v", saved.World.Stock)
 	}
@@ -697,13 +714,14 @@ func TestAWorldWithoutSoftwareHasTheOneForSteel(t *testing.T) {
 			told, orders = append(told, more...), nil
 		}
 	}
+	steel, plastic := sample.Lore.Material("steel"), sample.Lore.Technology("plastic")
 	away := slices.IndexFunc(old.Capsules, domain.CapsuleAt.Away)
 	due := world.Capsules[away].Back()
 	live(func() bool { return world.Tick == due })
-	if back := told[slices.IndexFunc(told, func(e domain.Event) bool { return e.Kind == domain.CapsuleBack })]; back.Material != old.Capsules[away].Of || back.Cubes != domain.CapsuleCubes {
+	if back := told[slices.IndexFunc(told, func(e domain.Event) bool { return e.Kind == domain.CapsuleBack })]; sample.Lore.Material(back.Material) != old.Capsules[away].Of || back.Cubes != 16 {
 		t.Errorf("its trip goes on: %+v", back)
 	}
-	live(func() bool { return world.Stock[2] > old.Stock[2]+2 })
+	live(func() bool { return world.Stock[steel] > old.Stock[steel]+2 })
 
 	order := func(kind domain.OrderKind) domain.Order {
 		return domain.Order{Kind: kind, By: "p@example.com", Stop: world.Stop(), Planet: domain.PlanetD, At: world.Capsules[0].At}
@@ -718,12 +736,12 @@ func TestAWorldWithoutSoftwareHasTheOneForSteel(t *testing.T) {
 		t.Errorf("saved again, it differs: %+v", again.World.Capsules)
 	}
 	kept := len(told)
-	live(func() bool { return world.Knows(domain.PlasticRecipe) })
+	live(func() bool { return world.Knows(plastic) })
 	must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told[kept:]))
 	again, _, err = store.Load(ctx)
 	must(t, err)
 	if !reflect.DeepEqual(again.World, world) {
-		t.Errorf("with its software, it differs: %+v", again.World.Software)
+		t.Errorf("with its software, it differs: %+v", again.World.Known)
 	}
 	events, err := store.Events(ctx, math.MaxInt64, 10_000, true)
 	must(t, err)
@@ -731,8 +749,191 @@ func TestAWorldWithoutSoftwareHasTheOneForSteel(t *testing.T) {
 		t.Error("the journal differs")
 	}
 	last := events[slices.IndexFunc(events, func(e domain.Event) bool { return e.Kind == domain.SoftwareFound })]
-	if last.Software != domain.PlasticRecipe || last.By != "p@example.com" || last.Planet != domain.PlanetD || last.At != old.Capsules[0].At {
+	if last.Software != "plastic" || last.By != "p@example.com" || last.Planet != domain.PlanetD || last.At != old.Capsules[0].At {
 		t.Errorf("got %+v", last)
+	}
+}
+
+//go:embed testdata/world-format-13.json
+var worldFormat13 string
+
+// put saves a world as an older server did.
+func put(t *testing.T, store Store, format int, state string) {
+	t.Helper()
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", format)
+	record.Set("reached", time.Date(2026, 12, 29, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", state)
+	must(t, store.App.Save(record))
+}
+
+// With two software, a stock by ranks, a printer at work, a robot that carries and a capsule on its way back: all goes on, and there is no
+// goal until one is chosen.
+func TestAWorldWithSoftwareKnowsTheirTechnologies(t *testing.T) {
+	store := newStore(t)
+	put(t, store, 13, worldFormat13)
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	want := older(t, worldFormat13)
+	if want.Known != nil || len(want.Capsules) != 1 || !want.Capsules[0].Away() || want.Printers[0].Making == 0 || !slices.ContainsFunc(want.Crew, func(p domain.Person) bool { return p.Load != 0 }) {
+		t.Fatal("the saved world must have a printer at work, a capsule away and a cube on a robot")
+	}
+	want.Known = technologies("steel", "plastic")
+	want.Capsules = slices.Clone(want.Capsules)
+	want.Capsules[0].Way, want.Capsules[0].Hold = 60, 16
+	if !found || !reflect.DeepEqual(saved.World, want) || saved.World.Goal != 0 || saved.World.Trials != nil {
+		t.Errorf("nothing else may change: %+v", saved.World.Known)
+	}
+	for id, cubes := range map[string]int{"iron_ore": 282, "coal": 8, "steel": 32, "copper_ore": 176, "ice": 336, "lithium": 320, "plastic": 0, "drill": 0} {
+		if got := saved.World.Stock[sample.Lore.Material(id)]; got != cubes {
+			t.Errorf("%d cubes of %s, not %d", got, id, cubes)
+		}
+	}
+	world, _ := domain.Reopen(saved.World)
+	back := world.Capsules[0].Back()
+	for world.Tick < back {
+		var told []domain.Event
+		world, told = domain.Step(world, domain.Input{})
+		if i := slices.IndexFunc(told, func(e domain.Event) bool { return e.Kind == domain.CapsuleBack }); (i >= 0) != (world.Tick == back) || i >= 0 && (told[i].Cubes != 16 || told[i].Material != "coal") {
+			t.Errorf("at %d: %+v", world.Tick, told)
+		}
+	}
+}
+
+// learning is a world that studies, stopped during a trial, with what happened until then: a technology known, and trials of the next.
+func learning(t *testing.T) (domain.World, []domain.Event) {
+	t.Helper()
+	world, told := domain.NewWorld(sample.Lore, 3)
+	at := domain.Cell{X: 30, Z: 21}
+	workshop, _, _, err := world.Deck.Sketch(nil, []domain.Gesture{{Thing: &domain.Thing{Kind: domain.Reserve, At: domain.Cell{X: 14, Z: 21}}},
+		{Thing: &domain.Thing{Kind: domain.Printer, At: at, Way: domain.Bow}}})
+	must(t, err)
+	world.Deck, world.Target, world.Stock = workshop, workshop, slices.Clone(world.Stock)
+	for i := range world.Stock[1:] {
+		world.Stock[i+1] = 100
+	}
+	hold := sample.Lore.Technology("hold")
+	live := func(orders ...domain.Order) {
+		var more []domain.Event
+		world, more = domain.Step(world, domain.Input{Orders: orders})
+		told = append(told, more...)
+	}
+	live()
+	live(domain.Order{Kind: domain.ChooseGoal, By: "p@example.com", Technology: hold}, domain.Order{Kind: domain.SetStudy, By: "p@example.com", At: at})
+	for world.Tick < 5000 && (world.Made(hold) < 3 || world.Printers[0].Trying == 0) {
+		live()
+	}
+	if world.Made(hold) != 3 || world.Printers[0].Trying != hold || world.Goal != hold {
+		t.Fatalf("it does not study: %+v, %+v", world.Trials, world.Printers)
+	}
+	return world, told
+}
+
+// Stopped during a study, the goal, the trials and the one under way are found again, and so is what the journal says of them.
+func TestAWorldThatStudiesIsFoundAgain(t *testing.T) {
+	store := newStore(t)
+	world, told := learning(t)
+	last := told[len(told)-1].Seq
+	told = append(told,
+		domain.Event{Seq: last + 1, Tick: world.Tick, Kind: domain.TechnologiesChanged, Why: domain.ByFile, File: "0123456789ab"},
+		domain.Event{Seq: last + 2, Tick: world.Tick, Kind: domain.PrinterStopped, Why: domain.BySoftware, At: domain.Cell{X: 30, Z: 21}, Technology: "power_works"})
+	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, told))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if !reflect.DeepEqual(again.World, world) {
+		t.Errorf("saved again, it differs: %+v", again.World.Trials)
+	}
+	events, err := store.Events(ctx, math.MaxInt64, 10_000, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(told)) {
+		t.Error("the journal differs")
+	}
+	for _, kind := range []domain.EventKind{domain.GoalChosen, domain.StudySet, domain.TechnologyStudied} {
+		if !slices.ContainsFunc(events, func(e domain.Event) bool { return e.Kind == kind }) {
+			t.Errorf("%s is not told", kind)
+		}
+	}
+}
+
+// changedFile gives the file of the tests, changed.
+func changedFile(t *testing.T, changes ...string) *domain.Lore {
+	t.Helper()
+	file := string(sample.File)
+	for i := 0; i < len(changes); i += 2 {
+		if !strings.Contains(file, changes[i]) {
+			t.Fatalf("the file has no %q", changes[i])
+		}
+		file = strings.ReplaceAll(file, changes[i], changes[i+1])
+	}
+	return sample.Read([]byte(file))
+}
+
+// The world holds ids: the same file in another order gives the same stock, the same cubes and the same study.
+func TestTheOrderOfTheFileMayChange(t *testing.T) {
+	store := newStore(t)
+	world, _ := learning(t)
+	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, nil))
+	file := string(sample.File)
+	line := "  - { id: iron_ore,   name: Minerai de fer,      color: \"#a63a2c\", raw: true, start: 32 }\n"
+	last := "  - { id: drill,      name: Perceuse sans fil,   color: \"#d94f70\" }\n"
+	if !strings.Contains(file, line) || !strings.Contains(file, last) {
+		t.Fatal("the file has other lines")
+	}
+	store.Lore = sample.Read([]byte(strings.Replace(strings.Replace(file, line, "", 1), last, last+line, 1)))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if iron := store.Lore.Material("iron_ore"); iron == sample.Lore.Material("iron_ore") || again.World.Stock[iron] != 100 {
+		t.Errorf("%d cubes of iron ore", again.World.Stock[iron])
+	}
+	for m, kind := range sample.Lore.Materials {
+		if again.World.Stock[store.Lore.Material(kind.ID)] != world.Stock[m] {
+			t.Errorf("%s has changed", kind.ID)
+		}
+	}
+	name := func(w domain.World) (ids []string) {
+		for _, p := range w.Crew {
+			ids = append(ids, w.Lore.Materials[p.Load].ID)
+		}
+		for _, of := range append(slices.Clone(w.Known), w.Goal, w.Printers[0].Trying) {
+			ids = append(ids, w.Lore.Technologies[of].ID)
+		}
+		return ids
+	}
+	if !slices.Equal(name(again.World), name(world)) {
+		t.Errorf("got %v, not %v", name(again.World), name(world))
+	}
+}
+
+// Whatever the world still has must be in the file, or the start says what is missing, and where.
+func TestAFileWithoutWhatTheWorldHasIsRefused(t *testing.T) {
+	store := newStore(t)
+	world, _ := learning(t)
+	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, nil))
+	for name, c := range map[string]struct {
+		file *domain.Lore
+		says []string
+	}{
+		"a material in the stock": {changedFile(t, "id: drill,  ", "id: borer,  ", "gives: drill", "gives: borer", "takes: [drill, steel]", "takes: [borer, steel]"), []string{`no material "drill"`, "at /stock"}},
+		"a goal":                  {changedFile(t, "- id: hold", "- id: bay", "to: hold", "to: bay", "needs: [hold, battery]", "needs: [bay, battery]"), []string{`no technology "hold"`, "at /goal"}},
+	} {
+		store.Lore = c.file
+		_, _, err := store.Load(ctx)
+		if err == nil {
+			t.Errorf("%s: it is read", name)
+			continue
+		}
+		for _, part := range c.says {
+			if !strings.Contains(err.Error(), part) {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+	}
+	// What the journal says of it stays, by its id.
+	store.Lore = sample.Lore
+	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, []domain.Event{{Seq: 1_000_000, Kind: domain.TechnologyStudied, Why: domain.ByStudy, Technology: "gone_since"}}))
+	if events, err := store.Events(ctx, math.MaxInt64, 1, true); err != nil || events[0].Technology != "gone_since" {
+		t.Errorf("got %+v, %v", events, err)
 	}
 }
 
@@ -761,7 +962,7 @@ func TestTheOldFloorIsStillFloor(t *testing.T) {
 
 // The choices have their own share: however many, the rest stays (ADR 0014).
 func TestTheOldestEventsGo(t *testing.T) {
-	store := Store{App: newApp(t)}
+	store := newStore(t)
 	fill := func(kind domain.EventKind, first, last int) {
 		_, err := store.App.DB().NewQuery("WITH RECURSIVE n(seq) AS (SELECT {:first} UNION ALL SELECT seq + 1 FROM n WHERE seq < {:last}) " +
 			"INSERT INTO journal (seq, tick, kind, why) SELECT seq, seq, {:kind}, 'time' FROM n").
@@ -772,7 +973,7 @@ func TestTheOldestEventsGo(t *testing.T) {
 		must(t, store.App.DB().NewQuery("SELECT COUNT(*) FROM journal WHERE "+where).Row(&n))
 		return n
 	}
-	world, _ := domain.NewWorld(1)
+	world, _ := domain.NewWorld(sample.Lore, 1)
 	save := func(seq int, kind domain.EventKind) {
 		must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, []domain.Event{{Seq: int64(seq), Kind: kind, Why: domain.ByTime}}))
 	}

@@ -17,10 +17,16 @@ type World struct {
 	Target Deck `json:"target"`
 	// Marks are painted on the floor of the target, the last one on top. Those that show are Painted. Never write in it, see Step.
 	Marks []Mark `json:"marks"`
-	// Stock is the cubes kept, a number for each of Materials: whatever goes in a reserve can be taken from another. Never write in it.
-	Stock []int `json:"stock"`
-	// Software is what the ark has, by the recipes it is for, in the order it came. It is never lost. Never write in it.
-	Software []RecipeKind `json:"software"`
+	// Lore is all that the ark can make and learn, given by the server, and File tells the one that this world last lived by.
+	Lore *Lore  `json:"-"`
+	File string `json:"file"`
+	// Stock is the cubes kept: whatever goes in a reserve can be taken from another. Never write in it.
+	Stock Stock `json:"stock"`
+	// Known is the technologies of the ark, in the order they came. None is ever lost. Never write in it.
+	Known []Technology `json:"known"`
+	// Goal is the technology that players want studied, 0 for none, and Trials those begun, on the way to it or not. Never write in it.
+	Goal   Technology `json:"goal"`
+	Trials []Trial    `json:"trials"`
 	// Had is the raw materials there were aboard once, even if none is left. Never write in it.
 	Had []Material `json:"had"`
 	// Printers are those that can be used, with what they hold. Never write in it.
@@ -65,10 +71,12 @@ type Order struct {
 	// Target is the plan wanted and Marks what is painted on it, both whole, for OrderWorks.
 	Target Deck
 	Marks  []Mark
-	// At is the corner of the printer, and Recipe the one wanted, empty for none, for SetRecipe. For StopCapsule, FreeCapsule and
-	// SearchWorld, At is the one of the capsule.
+	// At is the corner of the printer, and Recipe the one wanted, 0 for none, for SetRecipe. For SetStudy, there is only the printer. For
+	// StopCapsule, FreeCapsule and SearchWorld, At is the one of the capsule.
 	At     Cell
 	Recipe RecipeKind
+	// Technology is the one to work towards, for ChooseGoal.
+	Technology Technology
 }
 
 // OrderKind names what is asked.
@@ -89,12 +97,15 @@ const (
 	StopCapsule  OrderKind = "stop_capsule"
 	FreeCapsule  OrderKind = "free_capsule"
 	SearchWorld  OrderKind = "search_world"
+	SetStudy     OrderKind = "set_study"
+	ChooseGoal   OrderKind = "choose_goal"
+	DropGoal     OrderKind = "drop_goal"
 )
 
 // Who may ask for what: nobody asks for the orders of the others.
 var (
 	AdminOrders  = []OrderKind{LiftVigil, RestoreVigil}
-	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed, PrepareJump, CallOffJump, OrderWorks, SetRecipe, StopCapsule, FreeCapsule, SearchWorld}
+	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed, PrepareJump, CallOffJump, OrderWorks, SetRecipe, StopCapsule, FreeCapsule, SearchWorld, SetStudy, ChooseGoal, DropGoal}
 )
 
 // Input is all that comes from outside during a tick.
@@ -104,9 +115,9 @@ type Input struct {
 }
 
 // NewWorld starts a world. The Vigil guards it: the first look finds it safe.
-func NewWorld(seed uint64) (World, []Event) {
+func NewWorld(lore *Lore, seed uint64) (World, []Event) {
 	deck := FirstDeck()
-	t := turn{World: Moor(Board(Equip(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: deck, Target: deck, Stock: FirstStock()})))}
+	t := turn{World: Moor(Board(Equip(World{Lore: lore, Random: seed, Vigil: Vigil{Guards: true}, Deck: deck, Target: deck, Stock: lore.FirstStock()})))}
 	t.tell(WorldBorn, ByTime, "")
 	return t.World, t.events
 }
@@ -114,7 +125,7 @@ func NewWorld(seed uint64) (World, []Event) {
 // Step lives one tick, a minute aboard. The same world and the same input always give the same result. The world
 // given is left as it was: never write in its slices.
 func Step(w World, in Input) (World, []Event) {
-	t := turn{World: w}
+	t := turn{World: w, studied: w.Studied()}
 	t.Tick++
 	if t.Tick%TicksPerDay == 0 {
 		t.tell(DayBegan, ByTime, "")
@@ -136,6 +147,8 @@ func Step(w World, in Input) (World, []Event) {
 type turn struct {
 	World
 	events []Event
+	// studied is what the trials are for: see World.Studied and restudy.
+	studied Technology
 	// fronts are the cells before the printers: nobody stays there, and nothing closes them.
 	fronts []Cell
 	// ground is the floor of the deck as it is now, see paths: what changes the deck changes it too.
@@ -182,6 +195,10 @@ func (t *turn) obey(order Order) {
 		t.order(order)
 	case SetRecipe:
 		t.setRecipe(order)
+	case SetStudy:
+		t.setStudy(order)
+	case ChooseGoal, DropGoal:
+		t.aim(order)
 	case StopCapsule, FreeCapsule:
 		t.setCapsule(order)
 	case SearchWorld:

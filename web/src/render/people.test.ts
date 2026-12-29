@@ -168,7 +168,7 @@ it('is dressed by the shader of this version of Three.js', async () => {
 const human = (name: string, x: number): SeenPerson => ({ who: { name, robot: 0 }, doing: 'stays', room: 'engines', site: null, thing: null, load: null, place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 0 }, walked: [], needs: null })
 function deck(count: number) {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  const cubes = new CubesMesh(new Texture(), inTheme, MOST)
+  const cubes = new CubesMesh(new Texture(), MOST)
   const crew = new CrewMesh(new Texture(), cubes)
   const parts = (many: typeof people.bodies) => many.map((geometry) => ({ geometry: geometry.clone(), material: new MeshStandardMaterial() }))
   const meshes = crew.wear({ bodies: parts(people.bodies), hairs: parts(people.hairs), dispose() {} })

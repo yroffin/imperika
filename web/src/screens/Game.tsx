@@ -1,11 +1,12 @@
 import { type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { decide, isRefused, tryStrokes } from '../api/client'
-import { type Cell, type ForgottenWorld, LONGEST_DRAFT, type Me, type SeenPerson, type SeenSoftware, type Strip, type Way } from '../api/contract'
+import { type Cell, LONGEST_DRAFT, type Me, type SeenPerson, type Strip, type Way } from '../api/contract'
 import { oneAt } from '../api/corners'
 import { keyOf, suitOf } from '../api/crew'
 import { Drafting } from '../api/draft'
-import { foundSince } from '../api/found'
+import { type Learned, learnedSince, type Lore } from '../api/found'
 import { useLive } from '../api/live'
+import { materialOf } from '../api/lore'
 import { berths, gestureOf, shapeOf, type Tool, turned, turns } from '../api/tools'
 import { t } from '../i18n'
 import type { Plan } from '../render/plan-mesh'
@@ -17,6 +18,7 @@ import { Found } from './Found'
 import { clicked, type Panel, pressed, toggled } from './panel'
 import { Printer } from './Printer'
 import { Stock } from './Stock'
+import { Technologies } from './Technologies'
 
 /** Windows where a panel leaves no room for the planet: as in index.css. */
 const SMALL = '(max-width: 640px), (max-height: 560px)'
@@ -32,6 +34,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const voyage = useRef<HTMLButtonElement>(null)
   const build = useRef<HTMLButtonElement>(null)
   const store = useRef<HTMLButtonElement>(null)
+  const learn = useRef<HTMLButtonElement>(null)
   const [panel, setPanel] = useState<Panel>(null)
   const [named, setNamed] = useState<Target | null>(null)
   const finger = useMedia(FINGER)
@@ -43,16 +46,17 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   useEffect(() => { if ((corner && !printer) || (cradle && !capsule)) setPanel(null) }, [corner, printer, cradle, capsule]) // taken away: another one put there is not this one
   const building = panel === 'builder' && !finger
 
-  /** What was found while this page is open and that nobody closed yet, the oldest first. */
-  const [found, setFound] = useState<readonly ForgottenWorld[]>([])
-  const software = useRef<SeenSoftware | null>(null)
+  /** What was found or studied while this page is open and that nobody closed yet, the oldest first. */
+  const [learned, setLearned] = useState<readonly Learned[]>([])
+  const { lore, study } = live
+  const known = useRef<Lore>({ lore: null, study: null })
   useEffect(() => {
-    const more = foundSince(software.current, live.software)
-    software.current = live.software
-    if (more.length > 0) setFound((all) => [...all, ...more])
-  }, [live.software])
-  const [message] = found
-  const read = () => setFound((all) => all.slice(1))
+    const more = learnedSince(known.current, { lore, study })
+    known.current = { lore, study }
+    if (more.length > 0) setLearned((all) => [...all, ...more])
+  }, [lore, study])
+  const [message] = learned
+  const read = () => setLearned((all) => all.slice(1))
 
   // The draft and the tool are kept while the builder is closed.
   const [tool, setTool] = useState<Tool>('dormitory')
@@ -99,7 +103,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
       looks.current = 'deck'
     }
     setPanel(next)
-    if (next === null && typeof panel === 'string') ({ course: voyage, builder: build, stock: store })[panel]?.current?.focus()
+    if (next === null && typeof panel === 'string') ({ course: voyage, builder: build, stock: store, technologies: learn })[panel]?.current?.focus()
   }
   const close = () => show(null)
   useEffect(() => {
@@ -130,8 +134,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
-      const { live: { seen, sky, deck, printers, capsules, painted, crew, connected }, chosen, plan } = last.current
-      if (deck) view.build(deck, printers, capsules, painted, plan)
+      const { live: { seen, sky, deck, printers, capsules, painted, crew, lore, connected }, chosen, plan } = last.current
+      if (deck) view.build(deck, printers, capsules, painted, plan, lore?.materials ?? null)
       if (seen) {
         view.show(seen, sky, crew, chosen, portrait.current, name.current, connected, Math.max(0, now - before) / 1000)
         if (looks.current === 'deck') {
@@ -158,7 +162,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
       <div className="hud">
         <div className="panel">
           <h1>{t.title}</h1>
-          <span className="quiet">{t.version(version)}</span>
+          <span className="quiet version">{t.version(version)}</span>
           {me.admin && <a href="/admin">{t.toAdmin}</a>}
         </div>
         <div className="panel">
@@ -174,16 +178,18 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           )}
           {seen && connected && !finger && <button ref={build} type="button" aria-expanded={building} onClick={() => show(toggled(panel, 'builder'))}>{t.builder.open}</button>}
           {seen && connected && <button ref={store} type="button" aria-expanded={panel === 'stock'} onClick={() => show(toggled(panel, 'stock'))}>{t.stock.title}</button>}
+          {seen && connected && <button ref={learn} type="button" aria-expanded={panel === 'technologies'} onClick={() => show(toggled(panel, 'technologies'))}>{t.technologies.title}</button>}
           {seen?.works && connected && <span className="figures">{t.works(seen.works)}</span>}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
-        {panel === 'course' && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} searched={live.software?.searched ?? []} onLook={look} onClose={close} onRefused={onRefused} />}
-        {panel === 'stock' && seen && <Stock stock={live.stock} onClose={close} />}
-        {printer && live.software && <Printer key={`${printer.at.x} ${printer.at.z}`} printer={printer} software={live.software} onClose={close} onRefused={onRefused} />}
-        {capsule && <Capsule key={`${capsule.at.x} ${capsule.at.z}`} capsule={capsule} system={seen?.system ?? null} onClose={close} onRefused={onRefused} />}
-        {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
+        {panel === 'course' && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} lore={lore} onLook={look} onClose={close} onRefused={onRefused} />}
+        {panel === 'stock' && seen && <Stock stock={live.stock} lore={lore} onClose={close} />}
+        {panel === 'technologies' && lore && study && <Technologies lore={lore} study={study} onClose={close} onRefused={onRefused} />}
+        {printer && lore && <Printer key={`${printer.at.x} ${printer.at.z}`} printer={printer} lore={lore} study={study} onClose={close} onRefused={onRefused} />}
+        {capsule && <Capsule key={`${capsule.at.x} ${capsule.at.z}`} capsule={capsule} lore={lore} system={seen?.system ?? null} onClose={close} onRefused={onRefused} />}
+        {person && <Person person={person} load={materialOf(lore, person.load)?.name ?? null} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {building && <Builder drafted={drafted} tool={tool} connected={connected} onTool={setTool} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={close} />}
-        {message && <Found key={`${message.system} ${message.planet}`} found={message} onClose={read} />}
+        {message && <Found key={message.about.id} learned={message} onClose={read} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{building ? t.builder.help : t.help(!finger)}</p>}
       </div>
     </>
@@ -204,14 +210,14 @@ function useMedia(query: string): boolean {
 }
 
 /** The portrait is a window on the canvas behind: the 3D view draws in it, and listens to it. */
-function Person({ person, suit, portrait }: { person: SeenPerson; suit: number | null; portrait: Ref<HTMLDivElement> }) {
+function Person({ person, load, suit, portrait }: { person: SeenPerson; load: string | null; suit: number | null; portrait: Ref<HTMLDivElement> }) {
   return (
     <section className="panel person">
       <div ref={portrait} className="portrait" tabIndex={0} role="img" aria-label={t.crew.portrait(person.who)} title={t.crew.turn} />
       <h2>{suit !== null && <span className="suit" style={{ background: `var(--color-suit-${suit})` }} />}{t.name(person.who)}</h2>
       <p className="quiet">{t.crew.kind(person.who)}</p>
       <dl>
-        <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person)}</dd>
+        <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person, load)}</dd>
         <dt>{t.crew.where}</dt><dd>{t.crew.place(person.place)}</dd>
         {(person.doing === 'walks' || person.thing) && t.crew.destination(person) && <><dt>{t.crew.towards}</dt><dd>{t.crew.destination(person)}</dd></>}
         <dt>{t.crew.since}</dt><dd className="figures">{t.time(person.since)}</dd>

@@ -2,9 +2,9 @@ import { Color, type PerspectiveCamera, Texture, Vector3, type WebGLRenderer } f
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { SeenPerson } from '../api/contract'
 import { keyOf } from '../api/crew'
+import { MATERIALS } from '../api/lore.test.data'
 import { CrewMesh, MOST } from './crew-mesh'
 import { CUBE, CubesMesh } from './cubes-mesh'
-import { themeColour } from './palette'
 import { HUMAN } from './people'
 import { distanceFor, HIGHEST, OPENING, Portrait, turn } from './portrait'
 import { ROBOT } from './robot'
@@ -32,7 +32,8 @@ function studio(aboard = people) {
   const box = { left: 0, bottom: 98, width: 98, height: 98 } // 100 once drawn
   const frame = { parentElement: null, getBoundingClientRect: () => box, setPointerCapture() {}, addEventListener: (name: string, heard: (event: unknown) => void) => { listeners[name] = heard } } as unknown as HTMLElement
   const canvas = { getBoundingClientRect: () => box, clientWidth: 100, clientHeight: 100 } as HTMLCanvasElement
-  const cubes = new CubesMesh(new Texture(), themeColour, MOST)
+  const cubes = new CubesMesh(new Texture(), MOST)
+  cubes.know(MATERIALS)
   const crew = new CrewMesh(new Texture(), cubes)
   const portrait = new Portrait(canvas, crew, cubes, () => {})
   portrait.through(frame)
@@ -86,7 +87,7 @@ it('shows the cube on top of the robot, whole in the frame, and steps back for i
   show(key, loaded)
   const [body, cube] = all()
   expect(cube?.instanceMatrix.getComponent(0, 13)).toBeCloseTo(ROBOT + CUBE / 2)
-  expect(cube?.instanceColor?.getX(0)).toBeCloseTo(themeColour('cube-coal').r)
+  expect(cube?.instanceColor?.getX(0)).toBeCloseTo(new Color('#30333d').r)
   expect(cube && body && facing(cube).x).toBeCloseTo(body ? facing(body).x : NaN) // they turn together
   expect(far()).toBeGreaterThan(alone)
   expect(far()).toBeLessThan(distanceFor(ROBOT + CUBE, 1))

@@ -12,42 +12,41 @@ const (
 // Systems lists them all. The first one is where a new world starts.
 var Systems = []System{HD110067, HD136352}
 
-// site is what there is on a planet: what can be gathered, and the software left there, empty when nobody ever lived there.
-type site struct {
-	system   System
-	planet   Planet
-	holds    []Material
-	software RecipeKind
+// Site is a planet of a system.
+type Site struct {
+	System System `json:"system"`
+	Planet Planet `json:"planet"`
 }
 
-// sites has all the planets. What they hold is invented, in the order of Materials, and never runs out. Those with a software are the
-// forgotten worlds.
-var sites = []site{
-	{HD110067, PlanetB, []Material{IronOre, CopperOre}, ""},
-	{HD110067, PlanetC, []Material{Coal, Ice}, ""},
-	{HD110067, PlanetD, []Material{IronOre, Lithium}, PlasticRecipe},
-	{HD110067, PlanetE, []Material{Coal, CopperOre}, ""},
-	{HD110067, PlanetF, []Material{IronOre, Coal}, ""},
-	{HD110067, PlanetG, []Material{Ice, Lithium}, MotorRecipe},
-	{HD136352, PlanetB, []Material{IronOre, CopperOre}, ""},
-	{HD136352, PlanetC, []Material{Coal, Lithium}, BatteryRecipe},
-	{HD136352, PlanetD, []Material{Coal, Ice}, DrillRecipe},
+// sites has all the planets, with what can be gathered there, by the ids of the file of the technologies, which also tells what people left
+// on some. What they hold is invented, and never runs out.
+var sites = []struct {
+	Site
+	holds []string
+}{
+	{Site{HD110067, PlanetB}, []string{"iron_ore", "copper_ore"}},
+	{Site{HD110067, PlanetC}, []string{"coal", "ice"}},
+	{Site{HD110067, PlanetD}, []string{"iron_ore", "lithium"}},
+	{Site{HD110067, PlanetE}, []string{"coal", "copper_ore"}},
+	{Site{HD110067, PlanetF}, []string{"iron_ore", "coal"}},
+	{Site{HD110067, PlanetG}, []string{"ice", "lithium"}},
+	{Site{HD136352, PlanetB}, []string{"iron_ore", "copper_ore"}},
+	{Site{HD136352, PlanetC}, []string{"coal", "lithium"}},
+	{Site{HD136352, PlanetD}, []string{"coal", "ice"}},
 }
 
-func (s System) site(p Planet) site {
-	for _, one := range sites {
-		if one.system == s && one.planet == p {
-			return one
+// rank gives its place in sites, -1 when there is no such planet.
+func (s Site) rank() int {
+	for i := range sites {
+		if sites[i].Site == s {
+			return i
 		}
 	}
-	return site{}
+	return -1
 }
 
-// Holds lists what can be gathered on a planet, the first one coming first when the ark has as much of both. Never write in it.
-func (s System) Holds(p Planet) []Material { return s.site(p).holds }
-
-// Forgotten tells whether people once lived on a planet: their machines still have a software.
-func (s System) Forgotten(p Planet) bool { return s.site(p).software != "" }
+// Beside is the planet beside the ark, or the one it goes to or comes from.
+func (w World) Beside() Site { return Site{w.System, w.Voyage.To} }
 
 // Planets lists those of a system, from the closest to the star to the farthest. Never write in it.
 func (s System) Planets() []Planet {

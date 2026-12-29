@@ -33,7 +33,7 @@ func TestAVoyageLastsAsLongAsItsSpeedSays(t *testing.T) {
 
 func TestTheSpeedIsSetBesideAPlanetWithoutLimit(t *testing.T) {
 	eachSystem(t, func(t *testing.T, system System) {
-		w, _ := NewWorld(1)
+		w, _ := newWorld(1)
 		if w.Speed != Cruise {
 			t.Fatalf("a new world is at cruise: %q", w.Speed)
 		}
@@ -145,7 +145,7 @@ func TestAWorldWithChangesIsNeverWrittenIn(t *testing.T) {
 		if after, _ := json.Marshal(first); string(after) != string(before) || len(a.Changes) != 2 || len(b.Changes) != 2 || a.Voyage == b.Voyage {
 			t.Errorf("%+v, %+v", a.Changes, b.Changes)
 		}
-		var read World
+		read := World{Lore: lore}
 		if raw, _ := json.Marshal(a); json.Unmarshal(raw, &read) != nil || !reflect.DeepEqual(read, a) {
 			t.Error("it must survive a save")
 		}

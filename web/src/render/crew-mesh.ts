@@ -1,5 +1,5 @@
 import { type BufferGeometry, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, type PerspectiveCamera, RingGeometry, type Texture, Vector3 } from 'three'
-import { CELLS_PER_TILE, type Material as Matter, type SeenPerson } from '../api/contract'
+import { CELLS_PER_TILE, type SeenPerson } from '../api/contract'
 import { keyOf, SUITS } from '../api/crew'
 import { CUBE, type CubesMesh } from './cubes-mesh'
 import { HALF } from './framing'
@@ -34,7 +34,7 @@ export interface Shown {
   human: boolean
   index: number
   /** The cube they carry. */
-  load: Matter | null
+  load: string | null
   /** How high they are with it, in tiles. It changes gently. */
   tall: number
 }

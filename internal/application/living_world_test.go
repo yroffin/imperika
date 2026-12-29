@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yroffin/imperika/internal/domain"
+	"github.com/yroffin/imperika/internal/infrastructure/technologies/sample"
 )
 
 // memory is a Store without disk.
@@ -44,6 +45,13 @@ func (m *memory) Events(_ context.Context, before int64, limit int, choices bool
 	return out, nil
 }
 
+// What the file of the tests names.
+var (
+	coal        = sample.Lore.Material("coal")
+	steel       = sample.Lore.Material("steel")
+	steelRecipe = sample.Lore.Recipe("steel")
+)
+
 var (
 	ctx   = context.Background()
 	start = time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
@@ -53,7 +61,7 @@ func after(seconds int) time.Time { return start.Add(time.Duration(seconds) * ti
 
 func wake(t *testing.T, store domain.Store, now time.Time) *LivingWorld {
 	t.Helper()
-	l, err := Wake(ctx, store, 1, now)
+	l, err := Wake(ctx, store, sample.Lore, 1, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +269,7 @@ func TestTheJournalIsWholeAroundASave(t *testing.T) {
 }
 
 func TestAWorldThatCannotBeReadStopsTheStart(t *testing.T) {
-	if _, err := Wake(ctx, &memory{fail: errors.New("damaged")}, 1, start); err == nil {
+	if _, err := Wake(ctx, &memory{fail: errors.New("damaged")}, sample.Lore, 1, start); err == nil {
 		t.Error("a new world would replace the one of the players")
 	}
 }
@@ -311,12 +319,12 @@ func TestThePagesKnowTheNeedsOfHumans(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	// Nor is a cube put down by who stays where they are.
-	after.Crew[2], after.Crew[20].Load = before.Crew[2], domain.Coal
-	if got := changed(before, after, 1); len(got) != 1 || got[0].Load == nil || *got[0].Load != domain.Coal {
+	after.Crew[2], after.Crew[20].Load = before.Crew[2], coal
+	if got := changed(before, after, 1); len(got) != 1 || got[0].Load == nil || *got[0].Load != "coal" {
 		t.Errorf("got %+v", got)
 	}
 	who := domain.Who{Name: "Anouk"}
-	if got := tell([]domain.Event{{Kind: domain.MoraleLow, Who: who}, {Kind: domain.DayBegan}}); *got[0].Who != who || got[0].Choice != nil || got[1].Who != nil {
+	if got := tell(sample.Lore, []domain.Event{{Kind: domain.MoraleLow, Who: who}, {Kind: domain.DayBegan}}); *got[0].Who != who || got[0].Choice != nil || got[1].Who != nil {
 		t.Errorf("a morale tells whose: %+v", got)
 	}
 }
@@ -776,10 +784,10 @@ func TestThePagesFollowTheCubes(t *testing.T) {
 	l, printer, last := workshop(t)
 	welcome, news, stop := l.Follow()
 	defer stop()
-	if !reflect.DeepEqual(welcome.Stock, []SeenStock{{domain.IronOre, 32, 0, 0, 0, 32}, {domain.Coal, 32, 0, 0, 0, 32}, {domain.CopperOre, 0, 0, 0, 0, 0}, {domain.Steel, 0, 0, 0, 0, 0}}) {
+	if !reflect.DeepEqual(welcome.Stock, []SeenStock{{"iron_ore", 32, 0, 0, 0, 32}, {"coal", 32, 0, 0, 0, 32}, {"copper_ore", 0, 0, 0, 0, 0}, {"steel", 0, 0, 0, 0, 0}}) {
 		t.Fatalf("one there is none of is told too: %+v", welcome.Stock)
 	}
-	if want := []SeenPrinter{{At: printer.At, Inputs: make([]SeenPile, 4), Output: []domain.Material{}, State: domain.NoRecipe}}; !reflect.DeepEqual(welcome.Printers, want) {
+	if want := []SeenPrinter{{At: printer.At, Inputs: make([]SeenPile, 4), Output: []string{}, State: domain.NoRecipe}}; !reflect.DeepEqual(welcome.Printers, want) {
 		t.Fatalf("a new printer: %+v", welcome.Printers)
 	}
 	printers, stock, people := welcome.Printers, welcome.Stock, map[domain.Who]SeenPerson{}
@@ -787,7 +795,7 @@ func TestThePagesFollowTheCubes(t *testing.T) {
 		people[p.Who] = p
 	}
 	orders := map[int]domain.Order{ // in seconds after the printer is there
-		20:  {Kind: domain.SetRecipe, By: "p@example.com", At: printer.At, Recipe: domain.SteelRecipe},
+		20:  {Kind: domain.SetRecipe, By: "p@example.com", At: printer.At, Recipe: steelRecipe},
 		300: {Kind: domain.OrderWorks, By: "p@example.com", Target: domain.FirstDeck()},
 	}
 	quiet, carried, hidden, left, states := 0, 0, 0, 0, map[domain.Printing]int{}
@@ -838,7 +846,7 @@ func TestThePagesFollowTheCubes(t *testing.T) {
 				t.Fatalf("second %d: the page has %+v, not %+v", second, mine, p)
 			}
 		}
-		robots := map[domain.Material]int{}
+		robots := map[string]int{}
 		for _, p := range people {
 			if (p.Thing != nil) != (p.Site != nil && p.Doing != domain.Works && !works(world, p.Who)) || p.Thing != nil && p.Doing != domain.Walks && p.Doing != domain.Carries {
 				t.Fatalf("second %d: %+v", second, p)
@@ -848,7 +856,7 @@ func TestThePagesFollowTheCubes(t *testing.T) {
 			}
 			robots[*p.Load]++
 			carried++
-			if to := *p.Thing; to == domain.Reserve && *p.Load != domain.Steel && second < 300 || to == domain.Printer && *p.Load == domain.Steel {
+			if to := *p.Thing; to == domain.Reserve && *p.Load != "steel" && second < 300 || to == domain.Printer && *p.Load == "steel" {
 				t.Fatalf("second %d: %s goes to a %s", second, *p.Load, to)
 			}
 		}
@@ -894,23 +902,23 @@ func TestAPlayerChoosesARecipe(t *testing.T) {
 		return domain.Order{Kind: domain.SetRecipe, By: "p@example.com", At: printer.At, Recipe: recipe}
 	}
 	recipe := func() domain.RecipeKind { return l.Copy().Printers[0].Recipe }
-	if err := l.Intervene(set(domain.SteelRecipe)); !errors.Is(err, ErrUnknownOrder) {
+	if err := l.Intervene(set(steelRecipe)); !errors.Is(err, ErrUnknownOrder) {
 		t.Errorf("it is not for the admins: %v", err)
 	}
-	for _, order := range []domain.Order{set(domain.SteelRecipe), set("")} {
+	for _, order := range []domain.Order{set(steelRecipe), set(0)} {
 		if err := l.Decide(order); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if pass(l, last, 1, true); recipe() != "" {
+	if pass(l, last, 1, true); recipe() != 0 {
 		t.Error("the last order wins")
 	}
-	if err := l.Decide(set(domain.SteelRecipe)); err != nil {
+	if err := l.Decide(set(steelRecipe)); err != nil {
 		t.Fatal(err)
 	}
 	pass(l, last+1, 1, true)
 	pass(l, last+2, 200, false)
-	if l.Copy().Watched || recipe() != domain.SteelRecipe || l.Copy().Stock[2] == 0 {
+	if l.Copy().Watched || recipe() != steelRecipe || l.Copy().Stock[steel] == 0 {
 		t.Errorf("nobody watches, and it goes on: %+v", l.Copy().Printers[0])
 	}
 	events, _ := l.Journal(ctx, 1<<62, 1000, false)
@@ -933,18 +941,18 @@ func TestAPlayerChoosesARecipe(t *testing.T) {
 func TestWhatIsToldOfThePrinters(t *testing.T) {
 	who := domain.Who{Robot: 7}
 	at := domain.Cell{X: 40, Z: 21}
-	told := tell([]domain.Event{
-		{Kind: domain.RecipeSet, At: at, Recipe: domain.SteelRecipe},
-		{Kind: domain.PrinterStopped, Why: domain.ByLack, At: at, Recipe: domain.SteelRecipe, Material: domain.Coal},
-		{Kind: domain.PrinterStopped, Why: domain.ByFull, At: at, Recipe: domain.SteelRecipe},
+	told := tell(sample.Lore, []domain.Event{
+		{Kind: domain.RecipeSet, At: at, Recipe: "steel"},
+		{Kind: domain.PrinterStopped, Why: domain.ByLack, At: at, Recipe: "steel", Material: "coal"},
+		{Kind: domain.PrinterStopped, Why: domain.ByFull, At: at, Recipe: "steel"},
 		{Kind: domain.CarryingTaken, Who: who},
 	})
 	for i, e := range told[:3] {
-		if e.Recipe == nil || *e.Recipe != domain.SteelRecipe || e.At == nil || *e.At != at || (e.Material != nil) != (i == 1) || e.Who != nil {
+		if e.Recipe == nil || *e.Recipe != "Acier" || e.At == nil || *e.At != at || (e.Material != nil) != (i == 1) || e.Who != nil {
 			t.Errorf("%d: %+v", i, e)
 		}
 	}
-	if *told[1].Material != domain.Coal || told[3].Recipe != nil || told[3].At != nil || told[3].Who == nil || *told[3].Who != who {
+	if *told[1].Material != "Charbon" || told[3].Recipe != nil || told[3].At != nil || told[3].Who == nil || *told[3].Who != who {
 		t.Errorf("got %+v", told)
 	}
 }

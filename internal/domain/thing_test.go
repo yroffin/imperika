@@ -209,7 +209,7 @@ func TestAThingMustBeOfUse(t *testing.T) {
 
 // Those aboard make a thing as they make a wall, and take it away as well.
 func TestAThingIsBuiltAndTakenAway(t *testing.T) {
-	world, _ := NewWorld(7)
+	world, _ := newWorld(7)
 	target := sketched(t, world.Deck, puts(aReserve, aPrinter)...)
 	world, told := orderWorks(world, target)
 	if got := only(told, WorksOrdered); len(got) != 1 || got[0].Cells != 32 || !slices.Equal(got[0].Target.Things, target.Things) {
@@ -247,7 +247,7 @@ func TestAThingInThePlaceOfAnother(t *testing.T) {
 		"another":        {Reserve, Cell{30, 21}, NoWay},
 		"across, aslant": {Printer, Cell{28, 23}, Port},
 	} {
-		world, _ := NewWorld(3)
+		world, _ := newWorld(3)
 		world, _ = orderWorks(world, sketched(t, world.Deck, puts(aReserve, aPrinter)...))
 		world, _, _ = finished(t, world, 2000)
 		target := sketched(t, FirstDeck(), puts(aReserve, next)...)
@@ -271,7 +271,7 @@ func TestAThingInThePlaceOfAnother(t *testing.T) {
 
 // Dropped halfway, it goes; wanted again halfway, it is ended.
 func TestAThingLeftHalfway(t *testing.T) {
-	world, _ := NewWorld(5)
+	world, _ := newWorld(5)
 	target := sketched(t, world.Deck, puts(aReserve)...)
 	halfway := func(after Deck) {
 		t.Helper()
@@ -294,8 +294,8 @@ func TestAThingLeftHalfway(t *testing.T) {
 }
 
 func TestTheFirstStock(t *testing.T) {
-	world, _ := NewWorld(1)
-	if want := kept(map[Material]int{IronOre: 32, Coal: 32}); !slices.Equal(world.Stock, want) || len(want) != 10 {
+	world, _ := newWorld(1)
+	if want := kept(map[Material]int{IronOre: 32, Coal: 32}); !slices.Equal(world.Stock, want) || len(want) != 1+10 {
 		t.Errorf("got %v", world.Stock)
 	}
 	next, _ := orderWorks(world, sketched(t, world.Deck, puts(aReserve)...))

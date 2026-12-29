@@ -43,6 +43,9 @@ passe sont ceux de `DEV_SUPERUSER`, dans le `Makefile`.
    `docker compose exec imperika imperika --dir /data superuser upsert vous@example.com <mot-de-passe>`
 
 - **À sauvegarder** : le volume `imperika-data`.
+- **Les technologies** : tout ce que l'arche sait fabriquer et apprendre est dans `config/technologies.yaml`, inclus dans le binaire. Pour en changer
+  sans reconstruire, en monter un autre, par exemple depuis une ConfigMap, et le nommer dans `TECHNOLOGIES_FILE`. Il est lu au démarrage : une erreur
+  arrête le serveur, en disant à quelle ligne. Un id déjà joué ne change jamais.
 - **Une seule instance par monde.** Dans Kubernetes : un replica, stratégie `Recreate`, un volume sur `/data`.
 - Si le jeu est public, réserver `/_/` au réseau interne dans le reverse proxy.
 
@@ -51,10 +54,12 @@ passe sont ceux de `DEV_SUPERUSER`, dans le `Makefile`.
 ```
 AGENTS.md            <- règles des agents de code (source unique), CLAUDE.md l'importe
 main.go              <- assemblage
+config/
+  technologies.yaml  <- ce que l'arche sait fabriquer et apprendre : matières, recettes, technologies
 internal/
   domain/            <- le monde et ses règles (sans E/S, sans horloge, sans hasard extérieur)
   application/       <- le monde vivant, le bac à sable, ce que reçoivent les pages
-  infrastructure/    <- cœur, routes, PocketBase, contrat TypeScript, réglages, verrou
+  infrastructure/    <- cœur, routes, PocketBase, contrat TypeScript, technologies, réglages, verrou
   architecture/      <- test qui fait respecter les couches
 migrations/          <- schéma des collections
 web/src/

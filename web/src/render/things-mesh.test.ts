@@ -1,6 +1,7 @@
 import { Color, type InstancedMesh, Matrix4, Raycaster, Texture, Vector3 } from 'three'
 import { expect, it, vi } from 'vitest'
 import { type Deck, MOST_THINGS, type SeenCapsule, type SeenPrinter, type Thing } from '../api/contract'
+import { MATERIALS } from '../api/lore.test.data'
 import type { Outside } from './capsules-mesh'
 import { CUBE, CubesMesh } from './cubes-mesh'
 import { BLOCK, CELL, DeckMesh, WALL } from './deck-mesh'
@@ -25,11 +26,12 @@ const printer = (way: Thing['way'], x = 20, z = 8): Thing => ({ kind: 'printer',
 const NONE = { of: null, cubes: 0 }
 /** What the server says of a printer. */
 const holding = (more: Partial<SeenPrinter> = {}, x = 20, z = 8): SeenPrinter =>
-  ({ at: { x, z }, recipe: 'steel', held: false, inputs: [{ of: 'iron_ore', cubes: 4 }, { of: 'coal', cubes: 1 }, NONE, NONE], output: ['steel', 'steel'], state: 'full', lacks: null, left: null, ...more })
+  ({ at: { x, z }, recipe: 'steel', held: false, studies: false, trial: false, technology: null, inputs: [{ of: 'iron_ore', cubes: 4 }, { of: 'coal', cubes: 1 }, NONE, NONE], output: ['steel', 'steel'], state: 'full', lacks: null, left: null, ...more })
 const NOBODY: readonly SeenCapsule[] = []
 const OUTSIDE: Outside = { planet: new Vector3(-0.73, -0.64, -0.22), ship: { low: [-1, -2, -1], high: [22, 1.3, 13] } }
 const made = () => {
-  const cubes = new CubesMesh(new Texture(), paint, 0)
+  const cubes = new CubesMesh(new Texture(), 0)
+  cubes.know(MATERIALS)
   const mesh = new ThingsMesh(new Texture(), paint, cubes)
   /** Shows things that are on the deck. */
   const show = (things: readonly Thing[], ...printers: SeenPrinter[]) => {
@@ -48,7 +50,7 @@ function put(mesh: InstancedMesh, x: number, z: number, index = 0) {
 /** Each cube: what it is made of, its cell from a corner, and whether it is on the floor of its lane or on another one. */
 const seen = ({ mesh }: CubesMesh, { x, z } = { x: 20, z: 8 }) => Array.from({ length: mesh.count }, (_, i) => {
   const [across = 0, along = 0] = put(mesh, 0, 0, i)
-  return [names[mesh.instanceColor?.getX(i) ?? -1]?.replace('cube-', ''), Math.floor(across) - x, Math.floor(along) - z, Math.round((mesh.instanceMatrix.getComponent(i, 13) - BLOCK) / CUBE - 0.5)]
+  return [MATERIALS.find(({ color }) => Math.abs(new Color(color).r - (mesh.instanceColor?.getX(i) ?? -1)) < 1e-6)?.id, Math.floor(across) - x, Math.floor(along) - z, Math.round((mesh.instanceMatrix.getComponent(i, 13) - BLOCK) / CUBE - 0.5)]
 })
 const lit = ({ lights }: ThingsMesh, index = 0) => names[lights.instanceColor?.getX(index) ?? -1] === 'printer-light'
 /** How far a head is from the middle of a printer that gives to the bow, across it, in cells. */

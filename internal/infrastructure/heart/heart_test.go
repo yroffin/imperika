@@ -7,6 +7,7 @@ import (
 
 	"github.com/yroffin/imperika/internal/application"
 	"github.com/yroffin/imperika/internal/domain"
+	"github.com/yroffin/imperika/internal/infrastructure/technologies/sample"
 )
 
 type store struct{ saves []domain.Saved }
@@ -20,7 +21,7 @@ func (s *store) Events(context.Context, int64, int, bool) ([]domain.Event, error
 
 func TestALongStopIsSavedOnTheWay(t *testing.T) {
 	kept, start := &store{}, time.Now()
-	world, err := application.Wake(context.Background(), kept, 1, start)
+	world, err := application.Wake(context.Background(), kept, sample.Lore, 1, start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func TestALongStopIsSavedOnTheWay(t *testing.T) {
 
 func TestTheWorldLivesUntilStoppedThenIsSaved(t *testing.T) {
 	kept := &store{}
-	world, err := application.Wake(context.Background(), kept, 1, time.Now().Add(-5*time.Second))
+	world, err := application.Wake(context.Background(), kept, sample.Lore, 1, time.Now().Add(-5*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ func alone(int64) Input { return Input{} }
 
 func TestANewWorldHasItsPeople(t *testing.T) {
 	for seed := range uint64(50) {
-		world, _ := NewWorld(seed)
+		world, _ := newWorld(seed)
 		humans, robots, cells := map[string]bool{}, map[int]bool{}, map[Cell]bool{}
 		for _, p := range world.Crew {
 			if p.Who.Name != "" {
@@ -32,7 +32,7 @@ func TestANewWorldHasItsPeople(t *testing.T) {
 
 // Everyone is followed tick by tick: rooms, stays, steps and events.
 func TestTheyGoFromRoomToRoom(t *testing.T) {
-	world, _ := NewWorld(3)
+	world, _ := newWorld(3)
 	stays, visited := map[int64]int{}, map[Place]bool{}
 	arrived := map[Who]bool{} // seen arriving: the first stay began before the world
 	for range 20_000 {
@@ -108,7 +108,7 @@ func TestNobodyWalksThroughAnybody(t *testing.T) {
 		who   Who
 		since int64
 	}
-	world, _ := NewWorld(11)
+	world, _ := newWorld(11)
 	walks, through, longest, waits := 0, map[walk]bool{}, 0, 0
 	at := make([]Cell, len(world.Crew))
 	was := make([]Cell, len(world.Crew))
@@ -161,7 +161,7 @@ func TestNobodyWalksThroughAnybody(t *testing.T) {
 // meeting is a passage of 16 by 4 cells.
 func meeting(crew ...Person) World {
 	deck := tiled("D..G")
-	return World{Deck: deck, Target: deck, Crew: crew}
+	return World{Lore: lore, Deck: deck, Target: deck, Crew: crew}
 }
 
 func walker(robot int, from Cell, to ...Cell) Person {
@@ -230,11 +230,11 @@ func TestPeopleOnTheSameCellPart(t *testing.T) {
 }
 
 func TestAWorldSavedOnTheWayLivesTheSame(t *testing.T) {
-	world, _ := NewWorld(9)
+	world, _ := newWorld(9)
 	want, wantTold := live(world, 10_000, story)
 	half, told := live(world, 5_000, story)
 	raw, _ := json.Marshal(half)
-	var read World
+	read := World{Lore: lore}
 	if err := json.Unmarshal(raw, &read); err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestAWorldSavedOnTheWayLivesTheSame(t *testing.T) {
 }
 
 func TestBoardingLeavesPeopleAlreadyThere(t *testing.T) {
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	if !reflect.DeepEqual(Board(world), world) {
 		t.Error("the crew was changed")
 	}
@@ -255,7 +255,7 @@ func TestWithNowhereToGoTheyStay(t *testing.T) {
 	apart := tiled("D#G")
 	single := tiled("DD")
 	for _, deck := range []Deck{apart, single} {
-		world := World{Deck: deck, Target: deck, Crew: []Person{{Who: Who{Robot: 1}, Room: Dormitory, Left: 1}}}
+		world := World{Lore: lore, Deck: deck, Target: deck, Crew: []Person{{Who: Who{Robot: 1}, Room: Dormitory, Left: 1}}}
 		world, told := live(world, 500, alone)
 		for _, e := range told {
 			if e.Kind == RoomChosen {

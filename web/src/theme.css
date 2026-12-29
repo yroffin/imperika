@@ -1,5 +1,5 @@
 /* The look of the game: its font and all its colours (ADR 0008). The 3D view reads them too.
-   This is the only file to edit. */
+   This is the only file to edit, but for the cubes: their colours come from the file of the technologies (ADR 0036). */
 @import '@fontsource-variable/geist';
 
 :root {
@@ -74,17 +74,6 @@
   --color-capsule-dark: #222836;
   --color-capsule-trim: #ffd02e;
   --color-capsule-light: #8fe6ff;
-  /* The cubes, by what they are made of */
-  --color-cube-iron_ore: #a63a2c;
-  --color-cube-coal: #30333d;
-  --color-cube-steel: #bccad8;
-  --color-cube-copper_ore: #c8743a;
-  --color-cube-ice: #bfe9f5;
-  --color-cube-lithium: #d9b8e8;
-  --color-cube-plastic: #f0e27a;
-  --color-cube-battery: #5fc46b;
-  --color-cube-motor: #e07a3a;
-  --color-cube-drill: #d94f70;
   /* The builder: what is ordered and not there yet, what is only drawn, the cells under the pointer, and why a plan is refused */
   --color-ordered: #ffd23f;
   --color-drafted: #ff5cf0;

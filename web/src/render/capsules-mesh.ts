@@ -1,8 +1,8 @@
 import { BoxGeometry, type BufferGeometry, CapsuleGeometry, CylinderGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, type MeshStandardMaterial, Vector3 } from 'three'
-import { CAPSULE_CUBES, type Cell, MOST_THINGS, type SeenCapsule, type Thing, THING_WIDE } from '../api/contract'
+import { type Cell, MOST_THINGS, type SeenCapsule, type Thing, THING_WIDE } from '../api/contract'
 import { oneAt } from '../api/corners'
 import { sameThings } from '../api/deck'
-import { CUBE, type CubesMesh } from './cubes-mesh'
+import { CUBE, type CubesMesh, MOST_LADEN } from './cubes-mesh'
 import { BLOCK, CELL } from './deck-mesh'
 import { Flight, flown, LEAVES, type Position } from './flight'
 import type { Box } from './framing'
@@ -13,6 +13,8 @@ const HALF = THING_WIDE / 2
 const EDGE = 0.18
 const RACK = 0.2
 const TOP = 0.76
+/** As high as its cubes go, in tiles. */
+export const STACK = RACK + (MOST_LADEN / 8) * CUBE
 
 /** What the view knows of the way out. */
 export interface Outside {
@@ -166,7 +168,7 @@ export class CapsulesMesh {
   #stack(i: number, matrix: Matrix4): void {
     const known = this.#known[i]
     if (!known?.material) return
-    for (let cube = 0; cube < Math.min(known.cubes, CAPSULE_CUBES); cube++) {
+    for (let cube = 0; cube < Math.min(known.cubes, MOST_LADEN); cube++) {
       const [along, side, below] = [cube >> 1 & 3, cube & 1, cube >> 3]
       this.#other.makeTranslation((along + 0.5 - HALF) * CELL, RACK + (below + 0.5) * CUBE, (side ? HALF - 0.5 : 0.5 - HALF) * CELL).premultiply(matrix)
       this.#cubes.put(this.#other, known.material)

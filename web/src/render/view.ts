@@ -2,7 +2,7 @@ import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, Insta
 import crewFile from './crew.glb?url'
 import skyOfHD110067 from './sky.bin?url'
 import skyOfHD136352 from './sky-hd136352.bin?url'
-import { type Cell, CELLS_PER_TILE, type Deck, type Mark, type Planet, type Seen, type SeenCapsule, type SeenPerson, type SeenPrinter, type SeenSky, type System, type Thing, THING_WIDE } from '../api/contract'
+import { type Cell, CELLS_PER_TILE, type Deck, type KnownMaterial, type Mark, type Planet, type Seen, type SeenCapsule, type SeenPerson, type SeenPrinter, type SeenSky, type System, type Thing, THING_WIDE } from '../api/contract'
 import { berthAt, markOf, thingOf } from '../api/tools'
 import { insist } from '../retry'
 import { cellAt, stroked } from './aim'
@@ -147,7 +147,7 @@ export class View {
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
     this.#reflections = reflections(this.#renderer, themeColour)
-    this.#cubes = new CubesMesh(this.#reflections.texture, themeColour, MOST)
+    this.#cubes = new CubesMesh(this.#reflections.texture, MOST)
     this.#crew = new CrewMesh(this.#reflections.texture, this.#cubes)
     this.#portrait = new Portrait(canvas, this.#crew, this.#cubes, () => this.#draw())
     this.#width = deck.width / CELLS_PER_TILE
@@ -204,9 +204,10 @@ export class View {
     this.#sky.around.add(stars)
   }
 
-  /** Shows the deck as it is now, cell by cell, with what its printers and its capsules hold and do: nothing else is made again. While the builder
+  /** Shows the deck as it is now, cell by cell, with what its printers and its capsules hold and do, in the colours of the materials: nothing else is made again. While the builder
    * is open, it is the plan being drawn, with what is not there yet. Once it is closed, a stroke under way is lost. */
-  build(deck: Deck, printers: readonly SeenPrinter[], capsules: readonly SeenCapsule[], painted: readonly Mark[], plan: Plan | null): void {
+  build(deck: Deck, printers: readonly SeenPrinter[], capsules: readonly SeenCapsule[], painted: readonly Mark[], plan: Plan | null, materials: readonly KnownMaterial[] | null): void {
+    const other = this.#cubes.know(materials)
     this.#shownDeck = plan?.target ?? deck
     this.#deck.build(this.#shownDeck)
     this.#marks.show(plan?.marks ?? painted)
@@ -218,6 +219,7 @@ export class View {
       this.#canvas.classList.toggle('draws', this.#draws())
     }
     this.#things.show(this.#shownDeck, deck, printers, capsules)
+    if (other) this.#things.again()
     this.#planned.show(deck, plan)
   }
 

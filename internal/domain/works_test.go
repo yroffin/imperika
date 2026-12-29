@@ -73,12 +73,12 @@ func checkWorks(t *testing.T, was, now World) {
 			t.Fatalf("tick %d: %+v is on %s", now.Tick, p, now.Deck.Under(p.At))
 		}
 		if p.Task == Carries {
-			if p.Who.Human() || p.Making != "" || p.Site != (Cell{}) && far(p.stop(), p.Site) != 1 || p.Site == (Cell{}) && p.Load == "" {
+			if p.Who.Human() || p.Making != "" || p.Site != (Cell{}) && far(p.stop(), p.Site) != 1 || p.Site == (Cell{}) && p.Load == 0 {
 				t.Fatalf("tick %d: %+v carries nothing from nowhere", now.Tick, p)
 			}
 			continue
 		}
-		if p.Load != "" || p.Trip != (Trip{}) {
+		if p.Load != 0 || p.Trip != (Trip{}) {
 			t.Fatalf("tick %d: %+v has a cube, and does something else", now.Tick, p)
 		}
 		if p.Task != Works {
@@ -120,7 +120,7 @@ func checkThings(t *testing.T, now World) {
 func lounge() Deck { return paint(FirstDeck(), Common, Cell{50, 32}, Cell{59, 41}) }
 
 func TestATargetIsReachedAndTold(t *testing.T) {
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	world, told := orderWorks(world, lounge())
 	if want := (Event{Seq: 2, Tick: 1, Kind: WorksOrdered, Why: ByPlayer, By: player, Target: lounge(), Cells: 100}); len(told) == 0 || !reflect.DeepEqual(told[0], want) {
 		t.Fatalf("got %+v", told)
@@ -153,7 +153,7 @@ func TestATargetIsReachedAndTold(t *testing.T) {
 }
 
 func TestTheLastTargetWins(t *testing.T) {
-	world, _ := NewWorld(2)
+	world, _ := newWorld(2)
 	brig := paint(FirstDeck(), Brig, Cell{45, 21}, Cell{54, 26})
 	world, told := Step(world, Input{Orders: []Order{{Kind: OrderWorks, By: player, Target: lounge()}, {Kind: OrderWorks, By: "other@example.com", Target: brig}}})
 	if both := only(told, WorksOrdered); len(both) != 2 || both[0].Cells != 100 || both[1].Cells != 160 || both[1].By != "other@example.com" {
@@ -177,7 +177,7 @@ func TestTheLastTargetWins(t *testing.T) {
 
 // An order for the deck as it is stops the works, and who was on their way looks again.
 func TestWorksNoLongerNeededStop(t *testing.T) {
-	world, _ := NewWorld(3)
+	world, _ := newWorld(3)
 	world, _ = orderWorks(world, lounge())
 	busy := func(p Person) bool { return p.Task == Works }
 	walks := func(p Person) bool { return busy(p) && p.Walking() }
@@ -197,7 +197,7 @@ func TestWorksNoLongerNeededStop(t *testing.T) {
 	// Another zone wanted on the same cells: what is taken away still is, what is made stops.
 	deck := FirstDeck().with(Cell{40, 24}, Common)
 	worker := Person{Who: Who{Robot: 1}, At: Cell{41, 24}, Room: Corridor, Task: Works, Site: Cell{40, 24}, Making: Common, Left: 3}
-	w := World{Deck: FirstDeck(), Target: deck, Crew: []Person{worker}}
+	w := World{Lore: lore, Deck: FirstDeck(), Target: deck, Crew: []Person{worker}}
 	if next, _ := Step(w, Input{}); next.Crew[0].Left != 2 {
 		t.Errorf("it goes on: %+v", next.Crew[0])
 	}
@@ -246,7 +246,7 @@ func TestTheWholeOfTwoRoomsIsExchanged(t *testing.T) {
 		target = target.with(c, Greenhouse)
 	}
 	for seed := range uint64(3) {
-		world, _ := NewWorld(seed)
+		world, _ := newWorld(seed)
 		world, _ = live(world, 1500, alone) // some eat, some sleep
 		world, _ = orderWorks(world, target)
 		_, _, ticks := finished(t, world, 3000)
@@ -310,7 +310,7 @@ func anyTarget(t *testing.T, w World, draw func(n int) int) Deck {
 func TestAnyTargetIsReached(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(2) {
-		world, _ := NewWorld(seed)
+		world, _ := newWorld(seed)
 		draw, longest, reached, walls, doors, things := lot(seed+4), 0, 0, 0, 0, 0
 		for tries := range 30 {
 			target := anyTarget(t, world, draw)
@@ -346,7 +346,7 @@ func TestAnyTargetIsReached(t *testing.T) {
 // It is not run beside others: the limits of time of the other packages, measured meanwhile, would be missed.
 func TestAYearOfWorks(t *testing.T) {
 	const days = 365
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	world.Stock = kept(map[Material]int{IronOre: 1_000_000, Coal: 1_000_000})
 	draw, did := lot(1), make([]map[Activity]int, len(world.Crew))
 	for i := range did {
@@ -357,7 +357,7 @@ func TestAYearOfWorks(t *testing.T) {
 		for range TicksPerDay - 1 {
 			in := Input{}
 			if len(world.Printers) > 0 && draw(100) == 0 {
-				in = sets([]RecipeKind{SteelRecipe, SteelRecipe, ""}[draw(3)], world.Printers[draw(len(world.Printers))].At)
+				in = sets([]RecipeKind{SteelRecipe, SteelRecipe, 0}[draw(3)], world.Printers[draw(len(world.Printers))].At)
 			}
 			next, _ := Step(world, in)
 			checkWorks(t, world, next)
@@ -376,8 +376,8 @@ func TestAYearOfWorks(t *testing.T) {
 			t.Errorf("%+v: %.2f meals and %.2f sleeps a day, %d ticks at work", p.Who, meals, sleeps, did[i][Works])
 		}
 	}
-	t.Logf("%d cubes of steel", world.Stock[2])
-	if world.Stock[2] < 1000 {
+	t.Logf("%d cubes of steel", world.Stock[Steel])
+	if world.Stock[Steel] < 1000 {
 		t.Error("the printers did nothing")
 	}
 }
@@ -400,7 +400,7 @@ func TestAWallBecomesADoor(t *testing.T) {
 				t.Fatalf("%s never comes: %+v", c.is, w.Crew[0])
 			}
 		}
-		away, made := WallAwayLasts, WallMakeLasts
+		away, made := 15, 30
 		if c.was == Dormitory {
 			away = AwayLasts
 		}
@@ -422,7 +422,7 @@ func TestAWallWaitsAndTurnsPeopleAway(t *testing.T) {
 		}
 		return cells
 	}
-	w := World{Deck: FirstDeck(), Target: FirstDeck().with(site, Wall), Crew: []Person{
+	w := World{Lore: lore, Deck: FirstDeck(), Target: FirstDeck().with(site, Wall), Crew: []Person{
 		{Who: Who{Robot: 1}, At: Cell{40, 25}, Room: Corridor, Task: Works, Site: site, Making: Wall, Left: 1},
 		{Who: Who{Robot: 2}, At: site, Room: Dormitory, Path: path(39, 20)},
 		{Who: Who{Robot: 3}, At: Cell{47, 24}, Room: Dormitory, Path: path(46, 21)},
@@ -450,7 +450,7 @@ func TestAWallNeverClosesTheLastWay(t *testing.T) {
 	robot := func(number, x, z int) Person {
 		return Person{Who: Who{Robot: number}, At: Cell{x, z}, Room: Engines, Left: 1}
 	}
-	w := World{Deck: deck, Target: target, Crew: []Person{robot(1, 19, 33), robot(2, 19, 40)}}
+	w := World{Lore: lore, Deck: deck, Target: target, Crew: []Person{robot(1, 19, 33), robot(2, 19, 40)}}
 	w, _ = Step(w, Input{})
 	if a, b := w.Crew[0], w.Crew[1]; a.Making != Wall || a.Site != (Cell{20, 33}) || b.Making == Wall || b.Task != Works {
 		t.Fatalf("both close a gap: %+v, %+v", a, b)
@@ -481,7 +481,7 @@ func TestAWallWaitsForWhoSleeps(t *testing.T) {
 
 // Under the Vigil, on the way and during a jump, whether someone watches or not.
 func TestWorksGoOnWhateverTheArkDoes(t *testing.T) {
-	still, _ := NewWorld(5)
+	still, _ := newWorld(5)
 	jumps, _ := ordered(still, jump(still))
 	jumps, _ = live(jumps, 25, alone) // it begins 5 ticks later, and lasts 30
 	sails, _ := live(still, Mooring, alone)
@@ -503,7 +503,7 @@ func TestWhoIsOnACellToBeChangedLeavesIt(t *testing.T) {
 	stands := func(number int, at Cell) Person {
 		return Person{Who: Who{Robot: number}, At: at, Room: Dormitory, Left: 1_000_000}
 	}
-	w := World{Deck: FirstDeck(), Target: FirstDeck().with(at, Common), Crew: []Person{stands(1, at), stands(2, Cell{12, 10})}}
+	w := World{Lore: lore, Deck: FirstDeck(), Target: FirstDeck().with(at, Common), Crew: []Person{stands(1, at), stands(2, Cell{12, 10})}}
 	next, told := Step(w, Input{})
 	if p := next.Crew[0]; len(told) != 1 || told[0].Kind != WorkTaken || !p.Walking() || p.Site != at || next.Crew[1].Left != 999_999 {
 		t.Errorf("a free stay ends at once, and no other one: they step aside and change their own cell: %+v, %+v", told, p)
@@ -588,7 +588,7 @@ func TestTheRoomIsReadFromTheFloor(t *testing.T) {
 
 func TestAWorkWaitsForWhoIsOnTheCell(t *testing.T) {
 	site := Cell{40, 24}
-	w := World{Deck: FirstDeck(), Target: FirstDeck().with(site, Common), Crew: []Person{
+	w := World{Lore: lore, Deck: FirstDeck(), Target: FirstDeck().with(site, Common), Crew: []Person{
 		{Who: Who{Robot: 1}, At: Cell{41, 24}, Room: Corridor, Task: Works, Site: site, Making: Common, Left: 1},
 		{Who: Who{Robot: 2}, At: site, Room: Dormitory, Path: []Cell{{39, 24}, {38, 24}, {37, 24}, {36, 24}, {35, 24}, {34, 24}}},
 	}}
@@ -635,7 +635,7 @@ func TestTheNearestWorkComesFirst(t *testing.T) {
 	robot := func(number, x int) Person {
 		return Person{Who: Who{Robot: number}, At: Cell{x, 24}, Room: Corridor, Left: 1}
 	}
-	w := World{Deck: FirstDeck(), Target: target, Crew: []Person{robot(1, 40), robot(2, 41), robot(3, 42)}}
+	w := World{Lore: lore, Deck: FirstDeck(), Target: target, Crew: []Person{robot(1, 40), robot(2, 41), robot(3, 42)}}
 	w, told := Step(w, Input{})
 	if a, b, c := w.Crew[0], w.Crew[1], w.Crew[2]; a.Site != near || a.stop() != (Cell{31, 24}) || b.Site != further || c.Task == Works {
 		t.Errorf("one per cell, the nearest: %+v, %+v, %+v", a, b, c)
@@ -644,7 +644,7 @@ func TestTheNearestWorkComesFirst(t *testing.T) {
 		t.Errorf("got %+v", told)
 	}
 	// By the steps to walk, not as the crow flies: 2 cells away behind a wall, it is further than 12 in the same room.
-	w = World{Deck: FirstDeck(), Target: FirstDeck().with(Cell{40, 5}, Common).with(Cell{26, 5}, Common), Crew: []Person{{Who: Who{Robot: 1}, At: Cell{38, 5}, Room: Dormitory, Left: 1}}}
+	w = World{Lore: lore, Deck: FirstDeck(), Target: FirstDeck().with(Cell{40, 5}, Common).with(Cell{26, 5}, Common), Crew: []Person{{Who: Who{Robot: 1}, At: Cell{38, 5}, Room: Dormitory, Left: 1}}}
 	if w, _ = Step(w, Input{}); w.Crew[0].Site != (Cell{26, 5}) {
 		t.Errorf("through a wall: %+v", w.Crew[0])
 	}
@@ -691,7 +691,7 @@ func TestACommonZoneIsARoomAndABrigIsNot(t *testing.T) {
 	if _, refused := deck.Refuses(36); refused || !FirstDeck().MayBecome(deck) {
 		t.Fatal("a room needs no wall")
 	}
-	world, _ := NewWorld(6)
+	world, _ := newWorld(6)
 	world.Deck, world.Target = deck, deck
 	humans, machines, through := false, false, 0
 	for range 5000 {
@@ -721,7 +721,7 @@ func TestACommonZoneIsARoomAndABrigIsNot(t *testing.T) {
 	}
 	// Not all of the rooms are needed to board: one without cells is never drawn.
 	bare := paint(FirstDeck(), Corridor, Cell{40, 29}, Cell{77, 45})
-	world = Board(World{Random: 1, Deck: bare, Target: bare})
+	world = Board(World{Lore: lore, Random: 1, Deck: bare, Target: bare})
 	world, told := live(world, 2000, alone)
 	if bare.Count(Infirmary) != 0 || len(world.Crew) != 36 || slices.ContainsFunc(told, func(e Event) bool { return e.Room == Infirmary || e.Room == Common }) {
 		t.Error("someone lives in a room that is not there")
@@ -732,7 +732,7 @@ func TestACommonZoneIsARoomAndABrigIsNot(t *testing.T) {
 func TestAFullRoomIsNotChosen(t *testing.T) {
 	deck, _ := ParseDeck("DGE")
 	for seed := range uint64(20) {
-		w := World{Random: seed, Deck: deck, Target: deck, Crew: []Person{{Who: Who{Robot: 1}, Room: Dormitory, Left: 1},
+		w := World{Lore: lore, Random: seed, Deck: deck, Target: deck, Crew: []Person{{Who: Who{Robot: 1}, Room: Dormitory, Left: 1},
 			{Who: Who{Robot: 2}, At: Cell{1, 0}, Room: Greenhouse, Left: 1000}}}
 		if _, told := Step(w, Input{}); len(told) != 1 || told[0].Room != Engines {
 			t.Fatalf("got %+v", told)
@@ -742,7 +742,7 @@ func TestAFullRoomIsNotChosen(t *testing.T) {
 
 func BenchmarkWorks(b *testing.B) {
 	target := paint(paint(FirstDeck(), Greenhouse, Cell{2, 2}, Cell{38, 18}), Dormitory, Cell{40, 2}, Cell{77, 18})
-	first, _ := NewWorld(1)
+	first, _ := newWorld(1)
 	first, _ = live(first, 1500, alone)
 	world, _ := orderWorks(first, target)
 	for b.Loop() {
@@ -766,7 +766,7 @@ func BenchmarkWalls(b *testing.B) {
 	if _, refused := target.Refuses(36); refused || err != nil || refusal.Why != "" {
 		b.Fatal("not a target")
 	}
-	first, _ := NewWorld(1)
+	first, _ := newWorld(1)
 	first, _ = live(first, 1500, alone)
 	world, _ := orderWorks(first, target)
 	turns := 0
@@ -793,7 +793,7 @@ func TestNothingIsLeftInside(t *testing.T) {
 		"a wall in a reserve": {walled, reserve}, "a reserve in a wall": {reserve, block},
 	} {
 		for seed := range uint64(30) {
-			world, _ := NewWorld(seed)
+			world, _ := newWorld(seed)
 			world.Deck, world.Target = c.from, c.from
 			for i := range world.Crew {
 				world.Crew[i].At, world.Crew[i].Path = Cell{40 + i%10, 32 + i/10}, nil

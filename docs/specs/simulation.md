@@ -10,7 +10,7 @@
 - When the clock of the machine is set back, the world waits for it.
 - A saved world that cannot be read stops the start: it is never replaced by a new one. So does another server
   already running on the same world.
-- The same seed, presences and orders give the same world. The journal holds them all.
+- The same seed, presences, orders and files of the technologies (`production.md`) give the same world. The journal holds them all, but for the files, which it tells apart.
 
 ## Works
 
@@ -20,7 +20,7 @@
   are undone if the new one wants it.
 - The order holds the marks on the floor too, all of them, and the last one wins for them as well. Nobody paints them: they are there at once, or as soon as their floor is. An order that only changes marks starts no works, and does not tell their end.
 - An order whose target or marks cannot be for this deck is refused at once. One that is refused by the rules of `deck.md`, or that changes neither the target nor the marks, changes nothing and leaves no event.
-- Nothing limits the works: neither the stock (`production.md`), nor a number of cells. A zone of 100 cells takes a little more than a minute of real time, and the same one with walls and a door around, two.
+- Nothing limits the works: neither the stock (`production.md`), nor a number of cells. Technologies make those of walls, doors and things shorter. A zone of 100 cells takes a little more than a minute of real time, and the same one with walls and a door around, two.
 - The order is an event, with the player, the target, the number of cells by which it differs from the one before, the marks, and how many were painted and rubbed out. So is the end of the works, at the tick when the deck becomes the target.
 - What is taken away can be made again, and nobody can be hurt: the works do not ask the Vigil.
 
@@ -58,7 +58,7 @@
 ### Jump
 
 - Players may take the ark to the other system, back and forth. It never goes there alone. A jump is asked for beside a planet, at any time of the stay. The first one is possible
-  at once; then the engines need 12 hours aboard after each arrival: 12 minutes of real time.
+  at once; then the engines need 12 hours aboard after each arrival, 12 minutes of real time, or less with a technology (`production.md`). A rest that began ends as it was to.
 - It is prepared for 30 minutes aboard, 30 seconds of real time, or as long as the capsules away need to come back, 1 hour at most. Any player may call it off meanwhile, and prepare another at once. Then it lasts 30 minutes more, and nothing stops it.
 - From the order to the arrival, the course, the speed and the departure cannot be changed. A departure that was due waits: called off, the ark leaves at once, or as soon as its capsules are back. If the jump begins, that departure is dropped, and so are
   the planet chosen and a search asked for and not begun.

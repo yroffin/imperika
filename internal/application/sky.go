@@ -84,14 +84,18 @@ const (
 // sun gives the magnitude of the Sun from there.
 func (s *system) sun() float64 { return sunMagnitude + 5*math.Log10(s.parsecs/10) }
 
-func describe() []KnownSystem {
+func describe(lore *domain.Lore) []KnownSystem {
 	known := make([]KnownSystem, len(domain.Systems))
 	for i, name := range domain.Systems {
 		s := systems[name]
 		known[i] = KnownSystem{System: name, LightYears: math.Round(s.parsecs*lightYears*10) / 10, SunSeen: s.sun() < faintest,
 			Planets: make([]KnownPlanet, len(name.Planets()))}
 		for j, p := range name.Planets() {
-			known[i].Planets[j] = KnownPlanet{Planet: p, Rank: j + 1, Size: s.orbits[p].radius, Holds: name.Holds(p), Forgotten: name.Forgotten(p)}
+			site := domain.Site{System: name, Planet: p}
+			known[i].Planets[j] = KnownPlanet{Planet: p, Rank: j + 1, Size: s.orbits[p].radius, Forgotten: lore.Left(site) > 0}
+			for _, m := range lore.Holds(site) {
+				known[i].Planets[j].Holds = append(known[i].Planets[j].Holds, lore.Materials[m].ID)
+			}
 		}
 	}
 	return known

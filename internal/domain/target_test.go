@@ -196,7 +196,7 @@ func TestATargetOutOfReachIsRefused(t *testing.T) {
 	inside, _ := ParseDeck("HHHHHHH", "H#####H", "H#####H", "H#DGE#H", "H#####H", "HHHHHHH")
 	beside, _ := ParseDeck("HHHHHHH", "H#####H", "H#DGE#H", "H#####H", "H#####H", "HHHHHHH")
 	robot := Person{Who: Who{Robot: 1}, At: Cell{1, 1}, Room: Corridor, Left: 1}
-	w := World{Deck: deck, Target: deck, Crew: []Person{robot}}
+	w := World{Lore: lore, Deck: deck, Target: deck, Crew: []Person{robot}}
 	if got, refused := w.Refuses(inside); !refused || !reflect.DeepEqual(got, Refusal{Why: CutOff, Strips: []Strip{{2, 3, 1, Dormitory}, {3, 3, 1, Greenhouse}, {4, 3, 1, Engines}}}) {
 		t.Errorf("got %+v, %v", got, refused)
 	}

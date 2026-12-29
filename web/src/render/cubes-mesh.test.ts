@@ -1,19 +1,24 @@
 import { readFileSync } from 'node:fs'
 import { Color, type InstancedBufferAttribute, Matrix4, Texture, Vector3 } from 'three'
 import { expect, it, vi } from 'vitest'
-import { type Material, MOST_CUBES, MOST_THINGS, type SeenPerson, THING_WIDE } from '../api/contract'
+import { MOST_THINGS, type SeenPerson } from '../api/contract'
+import { MATERIALS as KNOWN, PLASTIC } from '../api/lore.test.data'
 import { CrewMesh } from './crew-mesh'
-import { CUBE, cube, CubesMesh } from './cubes-mesh'
+import { CUBE, cube, CubesMesh, MOST_LADEN } from './cubes-mesh'
 import { CELL } from './deck-mesh'
 import { ROBOT } from './robot'
 
 const MATERIALS = ['iron_ore', 'coal', 'steel', 'copper_ore', 'ice', 'lithium', 'plastic', 'battery', 'motor', 'drill'] as const
-const COLOURS = MATERIALS.map((of) => `cube-${of}`)
+const ALL = [...KNOWN, PLASTIC, { id: 'battery', name: 'Batterie', color: '#5fc46b' }, { id: 'motor', name: 'Moteur', color: '#e07a3a' }, { id: 'drill', name: 'Perceuse', color: '#d94f70' }, { id: 'glass', name: 'Verre', color: '#a0d0c0' }]
 vi.mock('./palette', () => ({ themeColour: () => new Color() }))
-const made = (robots = 3) => new CubesMesh(new Texture(), (name) => new Color(COLOURS.indexOf(name), 0, 0), robots)
+const made = (robots = 3) => {
+  const cubes = new CubesMesh(new Texture(), robots)
+  cubes.know(ALL)
+  return cubes
+}
 const at = (x: number) => new Matrix4().makeTranslation(x, 0, 0)
 /** Where each cube is, and what it is made of. */
-const seen = ({ mesh }: CubesMesh) => Array.from({ length: mesh.count }, (_, i) => [mesh.instanceMatrix.getComponent(i, 12), COLOURS[mesh.instanceColor?.getX(i) ?? -1]])
+const seen = ({ mesh }: CubesMesh) => Array.from({ length: mesh.count }, (_, i) => [mesh.instanceMatrix.getComponent(i, 12), ALL.find(({ color }) => Math.abs(new Color(color).r - (mesh.instanceColor?.getX(i) ?? -1)) < 1e-6)?.id])
 /** Which cubes the graphics card is given at the next image, and how often it was. */
 const given = ({ mesh }: CubesMesh) => [mesh.instanceMatrix, mesh.instanceColor, mesh.geometry.getAttribute('finish') as InstancedBufferAttribute].map((attribute) =>
   attribute && [attribute.version, ...attribute.updateRanges.map(({ start, count }) => [start / attribute.itemSize, count / attribute.itemSize])])
@@ -30,8 +35,8 @@ it('is a cube of its true size in its cell, its sides turned outwards', () => {
   expect(CUBE).toBeLessThan(CELL)
   expect(CUBE).toBeGreaterThan(0.8 * CELL)
 })
-it('has room for the cubes of all the printers there may be, and for one on each robot', () => {
-  expect(made(24).mesh.instanceMatrix.count).toBe(MOST_THINGS * (THING_WIDE + 1) * MOST_CUBES + 24)
+it('has room for all the cubes of the largest things there may be, and for one on each robot', () => {
+  expect(made(24).mesh.instanceMatrix.count).toBe(MOST_THINGS * MOST_LADEN + 24)
 })
 it('puts those on robots again at each image, after those of the printers', () => {
   const cubes = made()
@@ -43,7 +48,7 @@ it('puts those on robots again at each image, after those of the printers', () =
     cubes.begin()
     cubes.put(at(x), 'coal')
     cubes.end()
-    expect(seen(cubes)).toEqual([[1, 'cube-iron_ore'], [2, 'cube-steel'], [x, 'cube-coal']])
+    expect(seen(cubes)).toEqual([[1, 'iron_ore'], [2, 'steel'], [x, 'coal']])
   }
   cubes.restart()
   cubes.hold()
@@ -72,23 +77,31 @@ it('gives the graphics card only what changed', () => {
 })
 it('shines as what it is made of', () => {
   const cubes = made()
-  const finish = MATERIALS.map((of: Material, i) => {
+  const finish = MATERIALS.map((of, i) => {
     cubes.put(at(i), of)
     return [0, 1, 2].map((k) => cubes.mesh.geometry.getAttribute('finish').getComponent(i, k))
   })
   expect(new Set(finish.map(String)).size).toBe(MATERIALS.length)
   for (const [, , glow] of finish) expect(glow).toBe(0)
 })
-it('has a colour of its own for each material', () => {
-  const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
-  const colours = [...theme.matchAll(/--color-(cube-\S+): (\S+);/g)]
-  expect(colours.map(([, name]) => name)).toEqual(COLOURS)
-  expect(colours.map(([, , colour]) => colour)).toEqual(['#a63a2c', '#30333d', '#bccad8', '#c8743a', '#bfe9f5', '#d9b8e8', '#f0e27a', '#5fc46b', '#e07a3a', '#d94f70'])
+it('has the colours of the server, and none of its own', () => {
+  expect(readFileSync(new URL('../theme.css', import.meta.url), 'utf8')).not.toContain('--color-cube')
+  const cubes = made()
+  cubes.put(at(1), 'glass') // one that no code knows
+  cubes.hold()
+  cubes.end()
+  expect(seen(cubes)).toEqual([[1, 'glass']])
+  expect(cubes.mesh.geometry.getAttribute('finish').getX(0)).toBeCloseTo(0.5)
+  expect(cubes.know(ALL)).toBe(false) // the same list costs nothing
+  expect(cubes.know(ALL.map((one) => ({ ...one, color: '#ff0000' })))).toBe(true) // the server started with another file
+  cubes.restart()
+  cubes.put(at(1), 'glass')
+  expect(cubes.mesh.instanceColor?.getX(0)).toBe(1)
 })
 it('is on top of the robot that carries it, and turns with it', () => {
   const cubes = made()
   const crew = new CrewMesh(new Texture(), cubes)
-  const robot = (number: number, load: Material | null, x: number): SeenPerson =>
+  const robot = (number: number, load: string | null, x: number): SeenPerson =>
     ({ who: { name: '', robot: number }, doing: 'carries', room: null, site: { x: x + 1, z: 4 }, thing: 'printer', load, place: 'corridor', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 4 }, walked: [], needs: null })
   cubes.begin()
   crew.show([robot(1, null, 0), robot(2, 'steel', 6)], null, true, 10)

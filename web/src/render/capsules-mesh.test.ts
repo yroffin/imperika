@@ -1,8 +1,9 @@
 import { Color, type InstancedMesh, Matrix4, Raycaster, Texture, Vector3 } from 'three'
 import { expect, it, vi } from 'vitest'
 import { type Deck, MOST_THINGS, type SeenCapsule, type SeenPrinter, type Thing } from '../api/contract'
-import type { Outside } from './capsules-mesh'
-import { CUBE, CubesMesh } from './cubes-mesh'
+import { MATERIALS } from '../api/lore.test.data'
+import { type Outside, STACK } from './capsules-mesh'
+import { CUBE, CubesMesh, MOST_LADEN } from './cubes-mesh'
 import { BLOCK, CELL, DeckMesh } from './deck-mesh'
 import { THING, ThingsMesh } from './things-mesh'
 
@@ -20,13 +21,14 @@ const deckOf = (things: readonly Thing[]): Deck => {
 }
 const cradle = (x = 20, z = 8): Thing => ({ kind: 'capsule', at: { x, z }, way: '' })
 const capsule = (more: Partial<SeenCapsule> = {}, x = 20, z = 8): SeenCapsule =>
-  ({ at: { x, z }, state: 'ready', stopped: false, held: false, search: 'none', searching: false, planet: null, left: null, flight: null, material: null, cubes: 0, ...more })
+  ({ at: { x, z }, state: 'ready', stopped: false, held: false, search: 'none', searching: false, planet: null, left: null, flight: null, material: null, cubes: 0, hold: 16, ...more })
 const away = (flight: number, more: Partial<SeenCapsule> = {}, x?: number) => capsule({ state: 'goes', planet: 'b', left: 200, flight, material: 'coal', ...more }, x)
 const OUTSIDE: Outside = { planet: new Vector3(-0.73, -0.64, -0.22), ship: { low: [-1, -2, -1], high: [22, 1.3, 13] } }
 
 const NONE: readonly SeenPrinter[] = []
 function made(things: readonly Thing[] = [cradle()]) {
-  const cubes = new CubesMesh(new Texture(), paint, 0)
+  const cubes = new CubesMesh(new Texture(), 0)
+  cubes.know(MATERIALS)
   const mesh = new ThingsMesh(new Texture(), paint, cubes)
   const [cradles, pods] = mesh.meshes.slice(-2) as [InstancedMesh, InstancedMesh]
   const deck = deckOf(things)
@@ -88,7 +90,18 @@ it('shows its cubes, two sides of four by two, those on top going first', () => 
   tick(2, [capsule({ state: 'unloads', material: 'coal', cubes: 9 })])
   expect(stacked(cubes)).toEqual(all.slice(0, 9))
   expect(all.slice(0, 8).every(([, , below]) => below === 0)).toBe(true)
-  expect(names[cubes.mesh.instanceColor?.getX(0) ?? -1]).toBe('cube-coal')
+  expect(cubes.mesh.instanceColor?.getX(0)).toBeCloseTo(new Color('#30333d').r)
+})
+it('has room for a larger hold, one more on each of its places, and shows no more than that', () => {
+  const { cubes, tick } = made()
+  const full = capsule({ state: 'unloads', material: 'coal', cubes: 24, hold: 24 })
+  tick(1, [full])
+  const all = stacked(cubes)
+  expect([all.length, new Set(all.map(String)).size, MOST_LADEN]).toEqual([24, 24, 24])
+  expect([0, 1, 2].map((layer) => all.filter(([, , below]) => below === layer).length)).toEqual([8, 8, 8])
+  expect(Math.max(...Array.from({ length: 24 }, (_, i) => place(cubes.mesh, i).y + CUBE / 2))).toBeCloseTo(STACK)
+  tick(2, [{ ...full, cubes: 40, hold: 40 }])
+  expect(cubes.mesh.count).toBe(24)
 })
 it('leaves its cradle and comes back with its cubes, and writes nothing once it is there or gone', () => {
   const { cubes, cradles, pods, tick } = made()

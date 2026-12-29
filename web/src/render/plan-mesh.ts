@@ -2,9 +2,13 @@ import { type Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, 
 import { type Cell, type Deck, type Mark, type Strip, THING_WIDE, type Way } from '../api/contract'
 import { differs } from '../api/deck'
 import type { Shape, Tool } from '../api/tools'
+import { STACK } from './capsules-mesh'
 import { CELL, high, placeOf, WALL } from './deck-mesh'
 import { themeColour } from './palette'
 import { THING } from './things-mesh'
+
+/** Over a thing, and over the cubes that a capsule may have. */
+const OVER = Math.max(THING, STACK)
 
 /** What is drawn on the deck while the builder is open. The same object until something changes. */
 export interface Plan {
@@ -149,7 +153,7 @@ class Squares {
     const side = CELL * this.#share
     const colour = this.#colours.get(name) ?? themeColour(name)
     this.#colours.set(name, colour)
-    this.mesh.setMatrixAt(this.mesh.count, this.#matrix.makeScale(side, 1, side).setPosition((x + 0.5) * CELL, (high(place) ? WALL : place === 'thing' ? THING : 0) + this.#lift, (z + 0.5) * CELL))
+    this.mesh.setMatrixAt(this.mesh.count, this.#matrix.makeScale(side, 1, side).setPosition((x + 0.5) * CELL, (high(place) ? WALL : place === 'thing' ? OVER : 0) + this.#lift, (z + 0.5) * CELL))
     this.mesh.setColorAt(this.mesh.count++, colour)
   }
 

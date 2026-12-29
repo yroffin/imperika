@@ -7,11 +7,11 @@ env_files = []
 [build]
 cmd = "go build -o bin/imperika ."
 entrypoint = ["bin/imperika", "serve", "--dir", "dev_data", "--http", "127.0.0.1:8090"]
-include_dir = ["internal", "migrations", "web"]
+include_dir = ["config", "internal", "migrations", "web"]
 include_file = ["main.go"]
 # Vite looks after the web app: here, only web/embed.go counts.
 exclude_dir = ["web/node_modules", "web/dist", "web/public", "web/src"]
-include_ext = ["go"]
+include_ext = ["go", "yaml"]
 exclude_regex = ["_test\\.go$"]
 delay = 200
 stop_on_error = true

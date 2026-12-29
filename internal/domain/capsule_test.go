@@ -37,7 +37,7 @@ func checkCapsules(t *testing.T, now World) {
 		if c.Search.Asked && (now.UnderWay() || now.Between() || !now.Keeps(c) && !c.Searches()) {
 			t.Fatalf("tick %d: it will never search: %+v", now.Tick, c)
 		}
-		if !now.Deck.whole(c.thing()) || c.Cubes < 0 || c.Cubes > CapsuleCubes || c.Away() && (c.Cubes != 0 || now.Tick >= c.Back()) || !c.Away() && (c.Cubes == 0) != (c.Of == "") {
+		if !now.Deck.whole(c.thing()) || c.Cubes < 0 || c.Cubes > c.Hold || c.Away() && (c.Cubes != 0 || now.Tick >= c.Back()) || !c.Away() && (c.Cubes == 0) != (c.Of == 0) {
 			t.Fatalf("tick %d: %+v", now.Tick, c)
 		}
 		if at.claimed(Trip{Printer: c.At, Side: AtCapsule}) > c.Cubes+1 {
@@ -105,7 +105,7 @@ func TestACapsuleNeedsItsPad(t *testing.T) {
 		t.Errorf("a pad beside the middle: %+v", refusal)
 	}
 	// The order is judged as the draft is.
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	target := sketched(t, deck, puts(aCapsule, aReserve)...)
 	if next, _ := orderMarks(world, target); len(next.Target.Things) != 0 {
 		t.Error("taken without its pad")
@@ -116,7 +116,7 @@ func TestACapsuleNeedsItsPad(t *testing.T) {
 }
 
 func TestACapsuleIsBuiltAndTakenAwayOnItsPad(t *testing.T) {
-	world, _ := NewWorld(7)
+	world, _ := newWorld(7)
 	target := sketched(t, world.Deck, puts(aReserve, aCapsule)...)
 	world, _ = orderMarks(world, target, aPad)
 	world, _, _ = finished(t, world, 2000)
@@ -134,7 +134,7 @@ func TestACapsuleIsBuiltAndTakenAwayOnItsPad(t *testing.T) {
 	if c := world.Capsules[0]; c.Turns != world.Tick || c.Back() != world.Tick+60 || c.Left != left {
 		t.Errorf("it does not turn back: %+v", c)
 	}
-	before := world.Stock[3] // of copper ore, the last of the two at planet b
+	before := world.Stock[CopperOre] // of copper ore, the last of the two at planet b
 	world, told := lived(t, world, 2000, func(w World) bool {
 		if !slices.Equal(w.Painted(), []Mark{aPad}) {
 			t.Fatalf("tick %d: the pad went", w.Tick)
@@ -145,7 +145,7 @@ func TestACapsuleIsBuiltAndTakenAwayOnItsPad(t *testing.T) {
 		return w.Deck.same(w.Target)
 	})
 	back := only(told, CapsuleBack)
-	if len(back) != 1 || back[0].Why != ByRecall || back[0].Cubes == 0 || back[0].Cubes == 16 || world.Stock[3] != before+back[0].Cubes {
+	if len(back) != 1 || back[0].Why != ByRecall || back[0].Cubes == 0 || back[0].Cubes == 16 || world.Stock[CopperOre] != before+back[0].Cubes {
 		t.Errorf("got %+v, stock %v", back, world.Stock)
 	}
 }
@@ -200,7 +200,7 @@ func TestWhatThePlanetsHold(t *testing.T) {
 		HD136352: {{IronOre, CopperOre}, {Coal, Lithium}, {Coal, Ice}},
 	} {
 		for i, p := range system.Planets() {
-			if got := system.Holds(p); !slices.Equal(got, want[i]) || !slices.IsSortedFunc(got, func(a, b Material) int { return slices.Index(Materials, a) - slices.Index(Materials, b) }) {
+			if got := lore.Holds(Site{system, p}); !slices.Equal(got, want[i]) || len(got) != 2 {
 				t.Errorf("%s %s: %v", system, p, got)
 			}
 		}
@@ -212,12 +212,12 @@ func TestWhatThePlanetsHold(t *testing.T) {
 		ice, lithium int
 		load         Material
 		want         Material
-	}{{5, 5, "", Ice}, {6, 5, "", Lithium}, {5, 6, "", Ice}, {5, 5, Ice, Lithium}, {4, 5, Ice, Ice}} {
+	}{{5, 5, 0, Ice}, {6, 5, 0, Lithium}, {5, 6, 0, Ice}, {5, 5, Ice, Lithium}, {4, 5, Ice, Ice}} {
 		w := world
 		w.Stock, w.Crew = kept(map[Material]int{Ice: c.ice, Lithium: c.lithium, Coal: 1}), slices.Clone(world.Crew)
 		w.Crew[20].Load = c.load
 		if got := w.gathers(); got != c.want {
-			t.Errorf("%+v: %s", c, got)
+			t.Errorf("%+v: %d", c, got)
 		}
 	}
 }
@@ -243,7 +243,7 @@ func TestATrip(t *testing.T) {
 		next, told := Step(world, Input{})
 		checkWorks(t, world, next)
 		if back := only(told, CapsuleBack); len(back) > 0 {
-			want := Event{Seq: back[0].Seq, Tick: 241, Kind: CapsuleBack, Why: ByTime, At: aCapsule.At, Planet: PlanetB, System: HD110067, Material: CopperOre, Cubes: 16}
+			want := Event{Seq: back[0].Seq, Tick: 241, Kind: CapsuleBack, Why: ByTime, At: aCapsule.At, Planet: PlanetB, System: HD110067, Material: "copper_ore", Cubes: 16}
 			if !reflect.DeepEqual(back, []Event{want}) {
 				t.Errorf("got %+v", back)
 			}
@@ -269,7 +269,7 @@ func TestATrip(t *testing.T) {
 	if len(sides) < 3 {
 		t.Errorf("from %d cells", len(sides))
 	}
-	world, told := lived(t, world, 400, func(w World) bool { return w.Stock[3] == 16 })
+	world, told := lived(t, world, 400, func(w World) bool { return w.Stock[CopperOre] == 16 })
 	if len(only(told, CapsuleBack)) != 0 {
 		t.Error("back before all was in the stock")
 	}
@@ -285,7 +285,7 @@ func TestATrip(t *testing.T) {
 
 // By itself, one never makes the ark wait: the last trip ends before the departure.
 func TestNoTripWithoutTheTimeForIt(t *testing.T) {
-	for wait, goes := range map[int64]bool{TripLasts + 1: true, TripLasts: false, 1: false} {
+	for wait, goes := range map[int64]bool{firstTrip + 1: true, firstTrip: false, 1: false} {
 		world := port(t, 1, aReserve, aCapsule)
 		world.Capsules[0] = CapsuleAt{At: aCapsule.At}
 		world.Tick = world.Departs() - wait - 1
@@ -423,7 +423,7 @@ func TestAPlayerStopsACapsule(t *testing.T) {
 		t.Fatalf("got %+v", told)
 	}
 	world, told = lived(t, world, 1000, func(w World) bool { return w.Tick == world.Tick+900 })
-	if back := only(told, CapsuleBack); len(back) != 1 || back[0].Cubes != 16 || world.Capsules[0] != (CapsuleAt{At: aCapsule.At, Stopped: true}) || world.Stock[3] != 16 {
+	if back := only(told, CapsuleBack); len(back) != 1 || back[0].Cubes != 16 || world.Capsules[0] != (CapsuleAt{At: aCapsule.At, Stopped: true}) || world.Stock[CopperOre] != 16 {
 		t.Errorf("it ends its trip, is emptied and stays: %+v, %+v", back, world.Capsules)
 	}
 	if world.Gathering(world.Capsules[0]) != Halted {
@@ -465,7 +465,7 @@ func TestACapsuleAwayNeedsAReserveToComeBackTo(t *testing.T) {
 func TestAnyTargetIsReachedWithCapsules(t *testing.T) {
 	seeds, all := []uint64{1, 2, 3, 4}, 0
 	for _, seed := range seeds {
-		world, _ := NewWorld(seed)
+		world, _ := newWorld(seed)
 		world.Stock = kept(map[Material]int{IronOre: 1000, Coal: 1000})
 		draw, refused, away, longest := lot(seed+90), 0, 0, 0
 		for tries := range 60 {
@@ -546,7 +546,14 @@ func chance(w World, draw func(int) int) (in Input) {
 		in.Orders = append(in.Orders, Order{Kind: []OrderKind{StopCapsule, FreeCapsule, FreeCapsule, SearchWorld, SearchWorld}[draw(5)], By: player, At: w.Capsules[draw(n)].At})
 	}
 	if n := len(w.Printers); n > 0 && draw(2) == 0 {
-		in.Orders = append(in.Orders, Order{Kind: SetRecipe, By: player, At: w.Printers[draw(n)].At, Recipe: append([]RecipeKind{""}, w.Software...)[draw(1+len(w.Software))]})
+		order := Order{Kind: SetRecipe, By: player, At: w.Printers[draw(n)].At, Recipe: RecipeKind(draw(len(lore.Recipes)))}
+		if draw(4) == 0 {
+			order.Kind = SetStudy
+		}
+		in.Orders = append(in.Orders, order)
+	}
+	if draw(4) == 0 {
+		in.Orders = append(in.Orders, Order{Kind: []OrderKind{ChooseGoal, ChooseGoal, ChooseGoal, DropGoal}[draw(4)], By: player, Technology: Technology(draw(len(lore.Technologies)))})
 	}
 	switch draw(16) {
 	case 0, 1, 2:
@@ -565,8 +572,8 @@ func chance(w World, draw func(int) int) (in Input) {
 	return in
 }
 
-// A year with orders drawn by chance: only recipes and capsules that come back change the number of cubes, see checkCubes, and none is
-// left behind, see checkCapsules.
+// A year with orders drawn by chance: only recipes, trials and capsules that come back change the number of cubes, see checkCubes, and none
+// is left behind, see checkCapsules.
 func TestAYearOfCapsules(t *testing.T) {
 	world := port(t, 1, aReserve, aPrinter, Thing{Printer, Cell{16, 10}, Starboard}, aCapsule, Thing{Capsule, Cell{8, 34}, NoWay})
 	draw, trips, short, told := lot(5), 0, 0, map[EventKind]int{}
@@ -584,9 +591,10 @@ func TestAYearOfCapsules(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d trips, %d cut short, stock %v, %d departures asked, %d jumps, %d searches, %v", trips, short, world.Stock, told[DepartureAsked], told[JumpEnded], told[SearchAsked], world.Software)
-	if trips < 100 || short < 10 || told[DepartureAsked] < 10 || told[JumpEnded] < 5 || world.Stock[2] < 100 || len(world.Software) != 5 || told[SoftwareFound] != 4 || told[SearchAsked] < 6 || len(world.Listed()) != 10 {
-		t.Error("hardly anything happened")
+	t.Logf("%d trips, %d cut short, stock %v, %d departures asked, %d jumps, %d searches, known %v, trials %v", trips, short, world.Stock, told[DepartureAsked], told[JumpEnded], told[SearchAsked], world.Known, world.Trials)
+	if trips < 100 || short < 10 || told[DepartureAsked] < 10 || told[JumpEnded] < 5 || world.Stock[Steel] < 100 || told[SoftwareFound] != 4 || told[SearchAsked] < 6 || len(world.Listed()) != 10 ||
+		told[TechnologyStudied] < 4 || len(world.Known) != 5+told[TechnologyStudied] || told[GoalChosen] < 20 || told[GoalDropped] < 5 || told[StudySet] < 20 || told[StudyDropped] < 20 {
+		t.Errorf("hardly anything happened: %v", told)
 	}
 }
 
@@ -596,7 +604,7 @@ func TestAWorldWithACapsuleAwayIsSavedWhole(t *testing.T) {
 	world, _ = live(world, 100, alone)
 	world, _ = Step(world, Input{Orders: []Order{leaveNow(world)}})
 	raw, _ := json.Marshal(world)
-	var read World
+	read := World{Lore: lore}
 	if err := json.Unmarshal(raw, &read); err != nil || !reflect.DeepEqual(read, world) || !read.Capsules[0].Away() || !read.Parting.Asked {
 		t.Fatalf("it is another one: %v", err)
 	}
@@ -610,7 +618,9 @@ func TestAWorldWithACapsuleAwayIsSavedWhole(t *testing.T) {
 	}
 }
 
-func BenchmarkCapsules(b *testing.B) {
+// crowded is a world with 10 printers and 10 capsules, all at work, and enough of all in the stock.
+func crowded(b *testing.B) World {
+	b.Helper()
 	things := []Thing{{Reserve, Cell{38, 21}, NoWay}}
 	for i := range 10 {
 		things = append(things, Thing{Printer, Cell{[]int{12, 20, 28, 44, 52}[i%5], []int{14, 30}[i/5]}, Bow})
@@ -618,7 +628,7 @@ func BenchmarkCapsules(b *testing.B) {
 	for i := range 10 {
 		things = append(things, Thing{Capsule, Cell{[]int{15, 23, 31, 44, 52}[i%5], []int{6, 38}[i/5]}, NoWay})
 	}
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	plan, _, refusal, err := world.Deck.Sketch(nil, puts(things...))
 	if err != nil || refusal.Why != "" {
 		b.Fatal(err, refusal)
@@ -632,26 +642,48 @@ func BenchmarkCapsules(b *testing.B) {
 	}
 	// All the recipes are followed, by two printers each, and nothing lacks.
 	world = informed(world)
-	world.Stock = make([]int, len(Materials))
+	world.Stock = make(Stock, len(lore.Materials))
 	for i := range world.Stock {
 		world.Stock[i] = 1 << 30
 	}
 	world, _ = Step(world, Input{})
-	var at []Cell
-	for _, p := range world.Printers {
-		at = append(at, p.At)
-	}
 	var in Input
-	for i, c := range at {
-		in.Orders = append(in.Orders, sets(RecipeKinds[i%len(RecipeKinds)], c).Orders...)
+	for i, p := range world.Printers {
+		in.Orders = append(in.Orders, sets(RecipeKind(1+i%5), p.At).Orders...)
 	}
 	world, _ = Step(world, in)
+	return world
+}
+
+func benchmark(b *testing.B, world World) {
 	world, _ = live(world, 1000, alone)
-	trips, start := 0, world.Tick
+	trips, trials, start := 0, world.Made(world.Goal), world.Tick
 	for b.Loop() {
 		var told []Event
 		world, told = Step(world, Input{})
 		trips += len(only(told, CapsuleBack))
 	}
-	b.ReportMetric(float64(trips)/float64(world.Tick-start)*TicksPerDay, "trips/day")
+	days := float64(world.Tick-start) / TicksPerDay
+	b.ReportMetric(float64(trips)/days, "trips/day")
+	b.ReportMetric(float64(world.Made(world.Goal)-trials)/days, "trials/day")
+}
+
+func BenchmarkCapsules(b *testing.B) { benchmark(b, crowded(b)) }
+
+// The worst that the file allows: five printers study without end, and all the rest is known, so capsules bring 24 cubes and recipes are short.
+func BenchmarkStudies(b *testing.B) {
+	from := written()
+	from.Technologies[PowerWorks-1].Study.Trials = 1 << 40
+	endless, err := NewLore(from, "endless")
+	if err != nil {
+		b.Fatal(err)
+	}
+	world := learned(crowded(b), Tools, Hold, FastPrinting, ElectricCapsules, QuickRecharge)
+	world.Lore = endless
+	in := Input{Orders: []Order{{Kind: ChooseGoal, By: player, Technology: PowerWorks}}}
+	for _, p := range world.Printers[5:] {
+		in.Orders = append(in.Orders, Order{Kind: SetStudy, By: player, At: p.At})
+	}
+	world, _ = Step(world, in)
+	benchmark(b, world)
 }

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"math/bits"
 	"slices"
 	"sync"
 )
@@ -29,7 +30,8 @@ type ground struct {
 // It is only there to be faster, no life depends on it.
 var grounds sync.Pool
 
-type reached struct{ cell, from int32 }
+// reached is a cell to look at, by its number, the one it is reached from, and its place on the grid, as finding it again would be slow.
+type reached struct{ cell, from, x, z int32 }
 
 // The number of a cell is neither: the first ones are the edge.
 const closed, unknown = 0, -1
@@ -96,7 +98,7 @@ func (g *ground) path(from, to Cell, taken []Cell) []Cell {
 		return nil
 	}
 	// The search spreads from the end, so that each cell knows the next one of the way.
-	row, next, changed := g.row, g.next, g.changed[:0]
+	row, next, changed := int32(g.row), g.next, g.changed[:0]
 	for _, cell := range taken {
 		if at := g.number(cell); next[at] == unknown {
 			next[at] = closed
@@ -113,8 +115,8 @@ func (g *ground) path(from, to Cell, taken []Cell) []Cell {
 	}
 	// A step towards the start makes the whole way no longer than hoped, a step away makes it 2 longer: what is hoped
 	// for is looked at first, then what is 2 longer, and so on (A*).
-	hoped, longer := append(g.hoped[:0], reached{end, end}), g.longer[:0]
-	startX, startZ := int(start)%row, int(start)/row
+	hoped, longer := append(g.hoped[:0], reached{end, end, end % row, end / row}), g.longer[:0]
+	startX, startZ := start%row, start/row
 	for next[start] == unknown && len(hoped)+len(longer) > 0 {
 		if len(hoped) == 0 {
 			hoped, longer = longer, hoped
@@ -126,33 +128,33 @@ func (g *ground) path(from, to Cell, taken []Cell) []Cell {
 		}
 		next[last.cell] = last.from
 		changed = append(changed, last.cell)
-		x, z := int(last.cell)%row, int(last.cell)/row
+		x, z := last.x, last.z
 		if cell := last.cell + 1; next[cell] == unknown {
 			if x < startX {
-				hoped = append(hoped, reached{cell, last.cell})
+				hoped = append(hoped, reached{cell, last.cell, x + 1, z})
 			} else {
-				longer = append(longer, reached{cell, last.cell})
+				longer = append(longer, reached{cell, last.cell, x + 1, z})
 			}
 		}
 		if cell := last.cell - 1; next[cell] == unknown {
 			if x > startX {
-				hoped = append(hoped, reached{cell, last.cell})
+				hoped = append(hoped, reached{cell, last.cell, x - 1, z})
 			} else {
-				longer = append(longer, reached{cell, last.cell})
+				longer = append(longer, reached{cell, last.cell, x - 1, z})
 			}
 		}
-		if cell := last.cell + int32(row); next[cell] == unknown {
+		if cell := last.cell + row; next[cell] == unknown {
 			if z < startZ {
-				hoped = append(hoped, reached{cell, last.cell})
+				hoped = append(hoped, reached{cell, last.cell, x, z + 1})
 			} else {
-				longer = append(longer, reached{cell, last.cell})
+				longer = append(longer, reached{cell, last.cell, x, z + 1})
 			}
 		}
-		if cell := last.cell - int32(row); next[cell] == unknown {
+		if cell := last.cell - row; next[cell] == unknown {
 			if z > startZ {
-				hoped = append(hoped, reached{cell, last.cell})
+				hoped = append(hoped, reached{cell, last.cell, x, z - 1})
 			} else {
-				longer = append(longer, reached{cell, last.cell})
+				longer = append(longer, reached{cell, last.cell, x, z - 1})
 			}
 		}
 	}
@@ -204,43 +206,88 @@ func (g *ground) shut(from, other int32) bool {
 }
 
 // nearest gives the number of the first of some cells by the steps to walk, -1 when there is no way to any. Of those as near,
-// it is the first given. All the cells at the same distance are reached at once, by whole words: it is several times faster
-// than one by one.
+// it is the first given.
 func (g *ground) nearest(from Cell, cells []Cell) int {
-	clear(g.before)
-	clear(g.front)
-	clear(g.after)
 	clear(g.asked)
 	for _, c := range cells {
 		at, bit := g.bit(c)
 		g.asked[at] |= bit
 	}
-	at, bit := g.bit(from)
-	g.front[at] = bit
-	found := bit & g.asked[at]
-	low, high := from.Z+1, from.Z+1 // the rows reached
-	for found == 0 {
-		low, high = max(low-1, 1), min(high+1, len(g.bits)/g.words-2)
-		var some uint64
-		for i := low * g.words; i < (high+1)*g.words; i++ {
-			// The edge around the grid is closed: what goes past the end of a row is never floor.
-			here := g.front[i]
-			next := here<<1 | here>>1 | g.front[i-1]>>63 | g.front[i+1]<<63 | g.front[i-g.words] | g.front[i+g.words]
-			// On a grid, a step leads one further or one back, never as far: only the last ones reached before are left out.
-			next &= g.bits[i] &^ g.before[i]
-			g.after[i] = next
-			some |= next
-			found |= next & g.asked[i]
+	if !g.spread(from, func(low, high int) bool {
+		var found uint64
+		for i := low; i < high; i++ {
+			found |= g.front[i] & g.asked[i]
 		}
-		if some == 0 {
-			return -1
-		}
-		g.before, g.front, g.after = g.front, g.after, g.before
+		return found != 0
+	}) {
+		return -1
 	}
 	return slices.IndexFunc(cells, func(c Cell) bool {
 		at, bit := g.bit(c)
 		return g.front[at]&bit != 0
 	})
+}
+
+// nearestFit gives the first cell that fits by the steps to walk. Of those as near, it is the first one row by row.
+func (g *ground) nearestFit(from Cell, fits func(Cell) bool) (fit Cell, some bool) {
+	some = g.spread(from, func(low, high int) bool {
+		for i := low; i < high; i++ {
+			for left := g.front[i]; left != 0; left &= left - 1 {
+				fit = Cell{i%g.words*64 + bits.TrailingZeros64(left) - 1, i/g.words - 1}
+				if fits(fit) {
+					return true
+				}
+			}
+		}
+		return false
+	})
+	return fit, some
+}
+
+// spread reaches the cells a step further each time, all those at the same distance at once, by whole words: it is several times faster
+// than one by one. They are in front, between two words, until enough says to stop. It is false when none is left.
+func (g *ground) spread(from Cell, enough func(low, high int) bool) bool {
+	clear(g.before)
+	clear(g.front)
+	clear(g.after)
+	at, bit := g.bit(from)
+	g.front[at] = bit
+	low, high := from.Z+1, from.Z+1 // the rows reached
+	for !enough(low*g.words, (high+1)*g.words) {
+		low, high = max(low-1, 1), min(high+1, len(g.bits)/g.words-2)
+		if !g.further(low*g.words, (high+1)*g.words) {
+			return false
+		}
+		g.before, g.front, g.after = g.front, g.after, g.before
+	}
+	return true
+}
+
+// further makes a step, from front to after. It is false when nothing more is reached.
+func (g *ground) further(low, high int) bool {
+	var some uint64
+	// The edge around the grid is closed: what goes past the end of a row is never floor. On a grid, a step leads one further or one
+	// back, never as far: only the last ones reached before are left out.
+	if g.words == 2 { // as our decks: without a look at each bound, it is twice as fast
+		size := high - low
+		front, above, below := g.front[low:][:size], g.front[low-2:][:size], g.front[low+2:][:size]
+		floor, before, after := g.bits[low:][:size], g.before[low:][:size], g.after[low:][:size]
+		for i := 0; i+1 < len(front) && i+1 < len(above) && i+1 < len(below) && i+1 < len(floor) && i+1 < len(before) && i+1 < len(after); i += 2 {
+			a, b := front[i], front[i+1]
+			nextA := (a<<1 | a>>1 | b<<63 | above[i] | below[i]) & floor[i] &^ before[i]
+			nextB := (b<<1 | b>>1 | a>>63 | above[i+1] | below[i+1]) & floor[i+1] &^ before[i+1]
+			after[i], after[i+1] = nextA, nextB
+			some |= nextA | nextB
+		}
+		return some != 0
+	}
+	for i := low; i < high; i++ {
+		here := g.front[i]
+		next := (here<<1 | here>>1 | g.front[i-1]>>63 | g.front[i+1]<<63 | g.front[i-g.words] | g.front[i+g.words]) & g.bits[i] &^ g.before[i]
+		g.after[i] = next
+		some |= next
+	}
+	return some != 0
 }
 
 // paths is the ground of the deck as it is now, made when first asked for.

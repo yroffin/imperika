@@ -3,7 +3,6 @@ package pocketbase
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -29,7 +28,8 @@ const (
 	//   11: things on the deck, and a stock; without the fields of the printers and of the cubes, there is none
 	//   12: capsules; without the fields of the capsules and of a departure that waits for them, there is none
 	//   13: more materials, software, and capsules that search
-	format = 13
+	//   14: technologies in place of the software, a goal and trials, a stock by the ids of the materials, and trips that keep their numbers
+	format = 14
 	// longestJournal is the number of events kept, the oldest go first. The choices, of a room, of a work or of a cube, have as many
 	// for themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000
@@ -40,7 +40,11 @@ const (
 
 // Store implements domain.Store. The world saved is a copy: changing it in the admin UI while the server runs does
 // nothing, the living one is in memory (ADR 0001).
-type Store struct{ App core.App }
+type Store struct {
+	App core.App
+	// Lore is what the world saved is read with: it holds the ids of the file, not the ranks.
+	Lore *domain.Lore
+}
 
 // Load implements domain.Store.
 func (s Store) Load(context.Context) (domain.Saved, bool, error) {
@@ -56,8 +60,9 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 	if found < 1 || found > format {
 		return domain.Saved{}, false, fmt.Errorf("the world has format %d, this server reads up to %d", found, format)
 	}
-	var saved domain.Saved
-	if err := record.UnmarshalJSONField("state", &saved.World); err != nil {
+	saved := domain.Saved{World: domain.World{Lore: s.Lore}}
+	state := []byte(record.GetString("state"))
+	if err := decode(state, s.Lore, &saved.World); err != nil {
 		return saved, false, fmt.Errorf("read the world: %w", err)
 	}
 	if found < 9 {
@@ -82,10 +87,29 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 	}
 	if found < 11 {
 		saved.World.Deck.Things, saved.World.Target.Things = []domain.Thing{}, []domain.Thing{} // nobody could place any
-		saved.World.Stock = domain.FirstStock()
+		saved.World.Stock = s.Lore.FirstStock()
 	}
-	if found < 13 {
+	if found < 14 {
+		for i := range saved.World.Capsules {
+			if c := &saved.World.Capsules[i]; c.Away() {
+				c.Way, c.Hold = 60, 16 // the only ones there were
+			} else if c.Cubes > 0 {
+				c.Hold = 16
+			}
+		}
+	}
+	switch {
+	case found < 13:
 		saved.World = domain.Equip(saved.World)
+	case found < 14:
+		// A software had the id of its technology.
+		var old struct {
+			Software []domain.Technology `json:"software"`
+		}
+		if err := decode(state, s.Lore, &old); err != nil {
+			return saved, false, fmt.Errorf("read the software: %w", err)
+		}
+		saved.World.Known = old.Software
 	}
 	// Kept as text: a date field of PocketBase is cut to the millisecond.
 	saved.At, err = time.Parse(time.RFC3339Nano, record.GetString("reached"))
@@ -94,7 +118,7 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 
 // Save implements domain.Store.
 func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event) error {
-	state, err := json.Marshal(saved.World)
+	state, err := encode(saved.World)
 	if err != nil {
 		return err
 	}
@@ -130,10 +154,12 @@ func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event
 			line.Set("system", string(e.System))
 			line.Set("speed", string(e.Speed))
 			line.Set("cells", e.Cells)
-			line.Set("recipe", string(e.Recipe))
-			line.Set("material", string(e.Material))
+			line.Set("recipe", e.Recipe)
+			line.Set("material", e.Material)
 			line.Set("cubes", e.Cubes)
-			line.Set("software", string(e.Software))
+			line.Set("software", e.Software)
+			line.Set("technology", e.Technology)
+			line.Set("file", e.File)
 			if e.Kind.AboutThing() {
 				line.Set("at", e.At)
 			}
@@ -191,8 +217,8 @@ func (s Store) Events(_ context.Context, before int64, limit int, withChoices bo
 			Why: domain.Cause(r.GetString("why")), By: r.GetString("author"),
 			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Place(r.GetString("room")),
 			Planet: domain.Planet(r.GetString("planet")), System: domain.System(r.GetString("system")), Speed: domain.Speed(r.GetString("speed")), Cells: r.GetInt("cells"),
-			Recipe: domain.RecipeKind(r.GetString("recipe")), Material: domain.Material(r.GetString("material")), Cubes: r.GetInt("cubes"),
-			Software: domain.RecipeKind(r.GetString("software"))}
+			Recipe: r.GetString("recipe"), Material: r.GetString("material"), Cubes: r.GetInt("cubes"),
+			Software: r.GetString("software"), Technology: r.GetString("technology"), File: r.GetString("file")}
 		if events[i].Planet != "" && events[i].System == "" {
 			events[i].System = domain.HD110067 // written when there was only one
 		}

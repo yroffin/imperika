@@ -169,7 +169,7 @@ type DecisionRequest struct {
 	Kind domain.OrderKind `json:"kind"`
 	// Planet is the one to go to, null to take the choice back.
 	Planet *domain.Planet `json:"planet"`
-	// Stop is the one of SeenCourse. Not used for a speed, the works, a recipe nor a capsule.
+	// Stop is the one of SeenCourse. Not used for a speed, the works, a recipe, a capsule nor a goal.
 	Stop int64 `json:"stop"`
 	// Speed is null for all but a speed.
 	Speed *domain.Speed `json:"speed"`
@@ -179,9 +179,11 @@ type DecisionRequest struct {
 	Target *domain.Deck `json:"target"`
 	// Marks are all those wanted on it. Not used for the rest.
 	Marks []domain.Mark `json:"marks"`
-	// At is the corner of the printer or of the capsule, null for the rest. Recipe is the one wanted, null for none and for the rest.
-	At     *domain.Cell       `json:"at"`
-	Recipe *domain.RecipeKind `json:"recipe"`
+	// At is the corner of the printer or of the capsule, null for the rest. Recipe is the id of the one wanted, null for none and for the rest.
+	At     *domain.Cell `json:"at"`
+	Recipe *string      `json:"recipe"`
+	// Technology is the id of the one to work towards, null for all but a goal chosen.
+	Technology *string `json:"technology"`
 }
 
 func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
@@ -206,7 +208,10 @@ func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
 		order.At = *body.At
 	}
 	if body.Recipe != nil {
-		order.Recipe = *body.Recipe
+		order.Recipe = a.World.Lore().Recipe(*body.Recipe)
+	}
+	if body.Technology != nil {
+		order.Technology = a.World.Lore().Technology(*body.Technology)
 	}
 	accept(w, a.World.Decide(order))
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { SeenCapsule, SeenCourse, SeenJump, SeenRefusal, SeenSpeed } from './api/contract'
+import type { NumberName, SeenCapsule, SeenCourse, SeenJump, SeenRefusal, SeenSpeed } from './api/contract'
 import { t } from './i18n'
 
 it('tells the time aboard', () => {
@@ -30,7 +30,7 @@ it('tells who goes where', () => {
   expect(t.admin.told({ kind: 'morale_low', choice: null, who: { name: 'Anouk', robot: 0 }, planet: null, system: null, speed: null, cells: null })).toBe('Anouk perd le moral')
   expect(t.admin.told({ kind: 'morale_back', choice: null, who: { name: 'Anouk', robot: 0 }, planet: null, system: null, speed: null, cells: null })).toBe('Anouk reprend le moral')
   expect(t.name({ name: 'Anouk', robot: 0 })).toBe('Anouk')
-  expect((['stays', 'walks', 'eats', 'sleeps', 'works'] as const).map((doing) => t.crew.activity({ doing, thing: null, load: null }))).toEqual(['Reste sur place', 'Marche', 'Mange', 'Dort', 'Travaille'])
+  expect((['stays', 'walks', 'eats', 'sleeps', 'works'] as const).map((doing) => t.crew.activity({ doing, thing: null }, null))).toEqual(['Reste sur place', 'Marche', 'Mange', 'Dort', 'Travaille'])
   expect(t.crew.points(62)).toBe('62 / 100')
   expect([t.crew.kind({ name: 'Anouk', robot: 0 }), t.crew.kind({ name: '', robot: 3 })]).toEqual(['Humain', 'Robot'])
   expect(t.crew.place('corridor')).toBe('Couloir')
@@ -109,12 +109,12 @@ it('tells the works', () => {
   expect(t.admin.told({ ...event, kind: 'room_chosen', choice: { who: { name: 'Anouk', robot: 0 }, room: 'common' } })).toBe('Anouk choisit la salle commune')
 })
 it('tells the printers, and who carries', () => {
-  const event = { choice: null, who: null, planet: null, system: null, speed: null, cells: null, recipe: 'steel' } as const
+  const event = { choice: null, who: null, planet: null, system: null, speed: null, cells: null, recipe: 'Acier' } as const
   expect((['recipe_set', 'recipe_dropped', 'printer_began', 'printer_stopped'] as const).map((kind) => t.admin.told({ ...event, kind }))).toEqual([
     'Recette choisie : acier', 'Recette retirée : acier', 'Une imprimante se met en route : acier', 'Une imprimante s’est arrêtée',
   ])
   expect(t.admin.told({ ...event, recipe: null, kind: 'carrying_taken', who: { name: '', robot: 7 } })).toBe('Robot 7 va transporter')
-  expect(t.admin.cause({ why: 'lack', by: '', material: 'coal' })).toBe('il manque du charbon')
+  expect(t.admin.cause({ why: 'lack', by: '', material: 'Charbon' })).toBe('il manque un cube : charbon')
   expect(t.admin.cause({ why: 'full', by: '', material: null })).toBe('la sortie est pleine')
   expect(t.admin.cause({ why: 'printing', by: '' })).toBe('l’impression')
 })
@@ -127,43 +127,63 @@ it('tells what a capsule does, or why it waits', () => {
   expect(t.capsule.then({ state: 'loads', stopped: true, held: false, search: 'none', searching: false })).toBe('Elle ne repartira pas ensuite.')
   expect(t.capsule.then({ state: 'loads', stopped: false, held: true, search: 'leaving', searching: false })).toBe('Elle sera ensuite vidée et démontée.')
   expect([t.capsule.then({ state: 'stopped', stopped: true, held: false, search: 'none', searching: false }), t.capsule.then({ state: 'goes', stopped: false, held: false, search: 'none', searching: false })]).toEqual(['', ''])
-  expect(t.capsule.cubes(7)).toBe('7 / 16')
+  expect([t.capsule.cubes({ cubes: 7, hold: 16 }), t.capsule.cubes({ cubes: 24, hold: 24 })]).toEqual(['7 / 16', '24 / 24'])
 })
 it('tells the capsules in the journal', () => {
   const event = { choice: null, who: null, planet: null, system: null, speed: null, cells: null } as const
   const back = { ...event, kind: 'capsule_back', planet: 'c', system: 'hd110067' } as const
-  expect(t.admin.told({ ...back, material: 'coal', cubes: 16 })).toBe('Une capsule revient de HD 110067 c : 16 cubes, charbon')
+  expect(t.admin.told({ ...back, material: 'Charbon', cubes: 16 })).toBe('Une capsule revient de HD 110067 c : 16 cubes, charbon')
   expect(t.admin.told({ ...back, material: null, cubes: 0 })).toBe('Une capsule revient de HD 110067 c : 0 cube')
   expect(t.admin.told({ ...event, kind: 'departure_asked', planet: 'c', system: 'hd110067' })).toBe('Départ demandé vers HD 110067 c')
   expect((['capsule_stopped', 'capsule_freed'] as const).map((kind) => t.admin.told({ ...event, kind }))).toEqual(['Une capsule est arrêtée', 'Une capsule peut repartir'])
-  expect(t.admin.cause({ why: 'recall', by: '', material: 'coal' })).toBe('rappel avant la fin') // the material is not a lack
+  expect(t.admin.cause({ why: 'recall', by: '', material: 'Charbon' })).toBe('rappel avant la fin') // the material is not a lack
   expect(t.admin.cause({ why: 'gathering', by: '' })).toBe('la récolte')
 })
 it('tells the searches in the journal', () => {
   const event = { choice: null, who: null, planet: 'd', system: 'hd110067', speed: null, cells: null } as const
   expect(t.admin.told({ ...event, kind: 'search_asked' })).toBe('Fouille demandée sur HD 110067 d')
-  expect(t.admin.told({ ...event, kind: 'software_found', software: 'battery' })).toBe('Logiciel trouvé sur HD 110067 d : batterie au lithium')
-  expect(t.admin.cause({ why: 'lack', by: '', material: 'ice' })).toBe('il manque de la glace')
+  expect(t.admin.told({ ...event, kind: 'software_found', software: 'Batterie au lithium' })).toBe('Logiciel trouvé sur HD 110067 d : batterie au lithium')
 })
 it('tells what a robot carries, and where to', () => {
-  const free = { doing: 'walks', thing: null, load: null, room: null, site: null } as const
-  expect(t.crew.activity({ ...free, thing: 'reserve' })).toBe('Transporte') // on its way to a cube
-  expect(t.crew.activity({ ...free, doing: 'carries', thing: 'reserve' })).toBe('Transporte')
-  expect(t.crew.activity({ ...free, thing: 'printer', load: 'coal' })).toBe('Transporte : charbon')
-  expect(t.crew.activity({ ...free, doing: 'stays', load: 'iron_ore' })).toBe('Transporte : minerai de fer') // no reserve for now: it waits with it
+  const free = { doing: 'walks', thing: null, room: null, site: null } as const
+  expect(t.crew.activity({ ...free, thing: 'reserve' }, null)).toBe('Transporte') // on its way to a cube
+  expect(t.crew.activity({ ...free, doing: 'carries', thing: 'reserve' }, null)).toBe('Transporte')
+  expect(t.crew.activity({ ...free, thing: 'printer' }, 'Charbon')).toBe('Transporte : charbon')
+  expect(t.crew.activity({ ...free, doing: 'stays' }, 'Minerai de fer')).toBe('Transporte : minerai de fer') // no reserve for now: it waits with it
   const to = [{ thing: 'reserve' }, { thing: 'printer' }, { room: 'greenhouse' }, { site: { x: 1, z: 1 } }, {}] as const
   expect(to.map((where) => t.crew.destination({ ...free, ...where }))).toEqual(['Réserve', 'Imprimante', 'Serre', 'Chantier', ''])
 })
 it('tells what a printer does, or why it waits', () => {
-  const still = { lacks: null, left: null, held: false } as const
-  expect(t.printer.state({ ...still, state: 'works', left: 12 })).toBe('Imprime, encore 12 s')
-  expect(t.printer.state({ ...still, state: 'works', left: 12, held: true })).toBe('Imprime, encore 12 s, puis se vide avant d’être démontée')
-  expect(t.printer.state({ ...still, state: 'none' })).toBe('Sans recette')
-  expect((['iron_ore', 'coal'] as const).map((lacks) => t.printer.state({ ...still, state: 'lacks', lacks }))).toEqual(['Attend : il manque du minerai de fer', 'Attend : il manque du charbon'])
-  expect(t.printer.state({ ...still, state: 'full' })).toBe('Attend : la sortie est pleine')
-  expect(t.printer.state({ ...still, state: 'leaving', held: true })).toBe('Se vide avant d’être démontée')
-  expect(t.printer.makes({ kind: 'steel', takes: ['iron_ore', 'coal'], gives: 'steel', lasts: 30 })).toBe('Acier : 1 minerai de fer et 1 charbon, 30 s')
+  const still = { trial: false, left: null, held: false } as const
+  expect(t.printer.state({ ...still, state: 'works', left: 12 }, null)).toBe('Imprime, encore 12 s')
+  expect(t.printer.state({ ...still, state: 'works', left: 12, trial: true }, null)).toBe('Fait un essai, encore 12 s')
+  expect(t.printer.state({ ...still, state: 'works', left: 12, held: true }, null)).toBe('Imprime, encore 12 s, puis se vide avant d’être démontée')
+  expect(t.printer.state({ ...still, state: 'none' }, null)).toBe('Sans recette')
+  expect(['Minerai de fer', 'Charbon'].map((lacks) => t.printer.state({ ...still, state: 'lacks' }, lacks))).toEqual(['Attend un cube : minerai de fer', 'Attend un cube : charbon'])
+  expect(t.printer.state({ ...still, state: 'full' }, null)).toBe('Attend : la sortie est pleine')
+  expect(t.printer.state({ ...still, state: 'leaving', held: true }, null)).toBe('Se vide avant d’être démontée')
+  expect((['no_goal', 'no_software', 'last_trials'] as const).map((state) => t.printer.state({ ...still, state }, null))).toEqual([
+    'Attend un objectif, à choisir dans les technologies', 'Attend un logiciel, à trouver sur un monde oublié', 'Attend : les derniers essais se font sur d’autres imprimantes',
+  ])
+  expect(t.printer.makes({ name: 'Acier', lasts: 30 }, ['Minerai de fer', 'Charbon'])).toBe('Acier : 1 minerai de fer et 1 charbon, 30 s')
   expect(t.printer.cubes(3)).toBe('3 / 4')
+})
+it('tells the study in the journal', () => {
+  const event = { choice: null, who: null, planet: null, system: null, speed: null, cells: null, technology: 'Outillage' } as const
+  expect((['goal_chosen', 'goal_dropped', 'technology_studied', 'printer_began', 'printer_stopped'] as const).map((kind) => t.admin.told({ ...event, kind }))).toEqual([
+    'Objectif choisi : outillage', 'Objectif abandonné : outillage', 'Technologie étudiée : outillage', 'Une imprimante se met en route : étude, outillage', 'Une imprimante s’est arrêtée : étude, outillage',
+  ])
+  expect((['study_set', 'study_dropped'] as const).map((kind) => t.admin.told({ ...event, technology: null, kind }))).toEqual(['Une imprimante va étudier', 'Une imprimante n’étudie plus'])
+  expect(t.admin.told({ ...event, technology: null, kind: 'technologies_changed', file: '0123456789ab' })).toBe('Nouveau fichier des technologies : 0123456789ab')
+  expect((['study', 'software', 'file'] as const).map((why) => t.admin.cause({ why, by: '' }))).toEqual(['l’étude', 'il manque un logiciel, à trouver sur un monde oublié', 'le serveur a démarré avec un autre fichier'])
+})
+it('tells the six numbers that technologies change, before and after, in real time', () => {
+  const change = (number: NumberName, before: number, after: number) => t.technologies.change({ number, before, after })
+  expect([change('wall_make_minutes', 30, 20), change('wall_away_minutes', 15, 10), change('capsule_cubes', 16, 24), change('capsule_way_minutes', 60, 30), change('recipe_speed_percent', 100, 150), change('jump_rest_hours', 12, 6)]).toEqual([
+    'Construire une cellule de mur, de porte ou d’équipement : 20 s au lieu de 30 s', 'Retirer une cellule de mur, de porte ou d’équipement : 10 s au lieu de 15 s', 'Cubes par trajet d’une capsule : 24 au lieu de 16',
+    'Aller d’une capsule, et autant au retour : 30 s au lieu de 1 min 00', 'Vitesse des recettes : 150 % au lieu de 100 %', 'Repos des moteurs après un saut : 6 min 00 au lieu de 12 min 00',
+  ])
+  expect(change('capsule_cubes', 24, 24)).toBe('Cubes par trajet d’une capsule : 24, sans changement')
 })
 it('tells the tools, and why a plan is refused', () => {
   expect((['dormitory', 'greenhouse', 'infirmary', 'engines', 'common', 'brig', 'corridor'] as const).map(t.builder.tool)).toEqual(['Dortoir', 'Serre', 'Infirmerie', 'Moteurs', 'Salle commune', 'Prison', 'Effacer'])

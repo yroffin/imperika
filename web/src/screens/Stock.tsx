@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
-import type { SeenStock } from '../api/contract'
+import type { KnownLore, SeenStock } from '../api/contract'
 import { t } from '../i18n'
+import { Matter } from './Matter'
 
 /** Where the cubes are, a line for each material. The server counts them. */
-export function StockTable({ stock }: { stock: readonly SeenStock[] }) {
+export function StockTable({ stock, lore }: { stock: readonly SeenStock[]; lore: KnownLore | null }) {
   return (
     <table className="stock">
       <thead>
@@ -12,7 +13,7 @@ export function StockTable({ stock }: { stock: readonly SeenStock[] }) {
       <tbody>
         {stock.map((line) => (
           <tr key={line.material}>
-            <th scope="row"><span className="matter"><span className="swatch" style={{ background: `var(--color-cube-${line.material})` }} />{t.material(line.material)}</span></th>
+            <th scope="row"><Matter lore={lore} of={line.material} /></th>
             {([line.stock, line.printers, line.capsules, line.robots, line.total] as const).map((cubes, i) => <td key={i} className="figures">{t.stock.cubes(cubes)}</td>)}
           </tr>
         ))}
@@ -22,7 +23,7 @@ export function StockTable({ stock }: { stock: readonly SeenStock[] }) {
 }
 
 /** The stock of the ark, with a reserve aboard or not. */
-export function Stock({ stock, onClose }: { stock: readonly SeenStock[]; onClose: () => void }) {
+export function Stock({ stock, lore, onClose }: { stock: readonly SeenStock[]; lore: KnownLore | null; onClose: () => void }) {
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
   return (
@@ -31,7 +32,7 @@ export function Stock({ stock, onClose }: { stock: readonly SeenStock[]; onClose
         <h2>{t.stock.title}</h2>
         <button type="button" onClick={onClose}>{t.stock.close}</button>
       </header>
-      <StockTable stock={stock} />
+      <StockTable stock={stock} lore={lore} />
     </section>
   )
 }

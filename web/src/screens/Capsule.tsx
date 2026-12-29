@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
-import type { DecisionRequest, SeenCapsule, System } from '../api/contract'
+import type { DecisionRequest, KnownLore, SeenCapsule, System } from '../api/contract'
 import { t } from '../i18n'
+import { Matter } from './Matter'
 
 /** What a capsule does and brings, and whether it goes again: a choice shows once the server has it (ADR 0034). */
-export function Capsule({ capsule, system, onClose, onRefused }: {
+export function Capsule({ capsule, lore, system, onClose, onRefused }: {
   capsule: SeenCapsule
+  lore: KnownLore | null
   /** The one the ark is in, null during a jump. */
   system: System | null
   onClose: () => void
@@ -18,7 +20,7 @@ export function Capsule({ capsule, system, onClose, onRefused }: {
     decide(kind, { at: capsule.at })
       .then(() => setFailed(false), (error: unknown) => (isRefused(error) ? onRefused() : setFailed(true)))
   }
-  const { planet, material, cubes, search } = capsule
+  const { planet, material, search } = capsule
   return (
     <section ref={panel} className="panel sheet" tabIndex={-1} aria-label={t.capsule.title}>
       <header>
@@ -30,7 +32,7 @@ export function Capsule({ capsule, system, onClose, onRefused }: {
       {planet && system && <p><span className="matter"><span className="ball" style={{ background: `var(--color-planet-${system}-${planet})` }} />{t.planet(system, planet)}</span></p>}
       <h3>{t.capsule.brings}</h3>
       {material
-        ? <ul className="cubes"><li className="matter"><span className="swatch" style={{ background: `var(--color-cube-${material})` }} />{t.material(material)}<span className="figures">{t.capsule.cubes(cubes)}</span></li></ul>
+        ? <ul className="cubes"><li><Matter lore={lore} of={material}><span className="figures">{t.capsule.cubes(capsule)}</span></Matter></li></ul>
         : <p className="quiet">{t.capsule.empty}</p>}
       <div className="actions">
         <button type="button" disabled={capsule.held} onClick={() => send(capsule.stopped ? 'free_capsule' : 'stop_capsule')}>{capsule.stopped ? t.capsule.free : t.capsule.stop}</button>

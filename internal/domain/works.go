@@ -7,12 +7,9 @@ import "slices"
 
 const (
 	// AwayLasts and MakeLasts are the ticks to take a zone away from a cell, down to the bare floor, which is corridor,
-	// and to make one there.
+	// and to make one there. A wall, a door and a cell of a thing take WallAwayMinutes and WallMakeMinutes.
 	AwayLasts = 2
 	MakeLasts = 4
-	// WallAwayLasts and WallMakeLasts are the same for a wall, a door and a cell of a thing.
-	WallAwayLasts = 15
-	WallMakeLasts = 30
 )
 
 // order gives the deck another target and other marks, those of a player. The deck itself does not change yet. Marks are no
@@ -67,9 +64,9 @@ func (t *turn) lasts(p *Person) int {
 	}
 	switch heavy := what == Wall || what == Door || what == Occupied; {
 	case heavy && away:
-		return WallAwayLasts
+		return t.Number(WallAwayMinutes)
 	case heavy:
-		return WallMakeLasts
+		return t.Number(WallMakeMinutes)
 	case away:
 		return AwayLasts
 	}

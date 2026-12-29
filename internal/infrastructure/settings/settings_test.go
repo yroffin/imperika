@@ -42,3 +42,19 @@ func TestDemo(t *testing.T) {
 		t.Errorf("got %+v, %v", s, err)
 	}
 }
+
+// Unset, the technologies are those of the binary, and nothing is wrong.
+func TestTheFileOfTheTechnologies(t *testing.T) {
+	const file = "/etc/imperika/technologies.yaml"
+	for _, c := range []struct{ value, want string }{{"", ""}, {"CHANGE_ME", ""}, {file, file}} {
+		for _, demo := range []string{"", "1"} {
+			env := map[string]string{"TECHNOLOGIES_FILE": c.value, "DEMO": demo}
+			if demo == "1" {
+				env["OIDC_CLIENT_ID"] = ""
+			}
+			if s, err := load(env); err != nil || s.TechnologiesFile != c.want {
+				t.Errorf("%q, demo %q: got %q, %v", c.value, demo, s.TechnologiesFile, err)
+			}
+		}
+	}
+}

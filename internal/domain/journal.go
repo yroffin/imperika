@@ -41,17 +41,24 @@ const (
 	CapsuleBack    EventKind = "capsule_back"
 	SearchAsked    EventKind = "search_asked"
 	SoftwareFound  EventKind = "software_found"
+	StudySet       EventKind = "study_set"
+	StudyDropped   EventKind = "study_dropped"
+	GoalChosen     EventKind = "goal_chosen"
+	GoalDropped    EventKind = "goal_dropped"
+	// TechnologyStudied is for one known by its trials, and TechnologiesChanged for a server that starts with another file.
+	TechnologyStudied   EventKind = "technology_studied"
+	TechnologiesChanged EventKind = "technologies_changed"
 )
 
 // EventKinds lists them all.
-var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken, RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CarryingTaken, DepartureAsked, CapsuleStopped, CapsuleFreed, CapsuleBack, SearchAsked, SoftwareFound}
+var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken, RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CarryingTaken, DepartureAsked, CapsuleStopped, CapsuleFreed, CapsuleBack, SearchAsked, SoftwareFound, StudySet, StudyDropped, GoalChosen, GoalDropped, TechnologyStudied, TechnologiesChanged}
 
 // Choice tells whether it is someone who chose what to do: so frequent that it has its own share of the journal (ADR 0014).
 func (k EventKind) Choice() bool { return k == RoomChosen || k == WorkTaken || k == CarryingTaken }
 
 // AboutThing tells whether it has a place, see Event.At.
 func (k EventKind) AboutThing() bool {
-	return slices.Contains([]EventKind{RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CapsuleStopped, CapsuleFreed, CapsuleBack, SearchAsked, SoftwareFound}, k)
+	return slices.Contains([]EventKind{RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CapsuleStopped, CapsuleFreed, CapsuleBack, SearchAsked, SoftwareFound, StudySet, StudyDropped}, k)
 }
 
 // Cause tells why something happened: what makes a behaviour understandable afterwards (ADR 0012).
@@ -75,12 +82,15 @@ const (
 	ByFull       Cause = "full"      // the output of a printer
 	ByGathering  Cause = "gathering" // a capsule is to be emptied, or needs the place
 	ByRecall     Cause = "recall"    // a capsule was called back before the end
+	ByStudy      Cause = "study"     // the trials were enough
+	BySoftware   Cause = "software"  // one is still to be found before the study goes on
+	ByFile       Cause = "file"      // the one of the technologies has changed
 )
 
 // Causes lists them all.
-var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByPlayer, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany, ByWorks, ByPrinting, ByLack, ByFull, ByGathering, ByRecall}
+var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByPlayer, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany, ByWorks, ByPrinting, ByLack, ByFull, ByGathering, ByRecall, ByStudy, BySoftware, ByFile}
 
-// Event is one line of the journal. It is never changed.
+// Event is one line of the journal. It is never changed. What the file of the technologies names is told by its id: a rank may change.
 type Event struct {
 	// Seq numbers the events of the world, from 1, without gap.
 	Seq  int64     `json:"seq"`
@@ -106,11 +116,16 @@ type Event struct {
 	Added  int    `json:"added"`
 	Rubbed int    `json:"rubbed"`
 	// At is the corner of a printer or of a capsule, and Recipe the one chosen, dropped or that it follows. For the events about one.
-	At     Cell       `json:"at"`
-	Recipe RecipeKind `json:"recipe"`
+	At     Cell   `json:"at"`
+	Recipe string `json:"recipe"`
 	// Material is what a printer lacks, for ByLack, or what a capsule brought, with how many cubes, for CapsuleBack.
-	Material Material `json:"material"`
-	Cubes    int      `json:"cubes"`
-	// Software is the one found, for SoftwareFound only.
-	Software RecipeKind `json:"software"`
+	Material string `json:"material"`
+	Cubes    int    `json:"cubes"`
+	// Software is the technology of the one found, for SoftwareFound only.
+	Software string `json:"software"`
+	// Technology is the one studied, chosen for a goal or dropped, or what a printer that studies tries. When it stopped for want of a
+	// software, it is the goal.
+	Technology string `json:"technology"`
+	// File is the new one, for TechnologiesChanged only: see Lore.File.
+	File string `json:"file"`
 }

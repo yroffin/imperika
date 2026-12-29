@@ -7,8 +7,6 @@ const (
 	Preparing = TicksPerHour / 2
 	// Leaping is the ticks the jump lasts. Nothing stops it.
 	Leaping = TicksPerHour / 2
-	// Recovering is the ticks the engines need after a jump before another one.
-	Recovering = 12 * TicksPerHour
 )
 
 // Jump goes from a system to another (ADR 0028). It is empty when none is asked.
@@ -97,7 +95,7 @@ func (t *turn) leap() {
 		// As if the ark had come from the planet before the farthest: nothing is left of the other system.
 		came := Voyage{From: planets[len(planets)-2], To: planets[len(planets)-1], Left: t.Jump.Leaves, Arrives: t.Tick}
 		t.System, t.Before, t.Voyage, t.Changes = t.Jump.To, came, came, nil
-		t.Jump, t.Ready = Jump{}, t.Tick+Recovering
+		t.Jump, t.Ready = Jump{}, t.Tick+int64(t.Number(JumpRestHours))*TicksPerHour
 		t.record(Event{Kind: JumpEnded, Why: ByTime, Planet: came.To})
 	}
 }

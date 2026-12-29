@@ -41,7 +41,7 @@ contract: ## the TypeScript types of the pages, from those of the server
 check: check-go check-web ## the gate
 
 check-go:
-	@test -z "$$(gofmt -l main.go internal migrations scripts web/embed.go)" || { gofmt -l main.go internal migrations scripts web/embed.go; exit 1; }
+	@test -z "$$(gofmt -l main.go main_test.go config internal migrations scripts web/embed.go)" || { gofmt -l main.go main_test.go config internal migrations scripts web/embed.go; exit 1; }
 	go vet ./...
 	go test ./...
 

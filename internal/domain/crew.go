@@ -55,7 +55,7 @@ type Person struct {
 	// what is there, only for Works. For Carries, Site is the cell of a thing where they take or put a cube, and Cell{} for who waits.
 	Site   Cell  `json:"site"`
 	Making Place `json:"making"`
-	// Load is the cube carried, empty for none, and Trip where it goes.
+	// Load is the cube carried, 0 for none, and Trip where it goes.
 	Load  Material `json:"load"`
 	Trip  Trip     `json:"trip"`
 	Needs Needs    `json:"needs"`
@@ -81,7 +81,7 @@ func (p Person) Towards() ThingKind {
 	switch {
 	case p.Task != Carries || p.Site == Cell{}:
 		return ""
-	case p.Trip.Of == "" || p.Trip.Supply && p.Load == "":
+	case p.Trip.Of == 0 || p.Trip.Supply && p.Load == 0:
 		return Reserve
 	case p.Trip.Side == AtCapsule:
 		return Capsule

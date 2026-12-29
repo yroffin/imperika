@@ -31,12 +31,19 @@ var values = map[reflect.Type][]string{
 	reflect.TypeFor[domain.Leaving]():    words(domain.Leavings),
 	reflect.TypeFor[domain.Jumping]():    words(domain.Jumpings),
 	reflect.TypeFor[domain.Refused]():    words(domain.Reasons),
-	reflect.TypeFor[domain.RecipeKind](): words(domain.RecipeKinds),
-	reflect.TypeFor[domain.Material]():   words(domain.Materials),
+	reflect.TypeFor[domain.NumberName](): words(numbers()),
+	reflect.TypeFor[domain.Standing]():   words(domain.Standings),
 	reflect.TypeFor[domain.Printing]():   words(domain.Printings),
 	reflect.TypeFor[domain.Gathering]():  words(domain.Gatherings),
 	reflect.TypeFor[domain.Searching]():  words(domain.Searchings),
 	reflect.TypeFor[domain.OrderKind]():  words(slices.Concat(domain.AdminOrders, domain.PlayerOrders)),
+}
+
+func numbers() (names []domain.NumberName) {
+	for _, n := range domain.ChangedNumbers {
+		names = append(names, n.Name)
+	}
+	return names
 }
 
 func words[T ~string](all []T) []string {
@@ -65,7 +72,7 @@ func TypeScript() (string, error) {
 		fmt.Sprintf("\n/** The most marks on a deck, and their sizes in cells. */\nexport const MOST_MARKS = %d\nexport const ARROW_LONG = %d\nexport const ARROW_WIDE = %d\nexport const LANDING_WIDE = %d\nexport const SHORTEST_MARK = %d\n", domain.MostMarks, domain.ArrowLong, domain.ArrowWide, domain.LandingWide, domain.ShortestMark) +
 		fmt.Sprintf("\n/** The most things on a deck, and the cells each takes both ways. */\nexport const MOST_THINGS = %d\nexport const THING_WIDE = %d\n", domain.MostThings, domain.ThingWide) +
 		fmt.Sprintf("\n/** The most cubes at each input of a printer, and at its output. */\nexport const MOST_CUBES = %d\n", domain.MostCubes) +
-		fmt.Sprintf("\n/** The cubes a capsule brings, and the cells of its landing pad on each side of it. */\nexport const CAPSULE_CUBES = %d\nexport const PAD_AROUND = %d\n", domain.CapsuleCubes, domain.PadAround) +
+		fmt.Sprintf("\n/** The cells of the landing pad of a capsule on each side of it. */\nexport const PAD_AROUND = %d\n", domain.PadAround) +
 		"\n/** What each sign of the rows of a deck means. */\nexport const SIGNS: Readonly<Record<string, Place>> = {\n" + signs + "}\n" +
 		strings.Join(w.out, ""), nil
 }
@@ -89,6 +96,9 @@ func (w *writer) name(t reflect.Type) (string, error) {
 		return inner + " | null", err
 	case t.Kind() == reflect.Slice:
 		inner, err := w.name(t.Elem())
+		if strings.Contains(inner, " ") {
+			inner = "(" + inner + ")"
+		}
 		return "readonly " + inner + "[]", err
 	case t.Kind() == reflect.Struct:
 		return t.Name(), w.write(t)

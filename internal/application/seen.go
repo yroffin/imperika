@@ -98,8 +98,8 @@ type KnownPlanet struct {
 	// Size is its width compared to the one of the Earth.
 	Size float64 `json:"size"`
 	// Holds is what the capsules can gather there.
-	Holds []domain.Material `json:"holds"`
-	// Forgotten is true where people once lived. What they left is not told before it is found, see SeenSoftware.
+	Holds []string `json:"holds"`
+	// Forgotten is true where people once lived. What they left is not told before it is found, see KnownLore.
 	Forgotten bool `json:"forgotten"`
 }
 
@@ -144,35 +144,9 @@ type Welcome struct {
 	Capsules []SeenCapsule `json:"capsules"`
 	// Stock has the materials that count for the ark, the raw ones first, those there are none of now too.
 	Stock []SeenStock `json:"stock"`
-	// Software is what the ark can make, and what it found.
-	Software SeenSoftware `json:"software"`
-}
-
-// SeenSoftware is the software aboard. Of what is still to be found, it only tells how many there are.
-type SeenSoftware struct {
-	// Recipes are those a printer may follow. A recipe takes a cube at each input, in their order.
-	Recipes []domain.Recipe `json:"recipes"`
-	// ToFind counts the software that is not aboard.
-	ToFind int `json:"toFind"`
-	// Searched lists the forgotten worlds searched, with the recipe that each gave.
-	Searched []domain.ForgottenWorld `json:"searched"`
-}
-
-func seeSoftware(w domain.World) SeenSoftware {
-	searched, left := w.Searched()
-	if searched == nil {
-		searched = []domain.ForgottenWorld{} // the pages expect a list
-	}
-	return SeenSoftware{Recipes: w.Known(), ToFind: left, Searched: searched}
-}
-
-// learned gives the software, only if some was found since some ticks before.
-func learned(before, after domain.World) *SeenSoftware {
-	if slices.Equal(before.Software, after.Software) {
-		return nil
-	}
-	software := seeSoftware(after)
-	return &software
+	// Lore is what the players may know of all that the ark can make and learn, and Study what it studies.
+	Lore  KnownLore `json:"lore"`
+	Study SeenStudy `json:"study"`
 }
 
 // News is sent after each tick.
@@ -192,8 +166,9 @@ type News struct {
 	Dismantled []domain.Cell `json:"dismantled"`
 	// Stock is null but when it changed.
 	Stock *[]SeenStock `json:"stock"`
-	// Software is null but when some was found.
-	Software *SeenSoftware `json:"software"`
+	// Lore is null but when something was learned, and Study but when it changed.
+	Lore  *KnownLore `json:"lore"`
+	Study *SeenStudy `json:"study"`
 	// Built is what changed of the deck since the last news, most often nothing.
 	Built []domain.Strip `json:"built"`
 	// Things are all those on the deck, null but when one came or went.
@@ -216,7 +191,7 @@ type SeenPerson struct {
 	// Thing is the kind of that thing, null but for who carries.
 	Thing *domain.ThingKind `json:"thing"`
 	// Load is the cube they have, null for none.
-	Load *domain.Material `json:"load"`
+	Load *string `json:"load"`
 	// Place is what they stand on.
 	Place domain.Place    `json:"place"`
 	Since domain.ShipTime `json:"since"`
@@ -252,8 +227,8 @@ func seePerson(w domain.World, p domain.Person) SeenPerson {
 	if p.Task == domain.Works || seen.Thing != nil {
 		seen.Site = &p.Site
 	}
-	if p.Load != "" {
-		seen.Load = &p.Load
+	if p.Load != 0 {
+		seen.Load = &w.Lore.Materials[p.Load].ID
 	}
 	if p.Who.Human() {
 		needs := seeNeeds(p)
@@ -292,30 +267,35 @@ type SeenPrinter struct {
 	// At is its corner: there is only one there.
 	At domain.Cell `json:"at"`
 	// Recipe is the one chosen, null for none, and Held is true when it may no longer change: the works are to take the printer away.
-	Recipe *domain.RecipeKind `json:"recipe"`
-	Held   bool               `json:"held"`
+	Recipe *string `json:"recipe"`
+	Held   bool    `json:"held"`
+	// Studies is true for one that is to make trials instead, and Trial while it makes one: what is under way ends as it began. Technology is
+	// the one that they are for, by its place, null when there is none.
+	Studies    bool `json:"studies"`
+	Trial      bool `json:"trial"`
+	Technology *int `json:"technology"`
 	// Inputs are in order, and Output has the cubes made, the first one to go first.
-	Inputs []SeenPile        `json:"inputs"`
-	Output []domain.Material `json:"output"`
+	Inputs []SeenPile `json:"inputs"`
+	Output []string   `json:"output"`
 	// State is what it does, or why it does nothing, and Lacks the material it waits for, null for the rest.
-	State domain.Printing  `json:"state"`
-	Lacks *domain.Material `json:"lacks"`
-	// Left is the ticks before the next cube is made, null when it makes none.
+	State domain.Printing `json:"state"`
+	Lacks *string         `json:"lacks"`
+	// Left is the ticks before the next cube, or the trial, is made, null when it makes none.
 	Left *int `json:"left"`
 }
 
 // SeenPile is the cubes at an input.
 type SeenPile struct {
-	// Of is their material. Without any, it is the one that the recipe wants there, null for none.
-	Of    *domain.Material `json:"of"`
-	Cubes int              `json:"cubes"`
+	// Of is their material. Without any, it is the one wanted there, null for none.
+	Of    *string `json:"of"`
+	Cubes int     `json:"cubes"`
 }
 
 // SeenStock is where the cubes of a material are. The one that a printer is making is still what it is made from.
 type SeenStock struct {
-	Material domain.Material `json:"material"`
-	Stock    int             `json:"stock"`
-	Printers int             `json:"printers"`
+	Material string `json:"material"`
+	Stock    int    `json:"stock"`
+	Printers int    `json:"printers"`
 	// Capsules counts those of the capsules that are back.
 	Capsules int `json:"capsules"`
 	Robots   int `json:"robots"`
@@ -323,26 +303,30 @@ type SeenStock struct {
 }
 
 func seePrinter(w domain.World, p domain.PrinterAt) SeenPrinter {
-	seen := SeenPrinter{At: p.At, Held: !w.Stays(p), Inputs: make([]SeenPile, len(p.Inputs)), Output: []domain.Material{}}
-	if p.Recipe != "" {
-		seen.Recipe = &p.Recipe
+	seen := SeenPrinter{At: p.At, Held: !w.Stays(p), Inputs: make([]SeenPile, len(p.Inputs)), Output: []string{}, Studies: p.Studies, Technology: position(p.Trying)}
+	if p.Recipe != 0 {
+		seen.Recipe = &w.Lore.Recipes[p.Recipe].ID
+	}
+	if p.Studies && p.Trying == 0 {
+		seen.Technology = position(w.Studied())
 	}
 	for i := range p.Inputs {
-		pile := p.Input(i)
+		pile := w.Input(p, i)
 		seen.Inputs[i].Cubes = pile.Cubes
-		if pile.Of != "" {
-			seen.Inputs[i].Of = &pile.Of
+		if pile.Of != 0 {
+			seen.Inputs[i].Of = &w.Lore.Materials[pile.Of].ID
 		}
 	}
 	for _, m := range p.Output {
-		if m != "" {
-			seen.Output = append(seen.Output, m)
+		if m != 0 {
+			seen.Output = append(seen.Output, w.Lore.Materials[m].ID)
 		}
 	}
 	state, lacks := w.Printing(p)
 	seen.State = state
-	if lacks != "" {
-		seen.Lacks = &lacks
+	seen.Trial = p.Trying != 0 || p.Studies && p.Making == 0 && state == domain.Prints // or about to begin one
+	if lacks != 0 {
+		seen.Lacks = &w.Lore.Materials[lacks].ID
 	}
 	if state == domain.Prints {
 		left := w.Left(p)
@@ -406,17 +390,21 @@ type SeenCapsule struct {
 	Planet *domain.Planet `json:"planet"`
 	Left   *int           `json:"left"`
 	Flight *int           `json:"flight"`
-	// Material is what it brings, null for nothing, and Cubes how many it has.
-	Material *domain.Material `json:"material"`
-	Cubes    int              `json:"cubes"`
+	// Material is what it brings, null for nothing, and Cubes how many it has, of the Hold that it may bring.
+	Material *string `json:"material"`
+	Cubes    int     `json:"cubes"`
+	Hold     int     `json:"hold"`
 }
 
 func seeCapsules(w domain.World) []SeenCapsule {
 	out := make([]SeenCapsule, len(w.Capsules)) // never nil: the pages expect a list
 	for i, c := range w.Capsules {
-		out[i] = SeenCapsule{At: c.At, State: w.Gathering(c), Stopped: c.Stopped, Held: !w.Keeps(c), Search: w.Searching(c), Searching: c.Searches(), Cubes: c.Loaded(w.Tick)}
-		if c.Of != "" {
-			out[i].Material = &c.Of
+		out[i] = SeenCapsule{At: c.At, State: w.Gathering(c), Stopped: c.Stopped, Held: !w.Keeps(c), Search: w.Searching(c), Searching: c.Searches(), Cubes: c.Loaded(w.Tick), Hold: c.Hold}
+		if c.Hold == 0 {
+			out[i].Hold = w.Number(domain.CapsuleCubes) // the one of its next trip
+		}
+		if c.Of != 0 {
+			out[i].Material = &w.Lore.Materials[c.Of].ID
 		}
 		if c.Away() {
 			left := int(c.Back() - w.Tick)
@@ -432,7 +420,7 @@ func seeStock(w domain.World) []SeenStock {
 	out := make([]SeenStock, len(listed))
 	for i, m := range listed {
 		stock, printers, capsules, robots := w.Aboard(m)
-		out[i] = SeenStock{Material: m, Stock: stock, Printers: printers, Capsules: capsules, Robots: robots, Total: stock + printers + capsules + robots}
+		out[i] = SeenStock{Material: w.Lore.Materials[m].ID, Stock: stock, Printers: printers, Capsules: capsules, Robots: robots, Total: stock + printers + capsules + robots}
 	}
 	return out
 }
@@ -496,7 +484,8 @@ func seeWorks(w domain.World) *SeenWorks {
 	return works
 }
 
-// Told is an event of the journal, with the clock of that moment.
+// Told is an event of the journal, with the clock of that moment. What the file of the technologies names is told by its name, or by its id
+// when it is no longer there.
 type Told struct {
 	Seq  int64            `json:"seq"`
 	Time domain.ShipTime  `json:"time"`
@@ -520,12 +509,16 @@ type Told struct {
 	Rubbed *int `json:"rubbed"`
 	// At is the corner of a printer or of a capsule, Recipe the one that a printer follows, chosen or taken away, and Material what it lacks,
 	// or what a capsule brought, null for nothing. Cubes is how many of them. Null for the rest.
-	At       *domain.Cell       `json:"at"`
-	Recipe   *domain.RecipeKind `json:"recipe"`
-	Material *domain.Material   `json:"material"`
-	Cubes    *int               `json:"cubes"`
-	// Software is the one found, null for the rest.
-	Software *domain.RecipeKind `json:"software"`
+	At       *domain.Cell `json:"at"`
+	Recipe   *string      `json:"recipe"`
+	Material *string      `json:"material"`
+	Cubes    *int         `json:"cubes"`
+	// Software is the one found, and Technology the one studied, chosen or no longer chosen, or that a printer tries. When it stopped for want
+	// of a software, it is the goal. Null for the rest.
+	Software   *string `json:"software"`
+	Technology *string `json:"technology"`
+	// File tells the new file of the technologies, null for the rest.
+	File *string `json:"file"`
 }
 
 // Choice is the room someone goes to.
@@ -534,10 +527,31 @@ type Choice struct {
 	Room domain.Place `json:"room"`
 }
 
-func tell(events []domain.Event) []Told {
+// named gives a name for an id, null without id.
+func named[Rank ~int](id string, find func(string) Rank, name func(Rank) string) *string {
+	switch rank := find(id); {
+	case rank == 0:
+		return nil
+	case rank > 0:
+		id = name(rank)
+	}
+	return &id
+}
+
+func tell(lore *domain.Lore, events []domain.Event) []Told {
+	recipe := func(id string) *string {
+		return named(id, lore.Recipe, func(r domain.RecipeKind) string { return lore.Recipes[r].Name })
+	}
+	material := func(id string) *string {
+		return named(id, lore.Material, func(m domain.Material) string { return lore.Materials[m].Name })
+	}
+	technology := func(id string) *string {
+		return named(id, lore.Technology, func(t domain.Technology) string { return lore.Technologies[t].Name })
+	}
 	out := make([]Told, len(events)) // never nil: the pages expect a list
 	for i, e := range events {
-		out[i] = Told{Seq: e.Seq, Time: domain.TimeAt(e.Tick), Kind: e.Kind, Why: e.Why, By: e.By}
+		out[i] = Told{Seq: e.Seq, Time: domain.TimeAt(e.Tick), Kind: e.Kind, Why: e.Why, By: e.By,
+			Recipe: recipe(e.Recipe), Material: material(e.Material), Software: technology(e.Software), Technology: technology(e.Technology)}
 		switch e.Kind {
 		case domain.RoomChosen:
 			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
@@ -549,22 +563,14 @@ func tell(events []domain.Event) []Told {
 			out[i].System = &e.System
 		case domain.SpeedSet:
 			out[i].Speed = &e.Speed
-		case domain.RecipeSet, domain.RecipeDropped, domain.PrinterBegan, domain.PrinterStopped:
-			out[i].At, out[i].Recipe = &e.At, &e.Recipe
-			if e.Material != "" {
-				out[i].Material = &e.Material
-			}
-		case domain.CapsuleStopped, domain.CapsuleFreed:
+		case domain.RecipeSet, domain.RecipeDropped, domain.PrinterBegan, domain.PrinterStopped, domain.StudySet, domain.StudyDropped, domain.CapsuleStopped, domain.CapsuleFreed:
 			out[i].At = &e.At
-		case domain.SearchAsked:
+		case domain.SearchAsked, domain.SoftwareFound:
 			out[i].At, out[i].Planet, out[i].System = &e.At, &e.Planet, &e.System
-		case domain.SoftwareFound:
-			out[i].At, out[i].Planet, out[i].System, out[i].Software = &e.At, &e.Planet, &e.System, &e.Software
 		case domain.CapsuleBack:
 			out[i].At, out[i].Planet, out[i].System, out[i].Cubes = &e.At, &e.Planet, &e.System, &e.Cubes
-			if e.Material != "" {
-				out[i].Material = &e.Material
-			}
+		case domain.TechnologiesChanged:
+			out[i].File = &e.File
 		case domain.WorksOrdered:
 			out[i].Cells, out[i].Added, out[i].Rubbed = &e.Cells, &e.Added, &e.Rubbed
 		}

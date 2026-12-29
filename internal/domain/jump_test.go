@@ -189,7 +189,7 @@ func TestADepartureDueWaitsForAJump(t *testing.T) {
 }
 
 func TestLifeAboardDoesNotKnowOfAJump(t *testing.T) {
-	calm, _ := NewWorld(3)
+	calm, _ := newWorld(3)
 	calm, _ = live(calm, 50, alone)
 	watched := func(tick int64) Input { return Input{Watched: tick%90 < 40} }
 	leaps, _ := ordered(calm, jump(calm))

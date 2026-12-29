@@ -1,7 +1,7 @@
-import { CAPSULE_CUBES, MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
-import type { Activity, Area, Cause, EventKind, ForgottenWorld, KnownPlanet, KnownSystem, Material, Paint, Place, Planet, Recipe, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
+import { MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
+import type { AboutTechnology, Activity, Area, Cause, EventKind, KnownChange, KnownPlanet, KnownRecipe, KnownSystem, NumberName, Paint, Place, Planet, SearchedWorld, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenProgress, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, Standing, System, Throttle, ThingKind, Told, Who } from './api/contract'
 
-// Every text on screen lives here, in French. Code stays in English.
+// Every text on screen lives here, in French, but for those of the file of the technologies: the server sends them (ADR 0036). Code stays in English.
 
 const two = (value: number) => String(value).padStart(2, '0')
 const decimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -48,6 +48,12 @@ const events: Record<EventKind, string> = {
   capsule_back: 'Une capsule revient d’une planète',
   search_asked: 'Fouille demandée sur une planète',
   software_found: 'Logiciel trouvé sur une planète',
+  study_set: 'Une imprimante va étudier',
+  study_dropped: 'Une imprimante n’étudie plus',
+  goal_chosen: 'Objectif choisi',
+  goal_dropped: 'Objectif abandonné',
+  technology_studied: 'Technologie étudiée',
+  technologies_changed: 'Nouveau fichier des technologies',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
@@ -66,27 +72,31 @@ const causes: Record<Cause, string> = {
   full: 'la sortie est pleine',
   gathering: 'la récolte',
   recall: 'rappel avant la fin',
+  study: 'l’étude',
+  software: 'il manque un logiciel, à trouver sur un monde oublié',
+  file: 'le serveur a démarré avec un autre fichier',
 }
-/** Each material alone, then as some of it: what a printer lacks. A recipe has the name of what it gives. */
-const matters: Record<Material, readonly [string, string]> = {
-  iron_ore: ['Minerai de fer', 'du minerai de fer'],
-  coal: ['Charbon', 'du charbon'],
-  steel: ['Acier', 'de l’acier'],
-  copper_ore: ['Minerai de cuivre', 'du minerai de cuivre'],
-  ice: ['Glace', 'de la glace'],
-  lithium: ['Lithium', 'du lithium'],
-  plastic: ['Plastique', 'du plastique'],
-  battery: ['Batterie au lithium', 'une batterie au lithium'],
-  motor: ['Moteur électrique', 'un moteur électrique'],
-  drill: ['Perceuse sans fil', 'une perceuse sans fil'],
+/** A name of the file inside a sentence. */
+const low = (name: string) => name.charAt(0).toLocaleLowerCase('fr') + name.slice(1)
+/** One that the players may not know of has no name. */
+const matter = (name: string | null) => name ?? 'Matière inconnue'
+/** A cube of each. */
+const each = (names: readonly (string | null)[]) => all.format(names.map((name) => `1 ${low(matter(name))}`))
+/** What a technology may change, and how to tell its values. Those aboard are told as all the times are: in real ones (ADR 0004). */
+const numbers: Record<NumberName, readonly [string, (value: number) => string]> = {
+  wall_make_minutes: ['Construire une cellule de mur, de porte ou d’équipement', (value) => duration(value)],
+  wall_away_minutes: ['Retirer une cellule de mur, de porte ou d’équipement', (value) => duration(value)],
+  capsule_cubes: ['Cubes par trajet d’une capsule', (value) => count.format(value)],
+  capsule_way_minutes: ['Aller d’une capsule, et autant au retour', (value) => duration(value)],
+  recipe_speed_percent: ['Vitesse des recettes', (value) => `${count.format(value)} %`],
+  jump_rest_hours: ['Repos des moteurs après un saut', (value) => duration(60 * value)],
 }
-/** The words left on the forgotten worlds by those who lived there. */
-const words: Readonly<Record<string, string>> = {
-  'hd110067 d': '« Nous étions trois cents. Le fer ne manquait pas, le reste si. Prenez ce qui tourne encore. »',
-  'hd110067 g': '« Les moteurs ont tenu plus longtemps que nous. Si vous rentrez, dites que nous avions essayé. »',
-  'hd136352 c': '« Les derniers sont partis ce matin. Nous laissons les machines allumées, au cas où quelqu’un reviendrait. »',
-  'hd136352 d': '« On nous a dit que la Terre n’existait pas. Nous avons gardé la carte quand même. »',
+const change = ({ number, before, after }: KnownChange) => {
+  const [what, told] = numbers[number]
+  return `${what} : ${told(after)}${before === after ? ', sans changement' : ` au lieu de ${told(before)}`}`
 }
+const standings: Record<Standing, string> = { known: 'Connue', studied: 'En cours d’étude', reach: 'À portée', later: 'Pas encore à portée' }
+const trials = ({ made, left }: Pick<SeenProgress, 'made' | 'left'>) => `${made} / ${made + left} essais`
 const activities: Record<Activity, string> = { stays: 'Reste sur place', walks: 'Marche', eats: 'Mange', sleeps: 'Dort', works: 'Travaille', carries: 'Transporte' }
 
 /** Each place alone, then as a destination. */
@@ -117,8 +127,8 @@ const ordered = (built: number, added: number, rubbed: number) =>
 /** Rounded down: a room a little too small must not look large enough. */
 const area = (squareMetres: number) => (squareMetres > 0 && squareMetres < 1 ? 'moins de 1 m²' : `${count.format(Math.floor(squareMetres))} m²`)
 const worksLeft = ({ left, hands }: SeenWorks) => `${cells(left)}, ${count.format(hands)} au travail`
-/** What someone does. Who has a cube, or goes for one, carries on the way too. */
-const activity = ({ doing, thing, load }: Pick<SeenPerson, 'doing' | 'thing' | 'load'>) => (load ? `${activities.carries} : ${matters[load][0].toLowerCase()}` : activities[thing ? 'carries' : doing])
+/** What someone does, with the name of their cube. Who has one, or goes for one, carries on the way too. */
+const activity = ({ doing, thing }: Pick<SeenPerson, 'doing' | 'thing'>, load: string | null) => (load ? `${activities.carries} : ${low(load)}` : activities[thing ? 'carries' : doing])
 const name = ({ name, robot }: Who) => name || `Robot ${robot}`
 
 const throttles: Record<Throttle, string> = {
@@ -252,7 +262,7 @@ export const t = {
     help: 'Glisser : dessiner. T : tourner la flèche ou l’imprimante. Bouton droit : tourner. Molette : zoom. Bouton du milieu, ou Espace et glisser : se déplacer. Échap ou B : fermer.',
   },
   name,
-  material: (material: Material) => matters[material][0],
+  material: matter,
   stock: {
     title: 'Stock',
     close: 'Fermer',
@@ -268,19 +278,26 @@ export const t = {
   printer: {
     title: things.printer,
     close: 'Fermer',
-    /** What it does, or why it waits. */
-    state: ({ state, lacks, left, held }: Pick<SeenPrinter, 'state' | 'lacks' | 'left' | 'held'>) => ({
-      works: `Imprime, encore ${duration(left ?? 0)}${held ? ', puis se vide avant d’être démontée' : ''}`,
+    /** What it does, or why it waits, with the name of what it lacks. */
+    state: ({ state, trial, left, held }: Pick<SeenPrinter, 'state' | 'trial' | 'left' | 'held'>, lacks: string | null) => ({
+      works: `${trial ? 'Fait un essai' : 'Imprime'}, encore ${duration(left ?? 0)}${held ? ', puis se vide avant d’être démontée' : ''}`,
       none: 'Sans recette',
       leaving: 'Se vide avant d’être démontée',
       full: `Attend : ${causes.full}`,
-      lacks: `Attend : il manque ${lacks ? matters[lacks][1] : ''}`,
+      lacks: `Attend un cube : ${low(matter(lacks))}`,
+      no_goal: 'Attend un objectif, à choisir dans les technologies',
+      no_software: 'Attend un logiciel, à trouver sur un monde oublié',
+      last_trials: 'Attend : les derniers essais se font sur d’autres imprimantes',
     })[state],
     recipe: 'Recette',
     none: 'Aucune',
     /** The recipes that nobody aboard knows: only how many. */
     toFind: (software: number) => (software > 0 ? `${several(software, 'logiciel reste', 'logiciels restent')} à trouver, sur des mondes oubliés.` : ''),
-    makes: ({ takes, gives, lasts }: Recipe) => `${matters[gives][0]} : ${all.format(takes.map((material) => `1 ${matters[material][0].toLowerCase()}`))}, ${duration(lasts)}`,
+    /** A recipe, with the names of what it takes. */
+    makes: ({ name, lasts }: Pick<KnownRecipe, 'name' | 'lasts'>, takes: readonly (string | null)[]) => `${name} : ${each(takes)}, ${duration(lasts)}`,
+    study: 'Étude',
+    /** The technology that the trials of a printer are for. */
+    tries: (name: string, progress: Pick<SeenProgress, 'made' | 'left'>) => `${name} : ${trials(progress)}`,
     inputs: 'Entrées',
     output: 'Sortie',
     empty: 'Vide',
@@ -289,11 +306,42 @@ export const t = {
   },
   /** What was found on a forgotten world. */
   found: {
-    title: ({ system, planet }: ForgottenWorld) => `Trouvé sur ${planetName(system, planet)}`,
-    makes: ({ recipe }: ForgottenWorld) => `Un logiciel oublié : les imprimantes peuvent maintenant fabriquer ${matters[recipe][1]}.`,
+    title: ({ system, planet }: Pick<SearchedWorld, 'system' | 'planet'>) => `Trouvé sur ${planetName(system, planet)}`,
+    makes: ({ name, recipe }: Pick<AboutTechnology, 'name' | 'recipe'>) => `Un logiciel oublié : « ${name} ».${recipe ? ' Les imprimantes ont maintenant sa recette.' : ''}`,
     left: 'Ceux qui vivaient là ont laissé ces mots :',
-    words: ({ system, planet }: ForgottenWorld) => words[`${system} ${planet}`] ?? '',
+    words: ({ words }: Pick<SearchedWorld, 'words'>) => `« ${words} »`,
     close: 'Fermer',
+  },
+  technologies: {
+    title: 'Technologies',
+    close: 'Fermer',
+    /** What it is to be told of a software that nobody found. */
+    unknown: 'Logiciel inconnu',
+    toFind: 'À trouver sur un monde oublié',
+    standing: (standing: Standing) => standings[standing],
+    trials,
+    isGoal: 'Objectif',
+    /** What is wanted, what is studied for it, and why it waits. */
+    noGoal: 'Aucun objectif : choisissez une technologie à étudier.',
+    goal: (name: string) => `Objectif : ${low(name)}.`,
+    studied: (name: string, progress: Pick<SeenProgress, 'made' | 'left'>) => `Étude en cours : ${low(name)}, ${trials(progress)}.`,
+    missing: 'Il manque un logiciel, à trouver sur un monde oublié.',
+    noPrinter: (chooses: boolean) => `Aucune imprimante n’étudie${chooses ? ' : cliquez sur une imprimante, puis choisissez « Étude »' : ''}.`,
+    pick: 'Choisissez une technologie pour en savoir plus.',
+    changes: 'Ce qu’elle change',
+    change,
+    recipe: 'Sa recette',
+    needs: 'S’appuie sur',
+    /** One that it builds on, and where the ark is with it: nothing for one still to be found. */
+    need: (name: string, standing: Standing | undefined) => `${name} : ${(standing ? standings[standing] : 'à trouver sur un monde oublié').toLocaleLowerCase('fr')}`,
+    trial: 'Un essai',
+    takes: (takes: readonly (string | null)[], left: number) => `Il prend ${each(takes)}. Il en reste ${count.format(left)} à faire.`,
+    aim: 'En faire l’objectif',
+    drop: 'Abandonner l’objectif',
+    failed: 'L’ordre n’est pas parti. Réessayez.',
+    /** When one was just studied. */
+    learned: (name: string) => `Technologie étudiée : ${low(name)}`,
+    newRecipe: 'Les imprimantes ont maintenant sa recette.',
   },
   capsule: {
     title: things.capsule,
@@ -323,7 +371,7 @@ export const t = {
     },
     brings: 'Chargement',
     empty: 'Vide',
-    cubes: (cubes: number) => `${cubes} / ${CAPSULE_CUBES}`,
+    cubes: ({ cubes, hold }: Pick<SeenCapsule, 'cubes' | 'hold'>) => `${cubes} / ${hold}`,
     stop: 'Arrêter',
     free: 'Laisser repartir',
     search: 'Fouiller ce monde',
@@ -358,8 +406,8 @@ export const t = {
   connecting: 'Connexion à l’arche…',
   lost: 'Liaison perdue. Nouvel essai…',
   crewLate: 'L’équipage n’a pas pu s’afficher. Nouvel essai…',
-  /** Without the builder nor the letter of the stock where the main pointer is a finger. */
-  help: (builds: boolean) => `Glisser : se déplacer. Bouton droit : tourner, et passer dessous. Molette : zoom. A et E : quart de tour. R : vue de départ. V : voir la planète. ${builds ? 'B : aménager. S : stock. ' : ''}Clic, vu du dessus : en savoir plus.`,
+  /** Without the builder nor the letters of the panels where the main pointer is a finger. */
+  help: (builds: boolean) => `Glisser : se déplacer. Bouton droit : tourner, et passer dessous. Molette : zoom. A et E : quart de tour. R : vue de départ. V : voir la planète. ${builds ? 'B : aménager. S : stock. G : technologies. ' : ''}Clic, vu du dessus : en savoir plus.`,
   noWebGL: 'Votre navigateur ne peut pas afficher la 3D. Activez l’accélération matérielle, puis rechargez la page.',
   toAdmin: 'Observer',
   toGame: 'Jouer',
@@ -414,20 +462,22 @@ export const t = {
     journalFailed: 'Le journal n’a pas pu être lu.',
     choices: 'Montrer aussi qui choisit une pièce, va travailler ou va transporter',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed, recipe, cubes, material, software }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed' | 'recipe' | 'cubes' | 'material' | 'software'>>) => {
-      const more = software ? ` : ${matters[software][0].toLowerCase()}` : kind === 'capsule_back' ? ` : ${several(cubes ?? 0, 'cube', 'cubes')}${material ? `, ${matters[material][0].toLowerCase()}` : ''}` : ''
+    told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed, recipe, cubes, material, software, technology, file }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed' | 'recipe' | 'cubes' | 'material' | 'software' | 'technology' | 'file'>>) => {
+      const more = software ? ` : ${low(software)}` : kind === 'capsule_back' ? ` : ${several(cubes ?? 0, 'cube', 'cubes')}${material ? `, ${low(material)}` : ''}` : ''
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
       if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet)) + more
       if (system) return events[kind].replace('un système', systems[system])
       if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
-      if (recipe && kind !== 'printer_stopped') return `${events[kind]} : ${matters[recipe][0].toLowerCase()}`
+      if (recipe && kind !== 'printer_stopped') return `${events[kind]} : ${low(recipe)}`
+      if (technology) return `${events[kind]} : ${kind === 'printer_began' || kind === 'printer_stopped' ? 'étude, ' : ''}${low(technology)}`
+      if (file) return `${events[kind]} : ${file}`
       if (changed !== null) return `${events[kind]} : ${ordered(changed, added ?? 0, rubbed ?? 0)}`
       return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
     },
     crew: 'À bord',
     who: 'Qui',
     cause: ({ why, by, material }: Pick<Told, 'why' | 'by'> & Partial<Pick<Told, 'material'>>) => {
-      if (why === 'lack' && material) return `il manque ${matters[material][1]}`
+      if (why === 'lack' && material) return `il manque un cube : ${low(material)}`
       return by ? `${causes[why]} de ${by}` : causes[why]
     },
   },

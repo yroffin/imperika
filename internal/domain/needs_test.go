@@ -9,7 +9,7 @@ import (
 
 // quiet is a first deck with only those given, who stay on their cell in a long free stay.
 func quiet(crew ...Person) World {
-	w := World{Deck: FirstDeck(), Target: FirstDeck(), Crew: crew}
+	w := World{Lore: lore, Deck: FirstDeck(), Target: FirstDeck(), Crew: crew}
 	for i := range w.Crew {
 		p := &w.Crew[i]
 		p.At, p.Left = w.Deck.cells(p.Room)[i], 1_000_000
@@ -49,7 +49,7 @@ func until(t *testing.T, w World, ok func(Person) bool) (World, []Event) {
 func does(a Activity) func(Person) bool { return func(p Person) bool { return p.Doing() == a } }
 
 func TestOnlyHumansHaveNeeds(t *testing.T) {
-	world, _ := NewWorld(4)
+	world, _ := newWorld(4)
 	for range 5 * TicksPerDay {
 		world, _ = Step(world, Input{})
 		for _, p := range world.Crew {
@@ -209,7 +209,7 @@ func TestALowMoraleLooksForCompanyUntilItIsBack(t *testing.T) {
 
 func TestANeedWaitsAtAHundred(t *testing.T) {
 	for _, vigil := range []Vigil{{Guards: true}, {Lifted: true}} {
-		world := World{Deck: tiled("EE"), Target: tiled("EE"), Vigil: vigil, Crew: []Person{human("A", Engines, 0, 0, 1)}}
+		world := World{Lore: lore, Deck: tiled("EE"), Target: tiled("EE"), Vigil: vigil, Crew: []Person{human("A", Engines, 0, 0, 1)}}
 		world.Crew[0].Left = 1
 		world, _ = live(world, 5*TicksPerDay, alone)
 		if h, f, m := world.Crew[0].Needs.Points(); h != 100 || f != 100 || m != 0 || len(world.Crew) != 1 {
@@ -219,7 +219,7 @@ func TestANeedWaitsAtAHundred(t *testing.T) {
 }
 
 func TestNeedsAreGivenToAWorldThatHasNone(t *testing.T) {
-	world, _ := NewWorld(6)
+	world, _ := newWorld(6)
 	bare := world
 	bare.Crew = nil
 	for _, p := range world.Crew {
@@ -251,7 +251,7 @@ func TestNeedsAreGivenToAWorldThatHasNone(t *testing.T) {
 // What a year does to the crew, as in the sandbox: nobody watches.
 func TestAYearAboard(t *testing.T) {
 	t.Parallel()
-	world, _ := NewWorld(1)
+	world, _ := newWorld(1)
 	meals, sleeps, morale, looks, someoneLow := 0, 0, 0, 0, false
 	lives := fnv.New64a()
 	const days, humans = 365, 12

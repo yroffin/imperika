@@ -12,9 +12,10 @@ var factory = []Thing{aReserve, {Printer, Cell{8, 10}, Starboard}, {Printer, Cel
 
 // informed is a world with all the software.
 func informed(w World) World {
-	w.Software = slices.Clone(RecipeKinds)
-	return w
+	return learned(w, software(PlasticRecipe), software(MotorRecipe), software(BatteryRecipe), software(DrillRecipe))
 }
+
+var plastic = software(PlasticRecipe)
 
 func searchOrder(c Thing) Order { return Order{Kind: SearchWorld, By: player, At: c.At} }
 
@@ -30,20 +31,6 @@ func besideForgotten(t *testing.T, capsules ...Thing) World {
 	return world
 }
 
-func TestTheRecipes(t *testing.T) {
-	for i, want := range []Recipe{
-		{"steel", []Material{"iron_ore", "coal"}, "steel", 30}, {"plastic", []Material{"coal", "ice"}, "plastic", 30}, {"motor", []Material{"steel", "copper_ore"}, "motor", 45},
-		{"battery", []Material{"lithium", "copper_ore"}, "battery", 45}, {"drill", []Material{"plastic", "battery", "motor"}, "drill", 60},
-	} {
-		if !reflect.DeepEqual(Recipes[i], want) || RecipeKinds[i] != want.Kind {
-			t.Errorf("got %+v", Recipes[i])
-		}
-	}
-	if want := []Material{"iron_ore", "coal", "steel", "copper_ore", "ice", "lithium", "plastic", "battery", "motor", "drill"}; !slices.Equal(Materials, want) || len(Recipes) != 5 {
-		t.Errorf("got %v", Materials)
-	}
-}
-
 // From raw materials alone, what a printer makes goes through the stock to the next one, up to a drill.
 func TestADrillFromRawMaterials(t *testing.T) {
 	world := informed(shop(t, 1, factory...))
@@ -53,35 +40,36 @@ func TestADrillFromRawMaterials(t *testing.T) {
 	}
 	var in Input
 	for i, p := range world.Printers {
-		in.Orders = append(in.Orders, sets(RecipeKinds[i], p.At).Orders...)
+		in.Orders = append(in.Orders, sets(RecipeKind(1+i), p.At).Orders...)
 	}
 	world, _ = Step(world, in)
 	start := world.Tick
-	world, _ = lived(t, world, 3000, func(w World) bool { return w.Stock[9] == 4 }) // each tick is checked, see checkCubes
+	world, _ = lived(t, world, 3000, func(w World) bool { return w.Stock[Drill] == 4 }) // each tick is checked, see checkCubes
 	t.Logf("4 drills in %d ticks, stock %v", world.Tick-start, world.Stock)
 }
 
 func TestARecipeNeedsItsSoftware(t *testing.T) {
 	world := shop(t, 1, aReserve, aPrinter)
-	if !slices.Equal(world.Software, []RecipeKind{SteelRecipe}) {
-		t.Fatalf("got %v", world.Software)
+	if !slices.Equal(world.Known, []Technology{software(SteelRecipe)}) {
+		t.Fatalf("got %v", world.Known)
 	}
-	for _, kind := range RecipeKinds {
+	for kind := SteelRecipe; kind <= DrillRecipe; kind++ {
 		if next, told := Step(world, sets(kind, aPrinter.At)); (len(only(told, RecipeSet)) == 1) != (kind == SteelRecipe) || (next.Printers[0].Recipe == kind) != (kind == SteelRecipe) {
-			t.Errorf("%s: %+v", kind, told)
+			t.Errorf("%d: %+v", kind, told)
 		}
 		if next, _ := Step(informed(world), sets(kind, aPrinter.At)); next.Printers[0].Recipe != kind {
-			t.Errorf("%s: not with its software", kind)
+			t.Errorf("%d: not with its software", kind)
 		}
 	}
 }
 
 func TestTheForgottenWorlds(t *testing.T) {
-	want := map[System]map[Planet]RecipeKind{HD110067: {PlanetD: PlasticRecipe, PlanetG: MotorRecipe}, HD136352: {PlanetC: BatteryRecipe, PlanetD: DrillRecipe}}
+	want := map[System]map[Planet]string{HD110067: {PlanetD: "plastic", PlanetG: "motor"}, HD136352: {PlanetC: "battery", PlanetD: "drill"}}
 	for _, system := range Systems {
 		for _, p := range system.Planets() {
 			software := want[system][p]
-			if system.Forgotten(p) != (software != "") {
+			left := lore.Left(Site{system, p})
+			if lore.Technologies[left].ID != software {
 				t.Errorf("%s %s", system, p)
 			}
 			// Searched from the first ask to the software, by a capsule that comes back after a trip as long as any.
@@ -97,13 +85,13 @@ func TestTheForgottenWorlds(t *testing.T) {
 				}
 				continue
 			}
-			left := world.Tick
-			world, told = lived(t, world, 300, func(w World) bool { return w.Knows(software) })
+			start := world.Tick
+			world, told = lived(t, world, 300, func(w World) bool { return w.Knows(left) })
 			found := only(told, SoftwareFound)
-			if len(found) != 1 || !reflect.DeepEqual(found[0], Event{Seq: found[0].Seq, Tick: left + TripLasts, Kind: SoftwareFound, Why: ByPlayer, By: player, At: aCapsule.At, Planet: p, System: system, Software: software}) {
+			if len(found) != 1 || !reflect.DeepEqual(found[0], Event{Seq: found[0].Seq, Tick: start + firstTrip, Kind: SoftwareFound, Why: ByPlayer, By: player, At: aCapsule.At, Planet: p, System: system, Software: software}) {
 				t.Errorf("%s %s: %+v", system, p, found)
 			}
-			if searched, others := world.Searched(); !reflect.DeepEqual(searched, []ForgottenWorld{{system, p, software}}) || others != 3 {
+			if searched, others := world.Searched(); !reflect.DeepEqual(searched, []ForgottenWorld{{Site{system, p}, left}}) || others != 3 {
 				t.Errorf("%s %s: %+v, %d", system, p, searched, others)
 			}
 			if world.Searching(world.Capsules[0]) != SearchDone {
@@ -123,18 +111,18 @@ func TestASearch(t *testing.T) {
 	for world.Capsules[0].Searches() {
 		c := world.Capsules[0]
 		states[world.Gathering(c)]++
-		if c.Loaded(world.Tick) != 0 || world.Searching(c) != SearchGoes || world.Knows(PlasticRecipe) {
+		if c.Loaded(world.Tick) != 0 || world.Searching(c) != SearchGoes || world.Knows(plastic) {
 			t.Fatalf("tick %d: %+v", world.Tick, c)
 		}
 		next, _ := Step(world, Input{})
 		checkWorks(t, world, next)
 		world = next
 	}
-	if world.Tick-start != TripLasts || !reflect.DeepEqual(states, map[Gathering]int{Goes: 60, Explores: 120, ComesBack: 60}) || !slices.Equal(world.Stock, stock) {
+	if world.Tick-start != firstTrip || !reflect.DeepEqual(states, map[Gathering]int{Goes: 60, Explores: 120, ComesBack: 60}) || !slices.Equal(world.Stock, stock) {
 		t.Errorf("%d ticks, %v, %v", world.Tick-start, states, world.Stock)
 	}
 	// Then it gathers as before.
-	if c := world.Capsules[0]; !world.Knows(PlasticRecipe) || c.Search.Asked || c.Of != Lithium || !c.Away() {
+	if c := world.Capsules[0]; !world.Knows(plastic) || c.Search.Asked || c.Of != Lithium || !c.Away() {
 		t.Errorf("got %+v", c)
 	}
 }
@@ -143,8 +131,8 @@ func TestASearch(t *testing.T) {
 func TestNobodySearchesAlone(t *testing.T) {
 	world := besideForgotten(t, aCapsule)
 	world, told := live(world, Mooring, alone)
-	if len(world.Software) != 1 || len(only(told, SearchAsked)) != 0 || len(only(told, CapsuleBack)) < 10 {
-		t.Errorf("got %v", world.Software)
+	if len(world.Known) != 1 || len(only(told, SearchAsked)) != 0 || len(only(told, CapsuleBack)) < 10 {
+		t.Errorf("got %v", world.Known)
 	}
 }
 
@@ -156,8 +144,8 @@ func TestASearchWaitsForTheNextTrip(t *testing.T) {
 	if c := world.Capsules[0]; c.Searches() || !c.Search.Asked || world.Gathering(c) != Loads {
 		t.Fatalf("got %+v", c)
 	}
-	world, told := lived(t, world, 1000, func(w World) bool { return w.Knows(PlasticRecipe) })
-	if back := only(told, CapsuleBack); len(back) != 1 || back[0].Cubes != CapsuleCubes {
+	world, told := lived(t, world, 1000, func(w World) bool { return w.Knows(plastic) })
+	if back := only(told, CapsuleBack); len(back) != 1 || back[0].Cubes != firstHold {
 		t.Errorf("got %+v", back)
 	}
 	// Stopped, it goes for this trip, then stays again.
@@ -167,7 +155,7 @@ func TestASearchWaitsForTheNextTrip(t *testing.T) {
 	if !world.Capsules[0].Searches() || !world.Capsules[0].Stopped {
 		t.Fatalf("got %+v", world.Capsules[0])
 	}
-	world, _ = lived(t, world, 1000, func(w World) bool { return w.Knows(PlasticRecipe) })
+	world, _ = lived(t, world, 1000, func(w World) bool { return w.Knows(plastic) })
 	world, _ = live(world, 500, alone)
 	if c := world.Capsules[0]; c != (CapsuleAt{At: aCapsule.At, Stopped: true}) || world.Gathering(c) != Halted {
 		t.Errorf("got %+v", c)
@@ -185,8 +173,8 @@ func TestASearchCutShort(t *testing.T) {
 		}
 		stays := world
 		world, told := lived(t, world, 100, World.UnderWay)
-		if world.Knows(PlasticRecipe) != finds || len(only(told, SoftwareFound)) != map[bool]int{true: 1}[finds] {
-			t.Errorf("after %d ticks: %v", away, world.Software)
+		if world.Knows(plastic) != finds || len(only(told, SoftwareFound)) != map[bool]int{true: 1}[finds] {
+			t.Errorf("after %d ticks: %v", away, world.Known)
 		}
 		if back := only(told, CapsuleBack); !finds && (len(back) != 1 || back[0].Why != ByRecall || back[0].Cubes != 0 || back[0].Material != "") || finds && len(back) != 0 {
 			t.Errorf("after %d ticks: %+v", away, back)
@@ -196,7 +184,7 @@ func TestASearchCutShort(t *testing.T) {
 		}
 		// The departure is called off, and the same one is asked again while it comes back: it goes again.
 		stays, _ = Step(stays, Input{Orders: []Order{{Kind: DropCourse, By: player, Stop: stays.Stop()}, searchOrder(aCapsule)}})
-		if stays, _ = lived(t, stays, 400, func(w World) bool { return w.Knows(PlasticRecipe) }); stays.UnderWay() {
+		if stays, _ = lived(t, stays, 400, func(w World) bool { return w.Knows(plastic) }); stays.UnderWay() {
 			t.Errorf("after %d ticks: it left", away)
 		}
 	}
@@ -220,13 +208,13 @@ func TestOneCapsuleSearchesAtATime(t *testing.T) {
 		t.Error("one to be taken away takes a search")
 	}
 	world, _ = Step(world, Input{Orders: []Order{searchOrder(other)}})
-	lived(t, world, 1000, func(w World) bool { return w.Knows(PlasticRecipe) })
+	lived(t, world, 1000, func(w World) bool { return w.Knows(plastic) })
 	// Taken away on its way back with the software, it still brings it.
 	world = besideForgotten(t, aCapsule, other)
 	world, _ = Step(world, Input{Orders: []Order{searchOrder(aCapsule)}})
 	world, _ = live(world, 190, alone)
 	world, _ = orderMarks(world, target, padOf(other))
-	lived(t, world, 60, func(w World) bool { return w.Knows(PlasticRecipe) })
+	lived(t, world, 60, func(w World) bool { return w.Knows(plastic) })
 	// Asked for and not begun, a search goes with its capsule.
 	world = besideForgotten(t, aCapsule, other)
 	world, _ = Step(world, Input{})
@@ -240,7 +228,7 @@ func TestOneCapsuleSearchesAtATime(t *testing.T) {
 func TestASearchNotBegunIsDropped(t *testing.T) {
 	late := func() World {
 		world := besideForgotten(t, aCapsule)
-		world.Tick = world.Departs() - TripLasts
+		world.Tick = world.Departs() - firstTrip
 		world, told := Step(world, Input{Orders: []Order{searchOrder(aCapsule)}})
 		if c := world.Capsules[0]; len(only(told, SearchAsked)) != 1 || world.Gathering(c) != TooLate || world.Searching(c) != SearchGoes {
 			t.Fatalf("it waits: %+v", c)
@@ -267,7 +255,7 @@ func TestASearchNotBegunIsDropped(t *testing.T) {
 }
 
 func TestWhatIsListed(t *testing.T) {
-	world, _ := NewWorld(1) // beside planet b, which holds copper ore too
+	world, _ := newWorld(1) // beside planet b, which holds copper ore too
 	list := func(w World, want ...Material) {
 		t.Helper()
 		if got := w.Listed(); !slices.Equal(got, want) {
@@ -280,13 +268,13 @@ func TestWhatIsListed(t *testing.T) {
 	gone := world
 	gone.Voyage.Arrives = gone.Tick + 10
 	list(gone, IronOre, Coal, Steel) // nothing can be gathered on the way
-	gone.Software = []RecipeKind{SteelRecipe, DrillRecipe, PlasticRecipe}
+	gone.Known = []Technology{software(SteelRecipe), software(DrillRecipe), plastic}
 	list(gone, IronOre, Coal, Steel, Plastic, Drill)
 	list(informed(gone), IronOre, Coal, Steel, Plastic, Battery, Motor, Drill)
 	// Once aboard, it stays, even when there is none left.
 	world = port(t, 1, aReserve, aCapsule)
 	world, _ = lived(t, world, 400, func(w World) bool { return len(w.Had) == 3 })
-	world.Capsules, world.Stock = nil, FirstStock()
+	world.Capsules, world.Stock = nil, lore.FirstStock()
 	world.Voyage.To = PlanetC
 	list(world, IronOre, Coal, CopperOre, Ice, Steel)
 }
@@ -296,13 +284,13 @@ func TestASearchIsSavedWhole(t *testing.T) {
 	world, _ = Step(world, Input{Orders: []Order{searchOrder(aCapsule)}})
 	world, _ = live(world, 100, alone)
 	raw, _ := json.Marshal(world)
-	var read World
+	read := World{Lore: lore}
 	if err := json.Unmarshal(raw, &read); err != nil || !reflect.DeepEqual(read, world) || !read.Capsules[0].Searches() {
 		t.Fatalf("it is another one: %v", err)
 	}
 	one, _ := live(world, 1000, alone)
 	other, _ := live(read, 1000, alone)
-	if !reflect.DeepEqual(one, other) || !one.Knows(PlasticRecipe) {
+	if !reflect.DeepEqual(one, other) || !one.Knows(plastic) {
 		t.Error("it lives another way")
 	}
 	if after, _ := json.Marshal(world); string(after) != string(raw) {

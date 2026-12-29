@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { SeenPrinter } from './contract'
 import { followed, oneAt } from './corners'
 
-const printer = (x: number, left: number | null = null): SeenPrinter => ({ at: { x, z: 5 }, recipe: 'steel', held: false, inputs: [], output: [], state: left === null ? 'none' : 'works', lacks: null, left })
+const printer = (x: number, left: number | null = null): SeenPrinter => ({ at: { x, z: 5 }, recipe: 'steel', held: false, studies: false, trial: false, technology: null, inputs: [], output: [], state: left === null ? 'none' : 'works', lacks: null, left })
 
 it('joins those that came or changed, and forgets those that went', () => {
   const all = [printer(1), printer(9), printer(20)]

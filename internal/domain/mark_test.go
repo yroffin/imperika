@@ -148,7 +148,7 @@ func TestAGestureThatNoPageSends(t *testing.T) {
 }
 
 func TestMarksAloneAreAnOrderAndNoWorks(t *testing.T) {
-	w, _ := NewWorld(1)
+	w, _ := newWorld(1)
 	now, told := orderMarks(w, w.Target, aLine, anArrow)
 	orders := only(told, WorksOrdered)
 	if len(orders) != 1 || len(only(told, WorksDone)) != 0 || !slices.Equal(now.Marks, []Mark{aLine, anArrow}) || !slices.Equal(now.Painted(), now.Marks) {
@@ -174,7 +174,7 @@ func TestMarksAloneAreAnOrderAndNoWorks(t *testing.T) {
 }
 
 func TestAMarkWaitsForItsFloor(t *testing.T) {
-	w, _ := NewWorld(1)
+	w, _ := newWorld(1)
 	over := Mark{Line, Cell{5, 17}, Cell{5, 21}, NoWay}
 	target, marks, _, err := w.Target.Sketch(nil, append([]Gesture{draws(Corridor, Cell{5, 19}, Cell{5, 19})}, paints(anArrow, over)...))
 	if err != nil {
@@ -192,7 +192,7 @@ func TestAMarkWaitsForItsFloor(t *testing.T) {
 
 // The same world with and without marks: nobody aboard lives otherwise, works or not.
 func TestNobodyAboardKnowsTheMarks(t *testing.T) {
-	bare, _ := NewWorld(7)
+	bare, _ := newWorld(7)
 	target := bare.Target
 	target, _, _ = target.Draw([]Stroke{{Common, Cell{10, 22}, Cell{25, 25}}})
 	painted, _ := orderMarks(bare, target, fourMarks...)

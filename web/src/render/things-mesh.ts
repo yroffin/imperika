@@ -1,5 +1,5 @@
 import { BoxGeometry, type BufferGeometry, type Color, DynamicDrawUsage, InstancedMesh, type Material as Surface, Matrix4, MeshBasicMaterial, type Raycaster, type Texture, type Vector3 } from 'three'
-import { type Deck, type Mark, type Material, MOST_THINGS, type SeenCapsule, type SeenPrinter, type Thing, THING_WIDE } from '../api/contract'
+import { type Deck, type Mark, MOST_THINGS, type SeenCapsule, type SeenPrinter, type Thing, THING_WIDE } from '../api/contract'
 import { sameThing, sameThings, thingOn, wholeThings } from '../api/deck'
 import { oneAt } from '../api/corners'
 import { CapsulesMesh, type Outside } from './capsules-mesh'
@@ -95,6 +95,11 @@ export class ThingsMesh {
     this.#things = things
     if (!same) this.#put()
     this.#fill(!same)
+  }
+
+  /** Puts the cubes again: the materials have changed. */
+  again(): void {
+    this.#fill(false)
   }
 
   /** Shows the thing about to be placed, null for none. */
@@ -195,7 +200,7 @@ export class ThingsMesh {
   }
 
   /** Puts a cube in the printer of the matrix, by its middle in cells. */
-  #stack(of: Material, x: number, z: number, below: number): void {
+  #stack(of: string, x: number, z: number, below: number): void {
     this.#other.makeTranslation((x - HALF) * CELL, FLOOR + (below + 0.5) * CUBE, (z - HALF) * CELL).premultiply(this.#matrix)
     this.#cubes.put(this.#other, of)
   }

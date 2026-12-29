@@ -49,17 +49,18 @@ type LivingWorld struct {
 	pages    map[chan News]struct{}
 }
 
-// Wake takes the world back where it was saved, or starts a new one with this seed.
-func Wake(ctx context.Context, store domain.Store, seed uint64, now time.Time) (*LivingWorld, error) {
+// Wake takes the world back where it was saved, or starts a new one with this seed. The store reads it with the same lore.
+func Wake(ctx context.Context, store domain.Store, lore *domain.Lore, seed uint64, now time.Time) (*LivingWorld, error) {
 	l := &LivingWorld{store: store, at: now, pages: map[chan News]struct{}{}}
 	saved, found, err := store.Load(ctx)
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("load the world: %w", err)
 	case found:
-		l.world, l.at = saved.World, saved.At
+		l.at = saved.At
+		l.world, l.unsaved = domain.Reopen(saved.World)
 	default:
-		l.world, l.unsaved = domain.NewWorld(seed)
+		l.world, l.unsaved = domain.NewWorld(lore, seed)
 	}
 	return l, nil
 }
@@ -93,7 +94,7 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	marks, painted := repainted(before, l.world)
 	printers, gone := printed(before, l.world)
 	capsules, dismantled := gathered(before, l.world)
-	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(events), Crew: changed(before, l.world, lived), Printers: printers, Gone: gone, Capsules: capsules, Dismantled: dismantled, Stock: restocked(before, l.world), Software: learned(before, l.world),
+	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(l.world.Lore, events), Crew: changed(before, l.world, lived), Printers: printers, Gone: gone, Capsules: capsules, Dismantled: dismantled, Stock: restocked(before, l.world), Lore: learned(before, l.world), Study: studied(before, l.world),
 		Built: built, Things: things, Target: target, Marks: marks, Painted: painted})
 	return lived, due > lived
 }
@@ -117,8 +118,8 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	defer l.mu.Unlock()
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
-	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Marks: listed(l.world.Marks), Painted: listed(l.world.Painted()), Systems: describe(), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world),
-		Printers: seePrinters(l.world), Capsules: seeCapsules(l.world), Stock: seeStock(l.world), Software: seeSoftware(l.world)}, page, func() {
+	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Marks: listed(l.world.Marks), Painted: listed(l.world.Painted()), Systems: describe(l.world.Lore), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world),
+		Printers: seePrinters(l.world), Capsules: seeCapsules(l.world), Stock: seeStock(l.world), Lore: seeLore(l.world), Study: seeStudy(l.world)}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if _, open := l.pages[page]; open {
@@ -176,7 +177,7 @@ func (l *LivingWorld) Journal(ctx context.Context, before int64, limit int, choi
 	l.saving.Lock() // no event may move to the store between the two readings
 	defer l.saving.Unlock()
 	l.mu.Lock()
-	unsaved := slices.Clone(l.unsaved)
+	unsaved, lore := slices.Clone(l.unsaved), l.world.Lore
 	l.mu.Unlock()
 	var events []domain.Event
 	for _, e := range slices.Backward(unsaved) {
@@ -185,7 +186,7 @@ func (l *LivingWorld) Journal(ctx context.Context, before int64, limit int, choi
 		}
 	}
 	if len(events) == limit {
-		return tell(events), nil
+		return tell(lore, events), nil
 	}
 	if len(events) > 0 {
 		before = events[len(events)-1].Seq
@@ -194,8 +195,11 @@ func (l *LivingWorld) Journal(ctx context.Context, before int64, limit int, choi
 	if err != nil {
 		return nil, fmt.Errorf("read the journal: %w", err)
 	}
-	return tell(append(events, kept...)), nil
+	return tell(lore, append(events, kept...)), nil
 }
+
+// Lore gives all that the ark can make and learn: it never changes while the server runs.
+func (l *LivingWorld) Lore() *domain.Lore { return l.Copy().Lore }
 
 // Copy gives the world as it is now, to try things on it: nothing done to the copy reaches the real one.
 func (l *LivingWorld) Copy() domain.World {

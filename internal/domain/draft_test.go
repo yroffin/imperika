@@ -134,7 +134,7 @@ func TestNoStrokeChangesTheHull(t *testing.T) {
 // Drawn on the target during the works, a second order adds to the first.
 func TestADraftDuringTheWorksAddsToTheTarget(t *testing.T) {
 	first, _, _ := FirstDeck().Draw([]Stroke{{Common, Cell{50, 32}, Cell{59, 41}}})
-	w, _ := NewWorld(1)
+	w, _ := newWorld(1)
 	w, _ = orderWorks(w, first)
 	for w.Deck.Count(Common) < 20 {
 		w, _ = Step(w, Input{})
@@ -263,7 +263,7 @@ func TestABrigInOneDraft(t *testing.T) {
 		why     Refused
 		lit     int
 	}{"without its door": {box, CutOff, 110}, "with its door": {door, "", 0}, "with a gap": {gap, "", 0}, "without any wall": {box[3:], "", 0}} {
-		w, _ := NewWorld(1)
+		w, _ := newWorld(1)
 		target, refusal, err := w.Target.Draw(c.strokes)
 		if err != nil || refusal.Why != "" || target.Count(Brig) != 110 {
 			t.Fatalf("%s: %d cells, %+v, %v", name, target.Count(Brig), refusal, err)

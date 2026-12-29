@@ -90,7 +90,7 @@ const live: Live = {
     tick: 1, time: { day: 1, hour: 0, minute: 0 }, vigil: { guards: true, lifted: false, left: null, strength: 1 }, watched: true, system: 'hd110067', voyage: { planet: 'b', left: null },
     jump: { can: 'ready', wait: 0, to: null, open: [] }, course: { stop: 0, next: null, open: [], held: false, departs: 60, recall: 0, leaving: 'ready', wait: 0, speed: 'cruise', speeds: [] }, works: null,
   },
-  deck: null, target: null, marks: [], painted: [], systems: [], speeds: [], sky: null, crew: [], printers: [], capsules: [], stock: [], software: null, connected: true,
+  deck: null, target: null, marks: [], painted: [], systems: [], speeds: [], sky: null, crew: [], printers: [], capsules: [], stock: [], lore: null, study: null, connected: true,
 }
 const game = (finger: boolean, more: Partial<Live> = {}) => {
   world.live = { ...live, ...more }
@@ -100,12 +100,12 @@ const game = (finger: boolean, more: Partial<Live> = {}) => {
 beforeEach(() => { world.live = null })
 afterEach(() => { vi.unstubAllGlobals() })
 
-it('offers the stock in the top panel to all, with the link', () => {
-  expect([game(false), game(true)].map((html) => may(html, 'Stock'))).toEqual([true, true])
-  expect(may(game(true, { connected: false }), 'Stock')).toBeUndefined()
+it.each(['Stock', 'Technologies'])('offers %s in the top panel to all, with the link', (which) => {
+  expect([game(false), game(true)].map((html) => may(html, which))).toEqual([true, true])
+  expect(may(game(true, { connected: false }), which)).toBeUndefined()
 })
 it('offers the builder in the top panel, but not to a finger', () => {
   const [mouse, finger] = [game(false), game(true)]
-  expect([may(mouse, t.builder.open), mouse.includes('B : aménager. S : stock.')]).toEqual([true, true])
-  expect([may(finger, t.builder.open), finger.includes('B : aménager'), finger.includes('S : stock')]).toEqual([undefined, false, false]) // nor any key
+  expect([may(mouse, t.builder.open), mouse.includes('B : aménager. S : stock. G : technologies.')]).toEqual([true, true])
+  expect([may(finger, t.builder.open), finger.includes('B : aménager'), /S : stock|G : technologies/.test(finger)]).toEqual([undefined, false, false]) // nor any key
 })

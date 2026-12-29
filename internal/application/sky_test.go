@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yroffin/imperika/internal/domain"
+	"github.com/yroffin/imperika/internal/infrastructure/technologies/sample"
 )
 
 const degree = math.Pi / 180
@@ -53,7 +54,7 @@ func longestStep(name domain.System) float64 {
 
 // between is a world on its way, that came to its first planet from another one.
 func between(name domain.System, before, from, to domain.Planet, left int64) domain.World {
-	return domain.World{System: name, Tick: left, Speed: domain.Cruise,
+	return domain.World{Lore: sample.Lore, System: name, Tick: left, Speed: domain.Cruise,
 		Before: domain.Voyage{From: before, To: from, Left: left - domain.Mooring - domain.Crossing, Arrives: left - domain.Mooring},
 		Voyage: domain.Voyage{From: from, To: to, Left: left, Arrives: left + domain.Crossing}}
 }
@@ -496,7 +497,7 @@ func TestThePagesKnowTheCourse(t *testing.T) {
 	l := wake(t, &memory{}, start)
 	welcome, news, stop := l.Follow()
 	defer stop()
-	if p := welcome.Systems[0].Planets; len(p) != 6 || !reflect.DeepEqual(p[0], KnownPlanet{domain.PlanetB, 1, 2.2, []domain.Material{domain.IronOre, domain.CopperOre}, false}) || len(p[5].Holds) != 2 || p[5].Rank != 6 {
+	if p := welcome.Systems[0].Planets; len(p) != 6 || !reflect.DeepEqual(p[0], KnownPlanet{domain.PlanetB, 1, 2.2, []string{"iron_ore", "copper_ore"}, false}) || len(p[5].Holds) != 2 || p[5].Rank != 6 {
 		t.Errorf("%+v", p)
 	}
 	if c := welcome.Seen.Course; c.Next != nil || c.Leaving != domain.NoCourse || *c.Departs != domain.Mooring || slices.Contains(c.Open, domain.PlanetB) {
@@ -545,8 +546,8 @@ func TestThePagesKnowTheSystems(t *testing.T) {
 	defer stop()
 	want := []KnownSystem{
 		{domain.HD110067, 104.9, false, welcome.Systems[0].Planets},
-		{domain.HD136352, 47.9, true, []KnownPlanet{{domain.PlanetB, 1, 1.643, []domain.Material{domain.IronOre, domain.CopperOre}, false}, {domain.PlanetC, 2, 2.857, []domain.Material{domain.Coal, domain.Lithium}, true},
-			{domain.PlanetD, 3, 2.507, []domain.Material{domain.Coal, domain.Ice}, true}}},
+		{domain.HD136352, 47.9, true, []KnownPlanet{{domain.PlanetB, 1, 1.643, []string{"iron_ore", "copper_ore"}, false}, {domain.PlanetC, 2, 2.857, []string{"coal", "lithium"}, true},
+			{domain.PlanetD, 3, 2.507, []string{"coal", "ice"}, true}}},
 	}
 	if !reflect.DeepEqual(welcome.Systems, want) || *welcome.Seen.System != domain.HD110067 || welcome.Sky.System != domain.HD110067 {
 		t.Errorf("%+v", welcome.Systems)
@@ -554,11 +555,11 @@ func TestThePagesKnowTheSystems(t *testing.T) {
 	if first, second := systems[domain.HD110067].sun(), systems[domain.HD136352].sun(); math.Abs(first-7.4) > 0.05 || math.Abs(second-5.7) > 0.05 {
 		t.Errorf("the Sun has magnitudes %v and %v", first, second)
 	}
-	w := domain.World{Tick: 7300, System: domain.HD136352, Voyage: domain.Voyage{From: domain.PlanetC, To: domain.PlanetB, Arrives: 1}}
+	w := domain.World{Lore: sample.Lore, Tick: 7300, System: domain.HD136352, Voyage: domain.Voyage{From: domain.PlanetC, To: domain.PlanetB, Arrives: 1}}
 	if seen := see(w); *seen.System != domain.HD136352 || len(seen.Course.Open) != 2 {
 		t.Errorf("%+v", seen)
 	}
-	told := tell([]domain.Event{{Kind: domain.ArkLeft, Planet: domain.PlanetB, System: domain.HD136352}, {Kind: domain.DayBegan}})
+	told := tell(sample.Lore, []domain.Event{{Kind: domain.ArkLeft, Planet: domain.PlanetB, System: domain.HD136352}, {Kind: domain.DayBegan}})
 	if *told[0].System != domain.HD136352 || told[1].System != nil {
 		t.Errorf("%+v", told)
 	}
