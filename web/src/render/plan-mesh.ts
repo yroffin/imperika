@@ -1,5 +1,5 @@
 import { type Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, type Scene } from 'three'
-import type { Cell, Deck, Mark, Strip, Way } from '../api/contract'
+import { type Cell, type Deck, type Mark, type Strip, THING_WIDE, type Way } from '../api/contract'
 import { differs } from '../api/deck'
 import type { Shape, Tool } from '../api/tools'
 import { CELL, high, placeOf, WALL } from './deck-mesh'
@@ -19,6 +19,8 @@ export interface Plan {
   /** The tool that draws it, and the way of an arrow or of a printer. */
   readonly tool: Tool
   readonly way: Way
+  /** The corners where the tool may place a capsule: they are lit. */
+  readonly berths: readonly Cell[]
   /** The marks on the plan, shown instead of those of the deck. */
   readonly marks: readonly Mark[]
 }
@@ -29,8 +31,8 @@ const LIFTS = { marks: 0.02, lit: 0.03 }
 const SHARE = 0.4
 const OPACITY = 0.55
 
-/** What is lit on the deck while the builder is open: the marks of what is not there yet, then the cells aimed at and those of a
- * refusal. Two draw calls, and nothing in the scene once it is closed (ADR 0029). */
+/** What is lit on the deck while the builder is open: the marks of what is not there yet, then the cells aimed at, those of a
+ * refusal and those where a capsule may stand. Two draw calls, and nothing in the scene once it is closed (ADR 0029). */
 export class PlanMesh {
   readonly #scene: Scene
   /** The most cells there may be. */
@@ -49,7 +51,7 @@ export class PlanMesh {
   /** Shows what the plan changes of the deck, or nothing once there is none. The same ones cost nothing, whatever the image. */
   show(deck: Deck, plan: Plan | null): void {
     if (plan === this.#plan && (deck === this.#deck || !plan)) return
-    const refused = plan?.refused !== this.#plan?.refused
+    const lit = plan?.refused !== this.#plan?.refused || plan?.berths !== this.#plan?.berths
     this.#deck = deck
     this.#plan = plan
     if (!plan) return this.#close()
@@ -58,7 +60,7 @@ export class PlanMesh {
       this.#scene.add(this.#meshes.marks.mesh, this.#meshes.lit.mesh)
     }
     this.#mark(this.#meshes.marks, deck, plan)
-    if (refused) this.#light()
+    if (lit) this.#light()
   }
 
   /** Lights the cells aimed at. */
@@ -88,12 +90,20 @@ export class PlanMesh {
   #light(): void {
     if (!this.#meshes || !this.#plan) return
     const { lit } = this.#meshes
-    const { target, refused } = this.#plan
+    const { target, refused, berths } = this.#plan
+    // Each cell once: pads may lie over each other.
+    const done = new Set<number>()
+    const put = (x: number, z: number, name: string) => {
+      const cell = z * target.width + x
+      if (done.has(cell)) return
+      done.add(cell)
+      lit.put(x, z, target, name)
+    }
     lit.begin()
     const [from, to] = this.#aimed ?? [null, null]
-    for (const { x, z, long } of refused)
-      for (let at = x; at < x + long; at++) if (!from || !to || at < from.x || at > to.x || z < from.z || z > to.z) lit.put(at, z, target, 'refused')
-    if (from && to) for (let z = from.z; z <= to.z; z++) for (let x = from.x; x <= to.x; x++) lit.put(x, z, target, 'aimed')
+    if (from && to) for (let z = from.z; z <= to.z; z++) for (let x = from.x; x <= to.x; x++) put(x, z, 'aimed')
+    for (const { x, z, long } of refused) for (let at = x; at < x + long; at++) put(at, z, 'refused')
+    for (const { x, z } of berths) for (let i = 0; i < THING_WIDE ** 2; i++) put(x + (i % THING_WIDE), z + Math.floor(i / THING_WIDE), 'aimed')
     lit.end()
   }
 

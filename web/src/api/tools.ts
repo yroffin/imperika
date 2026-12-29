@@ -1,4 +1,4 @@
-import { ARROW_LONG, ARROW_WIDE, type Cell, type Gesture, LANDING_WIDE, type Mark, type Paint, type Place, SHORTEST_MARK, type Thing, THING_WIDE, type ThingKind, type Way, ZONES } from './contract'
+import { ARROW_LONG, ARROW_WIDE, type Cell, type Gesture, LANDING_WIDE, type Mark, PAD_AROUND, type Paint, type Place, SHORTEST_MARK, type Thing, THING_WIDE, type ThingKind, type Way, ZONES } from './contract'
 
 // What the tools of the builder draw. The server judges it: here is only what follows the pointer.
 
@@ -9,7 +9,7 @@ export type Tool = Exclude<Place, 'thing'> | ThingKind | Paint | 'rub'
 export const PLACES: readonly Exclude<Place, 'thing'>[] = [...ZONES.filter((zone) => zone !== 'corridor'), 'wall', 'door', 'corridor']
 const NONE: Gesture = { stroke: null, mark: null, rub: null, thing: null }
 export const PAINTS: readonly Paint[] = ['arrow', 'line', 'walkway', 'landing']
-export const THINGS: readonly ThingKind[] = ['reserve', 'printer']
+export const THINGS: readonly ThingKind[] = ['reserve', 'printer', 'capsule']
 export const isThing = (tool: Tool): tool is ThingKind => THINGS.some((kind) => kind === tool)
 const isPaint = (tool: Tool): tool is Paint => PAINTS.some((paint) => paint === tool)
 
@@ -43,6 +43,17 @@ export function markOf(tool: Tool, way: Way, from: Cell, to: Cell): Mark | null 
 
 /** The thing that a tool places from a corner. Null for the other tools. */
 export const thingOf = (tool: Tool, way: Way, at: Cell): Thing | null => (isThing(tool) ? { kind: tool, at, way: tool === 'printer' ? way : '' } : null)
+
+/** The corners where a tool may place a capsule: in the middle of each landing pad that has none. None for the other tools. */
+export function berths(tool: Tool, things: readonly Thing[], marks: readonly Mark[]): readonly Cell[] {
+  if (tool !== 'capsule') return []
+  return marks.filter(({ kind }) => kind === 'landing').map(({ from }) => ({ x: from.x + PAD_AROUND, z: from.z + PAD_AROUND }))
+    .filter(({ x, z }) => !things.some(({ kind, at }) => kind === 'capsule' && at.x === x && at.z === z))
+}
+
+/** The one whose pad has a cell, the last painted first. Undefined beside them all. */
+export const berthAt = (all: readonly Cell[], { x, z }: Cell): Cell | undefined =>
+  all.findLast((at) => [x - at.x, z - at.z].every((away) => away >= -PAD_AROUND && away < THING_WIDE + PAD_AROUND))
 
 /** What to add to the draft, null when there is nothing. */
 export function gestureOf(tool: Tool, way: Way, from: Cell, to: Cell): Gesture | null {

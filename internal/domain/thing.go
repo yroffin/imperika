@@ -14,10 +14,12 @@ const (
 	Reserve ThingKind = "reserve"
 	// Printer takes cubes on one side, and gives others on the opposite one.
 	Printer ThingKind = "printer"
+	// Capsule is the cradle of one that gathers, in the middle of a landing pad. It stays there while the capsule is away.
+	Capsule ThingKind = "capsule"
 )
 
 // ThingKinds lists them all.
-var ThingKinds = []ThingKind{Reserve, Printer}
+var ThingKinds = []ThingKind{Reserve, Printer, Capsule}
 
 const (
 	// ThingWide is the cells a thing takes each way.
@@ -31,7 +33,7 @@ type Thing struct {
 	Kind ThingKind `json:"kind"`
 	// At is the corner with the smallest x and z.
 	At Cell `json:"at"`
-	// Way is where a printer gives what it makes: its inputs are on the opposite side. NoWay for a reserve.
+	// Way is where a printer gives what it makes: its inputs are on the opposite side. NoWay for the others.
 	Way Way `json:"way"`
 }
 
@@ -41,7 +43,7 @@ func (t Thing) to() Cell { return Cell{t.At.X + ThingWide - 1, t.At.Z + ThingWid
 // shaped tells whether a thing has a kind, and a way only when it is a printer.
 func (t Thing) shaped() bool {
 	switch t.Kind {
-	case Reserve:
+	case Reserve, Capsule:
 		return t.Way == NoWay
 	case Printer:
 		return t.Way != NoWay && slices.Contains(Ways, t.Way)
@@ -180,17 +182,19 @@ func (d Deck) fill(t Thing, as Place) Deck {
 
 // unusable gives the reason why the things of a plan could not be used, false when there is none.
 func (d Deck) unusable() (Refusal, bool) {
-	var closed, printers []Strip
+	var closed, users []Strip // users need a reserve
 	reserves := false
 	for _, t := range d.Things {
-		if t.Kind == Reserve {
-			reserves = true
+		reserves = reserves || t.Kind == Reserve
+		if t.Kind != Reserve {
+			users = append(users, t.strips()...)
+		}
+		if t.Kind != Printer {
 			if !slices.ContainsFunc(t.sides(), d.open) {
 				closed = append(closed, t.strips()...)
 			}
 			continue
 		}
-		printers = append(printers, t.strips()...)
 		for _, c := range t.fronts() {
 			if !d.open(c) {
 				closed = append(closed, Strip{c.X, c.Z, 1, d.Under(c)})
@@ -200,8 +204,8 @@ func (d Deck) unusable() (Refusal, bool) {
 	switch {
 	case len(closed) > 0:
 		return Refusal{Why: NoAccess, Strips: closed}, true
-	case len(printers) > 0 && !reserves:
-		return Refusal{Why: NoReserve, Strips: printers}, true
+	case len(users) > 0 && !reserves:
+		return Refusal{Why: NoReserve, Strips: users}, true
 	}
 	return Refusal{}, false
 }

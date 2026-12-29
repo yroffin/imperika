@@ -7,16 +7,22 @@ import (
 	"testing"
 )
 
-// checkCubes holds what is always true of the cubes: only a recipe changes their number, nothing holds too many, and nobody sets
+// checkCubes holds what is always true of the cubes: only a recipe and a capsule that comes back change their number, nothing holds too many, and nobody sets
 // out for what is not there.
 func checkCubes(t *testing.T, was, now World) {
 	t.Helper()
 	total := func(w World, m Material) int {
-		stock, printers, robots := w.Aboard(m)
-		return stock + printers + robots
+		stock, printers, capsules, robots := w.Aboard(m)
+		return stock + printers + capsules + robots
+	}
+	came := map[Material]int{}
+	for _, c := range was.Capsules {
+		if c.Away() && now.Tick >= c.Back() {
+			came[c.Of] += c.Loaded(now.Tick)
+		}
 	}
 	ended := total(now, Steel) - total(was, Steel)
-	if ended < 0 || total(was, IronOre)-total(now, IronOre) != ended || total(was, Coal)-total(now, Coal) != ended {
+	if ended < 0 || total(was, IronOre)+came[IronOre]-total(now, IronOre) != ended || total(was, Coal)+came[Coal]-total(now, Coal) != ended {
 		t.Fatalf("tick %d: cubes were lost, or came from nowhere: %v, %v", now.Tick, was.Stock, now.Stock)
 	}
 	if slices.ContainsFunc(now.Stock, func(n int) bool { return n < 0 }) {
@@ -28,6 +34,7 @@ func checkCubes(t *testing.T, was, now World) {
 			t.Fatalf("tick %d: too many robots for the %s", now.Tick, m)
 		}
 	}
+	checkCapsules(t, now)
 	for _, p := range now.Printers {
 		if !now.Deck.whole(now.thingOf(p)) {
 			t.Fatalf("tick %d: a printer in pieces holds %+v", now.Tick, p)

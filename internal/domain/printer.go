@@ -103,20 +103,25 @@ func (p PrinterAt) lacks() Material {
 	return ""
 }
 
-// Aboard counts the cubes of a material in the stock, in the printers and on the robots.
-func (w World) Aboard(m Material) (stock, printers, robots int) {
+// Aboard counts the cubes of a material in the stock, in the printers, in the capsules that are back and on the robots.
+func (w World) Aboard(m Material) (stock, printers, capsules, robots int) {
 	if i := slices.Index(Materials, m); i < len(w.Stock) {
 		stock = w.Stock[i]
 	}
 	for _, p := range w.Printers {
 		printers += p.holds(m)
 	}
+	for _, c := range w.Capsules {
+		if c.Of == m {
+			capsules += c.Cubes // none while it is away
+		}
+	}
 	for _, p := range w.Crew {
 		if p.Load == m {
 			robots++
 		}
 	}
-	return stock, printers, robots
+	return stock, printers, capsules, robots
 }
 
 // Stays tells whether the target still has a printer. Otherwise it no longer takes a recipe.

@@ -1,20 +1,20 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import type { KnownSystem, Seen, SeenJump } from '../api/contract'
+import type { KnownSystem, Seen, SeenCourse, SeenJump } from '../api/contract'
 import { Course } from './Course'
 
 vi.mock('../api/client', () => ({ decide: () => { throw new Error('nothing may be sent') }, isRefused: () => false }))
 
 const systems: KnownSystem[] = [
-  { system: 'hd110067', lightYears: 104.9, sunSeen: false, planets: (['b', 'c', 'd', 'e', 'f', 'g'] as const).map((planet, i) => ({ planet, rank: i + 1, size: 2 })) },
-  { system: 'hd136352', lightYears: 47.9, sunSeen: true, planets: (['b', 'c', 'd'] as const).map((planet, i) => ({ planet, rank: i + 1, size: 2 })) },
+  { system: 'hd110067', lightYears: 104.9, sunSeen: false, planets: (['b', 'c', 'd', 'e', 'f', 'g'] as const).map((planet, i) => ({ planet, rank: i + 1, size: 2, holds: planet === 'b' ? ['iron_ore'] : planet === 'c' ? ['coal'] : ['iron_ore', 'coal'] })) },
+  { system: 'hd136352', lightYears: 47.9, sunSeen: true, planets: (['b', 'c', 'd'] as const).map((planet, i) => ({ planet, rank: i + 1, size: 2, holds: planet === 'b' ? ['iron_ore'] : planet === 'c' ? ['coal'] : ['iron_ore', 'coal'] })) },
 ]
-const page = (system: Seen['system'], jump: Partial<SeenJump>) => {
+const page = (system: Seen['system'], jump: Partial<SeenJump>, course: Partial<SeenCourse> = {}) => {
   const held = Boolean(jump.to)
   const seen: Seen = {
     tick: 1, time: { day: 1, hour: 0, minute: 0 }, vigil: { guards: true, lifted: false, left: null, strength: 1 }, watched: true,
     system, voyage: system && { planet: 'b', left: null }, jump: { can: 'ready', wait: 0, to: null, open: held ? [] : [system === 'hd110067' ? 'hd136352' : 'hd110067'], ...jump },
-    course: { stop: 0, next: 'c', open: held ? [] : ['c'], held, departs: held ? null : 60, leaving: held ? 'jump' : 'ready', wait: 0, speed: 'cruise', speeds: [] },
+    course: { stop: 0, next: 'c', open: held ? [] : ['c'], held, departs: held ? null : 60, recall: 0, leaving: held ? 'jump' : 'ready', wait: 0, speed: 'cruise', speeds: [], ...course },
     works: null,
   }
   return renderToStaticMarkup(<Course seen={seen} systems={systems} speeds={[]} onLook={() => {}} onClose={() => {}} onRefused={() => {}} />)
@@ -28,6 +28,25 @@ it('offers the jump with what is known of the two systems, and does not confirm 
   expect(html).toContain('Ici, HD 110067 : à 104,9 années-lumière du Soleil.')
   expect(buttons(html).get('Sauter')).toBe(true)
   expect(buttons(html).has('Confirmer le saut')).toBe(false)
+})
+/** What a planet has, by its letter. */
+const held = (html: string, planet: string) => [...(html.split(`HD 110067 ${planet}</strong>`)[1]?.split('</li>')[0] ?? '').matchAll(/--color-cube-(\w+)\)"><\/span>([^<]+)/g)].map(([, colour, name]) => [colour, name])
+
+it('tells what can be gathered on each planet, with the colours of the materials', () => {
+  const html = page('hd110067', {})
+  expect(['b', 'c', 'g'].map((planet) => held(html, planet))).toEqual([[['iron_ore', 'Minerai de fer']], [['coal', 'Charbon']], [['iron_ore', 'Minerai de fer'], ['coal', 'Charbon']]])
+})
+it('says how long the capsules need before one leaves or jumps, and that the ark waits', () => {
+  const [leave, jump] = ['Partir maintenant rappelle les capsules : elles seront revenues dans 42 s.', 'Sauter rappelle les capsules : elles seront revenues dans 42 s.']
+  const html = page('hd110067', {}, { recall: 42 })
+  expect(html.indexOf(leave)).toBeLessThan(html.indexOf('>Partir maintenant<'))
+  expect(html.indexOf(jump)).toBeLessThan(html.indexOf('>Sauter<'))
+  expect(Math.min(html.indexOf(leave), html.indexOf(jump))).toBeGreaterThan(0)
+  expect(page('hd110067', {})).not.toContain('capsules')
+  const waits = page('hd110067', {}, { recall: 42, leaving: 'recalling', wait: 42 })
+  expect(waits).toContain('L’arche partira dans 42 s, quand les capsules seront revenues.')
+  expect(waits).not.toContain(leave)
+  expect([buttons(waits).get('Partir maintenant'), buttons(waits).get('Annuler le choix')]).toEqual([false, true])
 })
 it('says why a jump is not possible', () => {
   const html = page('hd136352', { can: 'engines_rest', wait: 61 })

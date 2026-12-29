@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"slices"
+	"sync"
+)
 
 // ground is the floor of a deck made ready for searches: several in a tick share it. A closed edge of one cell surrounds the
 // grid, so a neighbour always exists.
@@ -15,7 +18,16 @@ type ground struct {
 	// Kept from a search to the next one.
 	hoped, longer []reached
 	changed       []int32
+	// rows is the floor it was made from, once its tick is over.
+	rows []string
+	// What a tick writes again and again: it would be a lot to give back to the memory.
+	cells          []Cell
+	stops, leaving []place
 }
+
+// grounds keeps the last ones: the deck is most often the same at the next tick, and making it ready takes as long as a few searches.
+// It is only there to be faster, no life depends on it.
+var grounds sync.Pool
 
 type reached struct{ cell, from int32 }
 
@@ -92,6 +104,13 @@ func (g *ground) path(from, to Cell, taken []Cell) []Cell {
 		}
 	}
 	next[start], next[end] = unknown, unknown
+	if len(taken) > 0 && g.shut(start, end) {
+		for _, at := range changed {
+			next[at] = unknown
+		}
+		g.changed = changed
+		return nil
+	}
 	// A step towards the start makes the whole way no longer than hoped, a step away makes it 2 longer: what is hoped
 	// for is looked at first, then what is 2 longer, and so on (A*).
 	hoped, longer := append(g.hoped[:0], reached{end, end}), g.longer[:0]
@@ -108,12 +127,29 @@ func (g *ground) path(from, to Cell, taken []Cell) []Cell {
 		next[last.cell] = last.from
 		changed = append(changed, last.cell)
 		x, z := int(last.cell)%row, int(last.cell)/row
-		for side, step := range [4]int32{1, -1, int32(row), -int32(row)} {
-			cell := last.cell + step
-			if next[cell] != unknown {
-				continue
+		if cell := last.cell + 1; next[cell] == unknown {
+			if x < startX {
+				hoped = append(hoped, reached{cell, last.cell})
+			} else {
+				longer = append(longer, reached{cell, last.cell})
 			}
-			if closer := [4]bool{x < startX, x > startX, z < startZ, z > startZ}; closer[side] {
+		}
+		if cell := last.cell - 1; next[cell] == unknown {
+			if x > startX {
+				hoped = append(hoped, reached{cell, last.cell})
+			} else {
+				longer = append(longer, reached{cell, last.cell})
+			}
+		}
+		if cell := last.cell + int32(row); next[cell] == unknown {
+			if z < startZ {
+				hoped = append(hoped, reached{cell, last.cell})
+			} else {
+				longer = append(longer, reached{cell, last.cell})
+			}
+		}
+		if cell := last.cell - int32(row); next[cell] == unknown {
+			if z > startZ {
 				hoped = append(hoped, reached{cell, last.cell})
 			} else {
 				longer = append(longer, reached{cell, last.cell})
@@ -137,6 +173,34 @@ func (g *ground) path(from, to Cell, taken []Cell) []Cell {
 	}
 	g.hoped, g.longer, g.changed = hoped, longer, changed
 	return path
+}
+
+// shut tells whether a cell is in a small pocket without the other one, in a crowd most often: the search would go through the
+// whole deck before giving up.
+func (g *ground) shut(from, other int32) bool {
+	var pocket [12]int32
+	pocket[0] = from
+	size := 1
+	for i := 0; i < size; i++ {
+		for _, step := range [4]int32{1, -1, int32(g.row), -int32(g.row)} {
+			cell := pocket[i] + step
+			if g.next[cell] == closed {
+				continue
+			}
+			if cell == other {
+				return false
+			}
+			if slices.Contains(pocket[:size], cell) {
+				continue
+			}
+			if size == len(pocket) {
+				return false
+			}
+			pocket[size] = cell
+			size++
+		}
+	}
+	return true
 }
 
 // nearest gives the number of the first of some cells by the steps to walk, -1 when there is no way to any. Of those as near,
@@ -182,7 +246,20 @@ func (g *ground) nearest(from Cell, cells []Cell) int {
 // paths is the ground of the deck as it is now, made when first asked for.
 func (t *turn) paths() *ground {
 	if t.ground == nil {
-		t.ground = t.Deck.ground()
+		if kept, ok := grounds.Get().(*ground); ok && slices.Equal(kept.rows, t.Deck.Rows) {
+			t.ground = kept
+		} else {
+			t.ground = t.Deck.ground()
+		}
 	}
 	return t.ground
+}
+
+// done keeps the ground for the next tick.
+func (t *turn) done() {
+	if t.ground != nil {
+		t.ground.rows = t.Deck.Rows
+		grounds.Put(t.ground)
+		t.ground = nil
+	}
 }

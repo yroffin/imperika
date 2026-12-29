@@ -169,7 +169,7 @@ type DecisionRequest struct {
 	Kind domain.OrderKind `json:"kind"`
 	// Planet is the one to go to, null to take the choice back.
 	Planet *domain.Planet `json:"planet"`
-	// Stop is the one of SeenCourse. Not used for a speed, the works nor a recipe.
+	// Stop is the one of SeenCourse. Not used for a speed, the works, a recipe nor a capsule.
 	Stop int64 `json:"stop"`
 	// Speed is null for all but a speed.
 	Speed *domain.Speed `json:"speed"`
@@ -179,7 +179,7 @@ type DecisionRequest struct {
 	Target *domain.Deck `json:"target"`
 	// Marks are all those wanted on it. Not used for the rest.
 	Marks []domain.Mark `json:"marks"`
-	// At is the corner of the printer, and Recipe the one wanted, null for none. Both are null for all but a recipe.
+	// At is the corner of the printer or of the capsule, null for the rest. Recipe is the one wanted, null for none and for the rest.
 	At     *domain.Cell       `json:"at"`
 	Recipe *domain.RecipeKind `json:"recipe"`
 }

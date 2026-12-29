@@ -14,4 +14,4 @@ Ideas for later, in this order, one change each:
 - orders from the player;
 - what a wall and a door are made of: components, a stock, all of them given back when it is taken away, and where new ones come from;
 - what a zone does for morale;
-- the convoy, gathering, and what a jump costs.
+- the convoy, and what a jump costs.

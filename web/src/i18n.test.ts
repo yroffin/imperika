@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { SeenCourse, SeenJump, SeenRefusal, SeenSpeed } from './api/contract'
+import type { SeenCapsule, SeenCourse, SeenJump, SeenRefusal, SeenSpeed } from './api/contract'
 import { t } from './i18n'
 
 it('tells the time aboard', () => {
@@ -46,7 +46,7 @@ it('tells where the ark is, and where it goes', () => {
   expect(t.admin.kind('ark_left')).toBe('L’arche quitte une planète')
 })
 it('tells the course', () => {
-  const course = { stop: 0, next: null, open: [], held: false, departs: 7200, leaving: 'no_course', wait: 0, speed: 'cruise', speeds: [] } as const
+  const course = { stop: 0, next: null, open: [], held: false, departs: 7200, recall: 0, leaving: 'no_course', wait: 0, speed: 'cruise', speeds: [] } as const
   const beside = { planet: 'b', left: null } as const
   expect(t.next('hd110067', 'e')).toBe('Ensuite : HD 110067 e')
   expect(t.course.departs(course, beside)).toBe('Départ dans 2 h 00, vers une planète tirée au sort.')
@@ -55,7 +55,7 @@ it('tells the course', () => {
   expect(t.course.leaving({ ...course, leaving: 'under_way' })).toContain('pendant un voyage')
   expect(t.course.leaving(course)).toContain('choisissez d’abord une planète')
   expect(t.course.leaving({ ...course, leaving: 'too_soon', wait: 724 })).toBe('Partir maintenant : possible dans 12 min 04.')
-  expect([t.course.size, t.course.rank].map((tell) => tell({ planet: 'c', rank: 2, size: 2.388 }))).toEqual(['2,4 fois la Terre', '2e depuis l’étoile'])
+  expect([t.course.size, t.course.rank].map((tell) => tell({ planet: 'c', rank: 2, size: 2.388, holds: ['coal'] }))).toEqual(['2,4 fois la Terre', '2e depuis l’étoile'])
   const event = { choice: null, who: null, planet: 'e', system: 'hd110067', speed: null, cells: null } as const
   expect(t.admin.told({ ...event, kind: 'course_chosen' })).toBe('Cap choisi : HD 110067 e')
   expect(t.admin.told({ ...event, kind: 'course_dropped' })).toBe('Cap abandonné : HD 110067 e')
@@ -78,7 +78,7 @@ it('tells the jump, and why it is not possible', () => {
 })
 it('tells the speeds, and why they cannot change', () => {
   const course = (slow: SeenSpeed['throttle'], fast: SeenSpeed['throttle'], wait = 0, other = wait): SeenCourse => ({
-    stop: 0, next: null, open: [], held: false, departs: 0, leaving: 'under_way', wait: 0, speed: 'cruise',
+    stop: 0, next: null, open: [], held: false, departs: 0, recall: 0, leaving: 'under_way', wait: 0, speed: 'cruise',
     speeds: [{ speed: 'slow', throttle: slow, wait }, { speed: 'cruise', throttle: 'same', wait: 0 }, { speed: 'fast', throttle: fast, wait: other }],
   })
   expect([5760, 2880, 1440].map(t.course.lasts)).toEqual(['96 min', '48 min', '24 min'])
@@ -118,6 +118,27 @@ it('tells the printers, and who carries', () => {
   expect(t.admin.cause({ why: 'full', by: '', material: null })).toBe('la sortie est pleine')
   expect(t.admin.cause({ why: 'printing', by: '' })).toBe('l’impression')
 })
+it('tells what a capsule does, or why it waits', () => {
+  const tell = (state: SeenCapsule['state'], left: number | null = null) => t.capsule.state({ state, left })
+  expect([tell('goes', 239), tell('loads', 100), tell('comes_back', 9)]).toEqual(['Part vers la planète, retour dans 3 min 59', 'Charge des cubes, retour dans 1 min 40', 'Revient, retour dans 9 s'])
+  expect((['unloads', 'ready', 'leaving', 'stopped', 'jump', 'under_way', 'too_late'] as const).map((state) => tell(state))).toEqual([
+    'Les robots la vident', 'Prête à partir', 'Va être démontée', 'Arrêtée', 'Attend la fin du saut', 'Attend : l’arche est en voyage', 'Attend : elle ne serait pas revenue avant le départ de l’arche',
+  ])
+  expect(t.capsule.then({ state: 'loads', stopped: true, held: false })).toBe('Elle ne repartira pas ensuite.')
+  expect(t.capsule.then({ state: 'loads', stopped: false, held: true })).toBe('Elle sera ensuite vidée et démontée.')
+  expect([t.capsule.then({ state: 'stopped', stopped: true, held: false }), t.capsule.then({ state: 'goes', stopped: false, held: false })]).toEqual(['', ''])
+  expect(t.capsule.cubes(7)).toBe('7 / 16')
+})
+it('tells the capsules in the journal', () => {
+  const event = { choice: null, who: null, planet: null, system: null, speed: null, cells: null } as const
+  const back = { ...event, kind: 'capsule_back', planet: 'c', system: 'hd110067' } as const
+  expect(t.admin.told({ ...back, material: 'coal', cubes: 16 })).toBe('Une capsule revient de HD 110067 c : 16 cubes, charbon')
+  expect(t.admin.told({ ...back, material: null, cubes: 0 })).toBe('Une capsule revient de HD 110067 c : 0 cube')
+  expect(t.admin.told({ ...event, kind: 'departure_asked', planet: 'c', system: 'hd110067' })).toBe('Départ demandé vers HD 110067 c')
+  expect((['capsule_stopped', 'capsule_freed'] as const).map((kind) => t.admin.told({ ...event, kind }))).toEqual(['Une capsule est arrêtée', 'Une capsule peut repartir'])
+  expect(t.admin.cause({ why: 'recall', by: '', material: 'coal' })).toBe('rappel avant la fin') // the material is not a lack
+  expect(t.admin.cause({ why: 'gathering', by: '' })).toBe('la récolte')
+})
 it('tells what a robot carries, and where to', () => {
   const free = { doing: 'walks', thing: null, load: null, room: null, site: null } as const
   expect(t.crew.activity({ ...free, thing: 'reserve' })).toBe('Transporte') // on its way to a cube
@@ -151,11 +172,12 @@ it('tells the tools, and why a plan is refused', () => {
   expect(t.builder.refused({ why: 'cut_off', room: null, least: 0, strips: [] }, areas)).toBe('On ne peut pas aller partout : il manque une porte ou un passage.')
   expect(t.builder.refused({ why: 'no_door', room: null, least: 0, strips: [] }, areas)).toBe('Une porte se pose sur 2 m de mur droit, ou dans une ouverture de 2 m au plus, avec du sol des deux côtés.')
   const why = (why: SeenRefusal['why']) => t.builder.refused({ why, room: null, least: 0, strips: [] }, areas)
-  expect((['no_room', 'too_many_things', 'no_access', 'no_reserve', 'cubes_waiting'] as const).map(why)).toEqual([
+  expect((['no_room', 'too_many_things', 'no_access', 'no_reserve', 'no_pad', 'cubes_waiting'] as const).map(why)).toEqual([
     'Un équipement se pose sur 2 × 2 m de sol libre.',
     'Il y a déjà 32 équipements : effacez-en d’abord.',
-    'Il faut du sol devant les entrées et la sortie d’une imprimante, et à côté d’une réserve.',
-    'Une imprimante a besoin d’une réserve à bord.',
+    'Il faut du sol devant les entrées et la sortie d’une imprimante, et à côté d’une réserve ou d’une capsule.',
+    'Une imprimante ou une capsule a besoin d’une réserve à bord.',
+    'Une capsule se pose au milieu d’une zone d’atterrissage : peignez-la d’abord, et ne la gommez pas.',
     'Des cubes attendent une réserve : laissez les travaux en finir une d’abord.',
   ])
   expect((['wall', 'door'] as const).map(t.builder.tool)).toEqual(['Mur', 'Porte'])

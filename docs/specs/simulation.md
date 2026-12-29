@@ -35,7 +35,8 @@
   change it or take it back until the departure. During a voyage, the choice is for the stop after: nothing changes the voyage
   under way. At the departure the choice is used up. Without one, the planet is drawn by chance.
 - **Leaving at once**: a player may, once a planet is chosen and 30 minutes aboard have passed beside the present one: 30 seconds of real time. Nothing else shortens a
-  stay, and nothing makes it longer.
+  stay. When capsules are away (`production.md`), they turn back, and the ark leaves at the tick when the last one is back: 1 hour aboard at most, 1 minute of real time. Until then, taking the choice back
+  calls it off, and so does another choice. Asking for it is an event, with the planet chosen and the player, only when the ark has to wait.
 - **Speed**: a whole voyage takes 4 days when slow, 2 at cruise, 1 when fast and 6 hours when ultra: 96, 48, 24 and 6 minutes of real time. A player may
   set it, beside a planet as well as on the way. It stays for the next voyages, until someone changes it. A new world is at cruise. Only the ark
   changes its speed: time aboard, stays, needs and steps do not.
@@ -58,8 +59,8 @@
 
 - Players may take the ark to the other system, back and forth. It never goes there alone. A jump is asked for beside a planet, at any time of the stay. The first one is possible
   at once; then the engines need 12 hours aboard after each arrival: 12 minutes of real time.
-- It is prepared for 30 minutes aboard, 30 seconds of real time. Any player may call it off meanwhile, and prepare another at once. Then it lasts 30 minutes more, and nothing stops it.
-- From the order to the arrival, the course, the speed and the departure cannot be changed. A departure that was due waits: called off, the ark leaves at once. If the jump begins, that departure is dropped, and so is
+- It is prepared for 30 minutes aboard, 30 seconds of real time, or as long as the capsules away need to come back, 1 hour at most. Any player may call it off meanwhile, and prepare another at once. Then it lasts 30 minutes more, and nothing stops it.
+- From the order to the arrival, the course, the speed and the departure cannot be changed. A departure that was due waits: called off, the ark leaves at once, or as soon as its capsules are back. If the jump begins, that departure is dropped, and so is
   the planet chosen.
 - The ark arrives beside the farthest planet of the other system, at the speed it had, without a planet chosen. It stays there 5 days, as anywhere.
 - Life aboard, needs and the Vigil go on as if nothing happened.

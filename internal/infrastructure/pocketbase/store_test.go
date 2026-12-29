@@ -575,6 +575,79 @@ func TestAWorldWithAPrinterIsFoundAgain(t *testing.T) {
 	}
 }
 
+//go:embed testdata/world-format-11.json
+var worldFormat11 string
+
+// With a printer at work, a robot that carries and a landing pad: nothing is lost, and there is no capsule until one is ordered. Stopped while
+// that one is away, it is found again, with what the journal says of it.
+func TestAWorldWithoutCapsulesHasNone(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 11)
+	record.Set("reached", time.Date(2026, 12, 29, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat11)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat11), &old))
+	if len(old.Printers) != 1 || !slices.ContainsFunc(old.Marks, func(m domain.Mark) bool { return m.Kind == domain.Landing }) || !slices.ContainsFunc(old.Crew, func(p domain.Person) bool { return p.Load != "" }) {
+		t.Fatal("the saved world must have a printer, a landing pad, and a cube on a robot")
+	}
+	if !found || !reflect.DeepEqual(saved.World, old) || saved.World.Capsules != nil || saved.World.Parting.Asked {
+		t.Errorf("nothing may change: %+v", saved.World.Capsules)
+	}
+
+	world, told := saved.World, []domain.Event(nil)
+	live := func(until int64, orders ...domain.Order) {
+		for world.Tick < until {
+			var more []domain.Event
+			world, more = domain.Step(world, domain.Input{Orders: orders})
+			told, orders = append(told, more...), nil
+		}
+	}
+	live(world.Tick + 1000)
+	if world.Capsules != nil {
+		t.Error("a landing pad is only a mark")
+	}
+	pad := domain.Mark{Kind: domain.Landing, From: domain.Cell{X: 27, Z: 2}, To: domain.Cell{X: 38, Z: 13}}
+	at := domain.Cell{X: 31, Z: 6}
+	target, marks, _, err := world.Target.Sketch(nil, []domain.Gesture{{Mark: &pad}, {Thing: &domain.Thing{Kind: domain.Capsule, At: at}}})
+	must(t, err)
+	if refusal, refused := world.Refuses(target, marks...); refused {
+		t.Fatalf("not a target: %+v", refusal)
+	}
+	live(world.Tick+500, domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: target, Marks: marks})
+	live(world.Tick+1, domain.Order{Kind: domain.StopCapsule, By: "p@example.com", At: at})
+	live(world.Tick+1, domain.Order{Kind: domain.FreeCapsule, By: "p@example.com", At: at})
+	for end := world.Tick + 1000; world.Tick < end && !slices.ContainsFunc(told, func(e domain.Event) bool { return e.Kind == domain.CapsuleBack }); {
+		live(world.Tick + 1)
+	}
+	for end := world.Tick + 1000; world.Tick < end && !world.Capsules[0].Away(); {
+		live(world.Tick + 1)
+	}
+	must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if !world.Capsules[0].Away() || !reflect.DeepEqual(again.World, world) {
+		t.Errorf("saved again, it differs: %+v", again.World.Capsules)
+	}
+	events, err := store.Events(ctx, math.MaxInt64, 10_000, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(told)) {
+		t.Error("the journal differs")
+	}
+	kinds := map[domain.EventKind]domain.Event{}
+	for _, e := range events {
+		kinds[e.Kind] = e
+	}
+	if e := kinds[domain.CapsuleBack]; e.At != at || e.Cubes != domain.CapsuleCubes || e.Planet == "" || e.Material == "" || kinds[domain.CapsuleStopped].At != at || kinds[domain.CapsuleFreed].By != "p@example.com" {
+		t.Errorf("got %+v", kinds)
+	}
+}
+
 // The floor of the old plan, in tiles, is still floor in the same room, but for the doors: nobody can wake up in a wall.
 func TestTheOldFloorIsStillFloor(t *testing.T) {
 	var old struct {

@@ -51,7 +51,7 @@ func (l *LivingWorld) Draft(strokes []domain.Gesture) (Draft, error) {
 	}
 	refused := refusal.Why != ""
 	if !refused {
-		refusal, refused = world.Refuses(target)
+		refusal, refused = world.Refuses(target, marks...)
 	}
 	if refused {
 		draft.Refusal = &SeenRefusal{Why: refusal.Why, Least: squareMetres(refusal.Least), Strips: append([]domain.Strip{}, refusal.Strips...)}

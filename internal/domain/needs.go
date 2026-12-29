@@ -165,7 +165,7 @@ func (t *turn) seeTo(p *Person) bool {
 		if t.differs(p.At) && !t.hasFree(here, true) || !slices.Contains(Rooms, here) {
 			return false // nobody waits for company where they cannot stay
 		}
-		if !t.differs(p.At) && !t.before(p.At) {
+		if !t.differs(p.At) && !t.kept(p.At) {
 			p.Left = t.stay()
 			return true
 		}

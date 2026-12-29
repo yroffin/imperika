@@ -12,12 +12,12 @@ const EDGE = 0.55
 /** How each takes the light (ADR 0017). */
 const FINISHES: Readonly<Record<Material, Finish>> = { iron_ore: [0.8, 0.15, 0], coal: [0.42, 0.1, 0], steel: [0.35, 0.45, 0] }
 
-/** All the cubes in sight, in one draw call: first those of the printers, which stay as they are from one news to the next, then
- * those on robots, put again at each image. */
+/** All the cubes in sight, in one draw call: first those of the printers and of the capsules on their cradle, which stay as they are
+ * from one news to the next, then those in the air and on robots, put again at each image. */
 export class CubesMesh {
   readonly mesh: InstancedMesh<BufferGeometry, MeshStandardMaterial>
   readonly #colours: Readonly<Record<Material, Color>>
-  /** How many are in printers. */
+  /** How many stay where they are. */
   #held = 0
   /** The first one that the graphics card does not know yet. */
   #from = 0
@@ -41,17 +41,27 @@ export class CubesMesh {
     ;(mesh.geometry.getAttribute('finish') as InstancedBufferAttribute).setXYZ(index, ...FINISHES[of])
   }
 
-  /** Those of the printers are put again: forgets them. */
+  /** How many were put since the image began. */
+  get moving(): number {
+    return this.mesh.count - this.#held
+  }
+
+  /** Which of those that move is one of them all, under 0 for one that does not. */
+  among(index: number): number {
+    return index - this.#held
+  }
+
+  /** Those that stay are put again: forgets them. */
   restart(): void {
     this.mesh.count = this.#held = this.#from = 0
   }
 
-  /** Those put since are in the printers. */
+  /** Those put since stay where they are. */
   hold(): void {
     this.#held = this.mesh.count
   }
 
-  /** An image begins: those on robots are put again. */
+  /** An image begins: those that move are put again. */
   begin(): void {
     this.mesh.count = this.#held
   }

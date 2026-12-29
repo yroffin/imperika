@@ -23,7 +23,7 @@ func (t *turn) order(o Order) {
 	if !rebuilds && slices.Equal(t.Marks, o.Marks) || !t.Deck.MayBecome(o.Target) || !o.Target.MayBear(o.Marks) {
 		return
 	}
-	if _, refused := t.Refuses(o.Target); refused {
+	if _, refused := t.Refuses(o.Target, o.Marks...); refused {
 		return
 	}
 	cells := Cells(t.Target.Differs(o.Target))
@@ -32,6 +32,7 @@ func (t *turn) order(o Order) {
 	}
 	added, rubbed := newMarks(o.Marks, t.Marks), newMarks(t.Marks, o.Marks)
 	t.Target, t.Marks = o.Target, o.Marks
+	t.recall(false)
 	t.record(Event{Kind: WorksOrdered, Why: ByPlayer, By: o.By, Target: o.Target, Cells: cells, Marks: o.Marks, Added: added, Rubbed: rubbed})
 	if rebuilds {
 		t.end()
@@ -109,6 +110,9 @@ func (t *turn) change(p *Person) bool {
 		t.Deck = t.Deck.noted(thing)
 		if as != Occupied && thing.Kind == Printer {
 			t.Printers = slices.DeleteFunc(slices.Clone(t.Printers), func(other PrinterAt) bool { return other.At == thing.At })
+		}
+		if as != Occupied && thing.Kind == Capsule {
+			t.Capsules = slices.DeleteFunc(slices.Clone(t.Capsules), func(other CapsuleAt) bool { return other.At == thing.At })
 		}
 	}
 	if !as.Walkable() {

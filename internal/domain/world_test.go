@@ -46,10 +46,17 @@ func story(tick int64) Input {
 		in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: "q@example.com", Target: paint(FirstDeck(), Brig, Cell{45, 21}, Cell{54, 26})})
 	case 16_000:
 		in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: by, Target: FirstDeck()})
-	case 17_000: // a reserve and a printer, given all it needs until there is nothing left
+	case 17_000: // a reserve, a printer given all it needs until there is nothing left, and a capsule on its pad
 		workshop, _ := FirstDeck().place(aReserve)
 		workshop, _ = workshop.place(aPrinter)
-		in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: by, Target: workshop})
+		workshop, _ = workshop.place(aCapsule)
+		in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: by, Target: workshop, Marks: []Mark{aPad}})
+	case 18_000:
+		in.Orders = append(in.Orders, capsuleOrder(StopCapsule, aCapsule))
+	case 18_700:
+		in.Orders = append(in.Orders, capsuleOrder(FreeCapsule, aCapsule))
+	case 20_100: // it is away: the ark waits for it
+		in.Orders = append(in.Orders, Order{Kind: ChooseCourse, By: by, Planet: PlanetB, Stop: 19_960}, Order{Kind: LeaveNow, By: by, Planet: PlanetB, Stop: 19_960})
 	case 17_500:
 		in.Orders = append(in.Orders, Order{Kind: SetRecipe, By: by, At: aPrinter.At, Recipe: SteelRecipe})
 	case 18_800:
@@ -77,8 +84,8 @@ func TestTheSameSeedAndInputsGiveTheSameWorld(t *testing.T) {
 	first.Crew[1].Needs.Morale, first.Crew[1].Needs.Lonely = Cheered*MoralePoint, true
 	again := first
 	again.Crew = slices.Clone(first.Crew)
-	a, eventsA := live(first, 20_000, story)
-	b, eventsB := live(again, 20_000, story)
+	a, eventsA := live(first, 20_300, story)
+	b, eventsB := live(again, 20_300, story)
 	if !reflect.DeepEqual(a, b) || !reflect.DeepEqual(eventsA, eventsB) {
 		t.Fatal("two lives of the same world differ")
 	}
@@ -99,7 +106,7 @@ func TestTheSameSeedAndInputsGiveTheSameWorld(t *testing.T) {
 // What the journal says is enough to live the world again (ADR 0012).
 func TestTheJournalReplaysTheWorld(t *testing.T) {
 	first, _ := NewWorld(7)
-	want, journal := live(first, 20_000, story)
+	want, journal := live(first, 20_300, story)
 
 	inputs, watched := map[int64]Input{}, false
 	stop := int64(-Crossing)
@@ -123,6 +130,12 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 				in.Orders = append(in.Orders, Order{Kind: LeaveNow, By: e.By, Planet: next, Stop: stop})
 			}
 			stop = e.Tick
+		case DepartureAsked:
+			in.Orders = append(in.Orders, Order{Kind: LeaveNow, By: e.By, Planet: next, Stop: stop})
+		case CapsuleStopped:
+			in.Orders = append(in.Orders, Order{Kind: StopCapsule, By: e.By, At: e.At})
+		case CapsuleFreed:
+			in.Orders = append(in.Orders, Order{Kind: FreeCapsule, By: e.By, At: e.At})
 		case JumpPrepared:
 			in.Orders = append(in.Orders, Order{Kind: PrepareJump, By: e.By, System: e.System, Stop: stop})
 		case JumpCalledOff:
@@ -130,7 +143,7 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 		case JumpBegan:
 			stop = e.Tick
 		case WorksOrdered:
-			in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: e.By, Target: e.Target})
+			in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: e.By, Target: e.Target, Marks: e.Marks})
 		case VigilLifted:
 			in.Orders = append(in.Orders, Order{Kind: LiftVigil, By: e.By})
 		case VigilRestored:
@@ -144,7 +157,7 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 			arrivals[e.Tick] = e.Kind == PlayerArrived
 		}
 	}
-	got, again := live(first, 20_000, func(tick int64) Input {
+	got, again := live(first, 20_300, func(tick int64) Input {
 		if now, changed := arrivals[tick]; changed {
 			watched = now
 		}

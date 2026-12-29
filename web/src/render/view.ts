@@ -2,11 +2,12 @@ import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, Insta
 import crewFile from './crew.glb?url'
 import skyOfHD110067 from './sky.bin?url'
 import skyOfHD136352 from './sky-hd136352.bin?url'
-import { type Cell, CELLS_PER_TILE, type Deck, type Mark, type Planet, type Seen, type SeenPerson, type SeenPrinter, type SeenSky, type System, type Thing } from '../api/contract'
-import { markOf, thingOf } from '../api/tools'
+import { type Cell, CELLS_PER_TILE, type Deck, type Mark, type Planet, type Seen, type SeenCapsule, type SeenPerson, type SeenPrinter, type SeenSky, type System, type Thing, THING_WIDE } from '../api/contract'
+import { berthAt, markOf, thingOf } from '../api/tools'
 import { insist } from '../retry'
 import { cellAt, stroked } from './aim'
 import { aim } from './camera'
+import type { Outside } from './capsules-mesh'
 import { CrewMesh, MOST } from './crew-mesh'
 import { CubesMesh } from './cubes-mesh'
 import { DeckMesh } from './deck-mesh'
@@ -123,6 +124,8 @@ export class View {
   readonly #depth: number
   /** What the camera stays out of. */
   readonly #ship: Box
+  /** Where the capsules go. */
+  readonly #outside: Outside
   #framing: Framing
   /** The azimuth shown, on its way to the one of the framing after a quarter turn. */
   #azimuthShown: number
@@ -164,6 +167,7 @@ export class View {
     this.#planned = new PlanMesh(this.#scene, this.#deck.boxes.count)
     this.#sky.around.add(this.#planets.mesh)
     this.#ship = around(hull.geometry)
+    this.#outside = { planet: new Vector3(-1, 0, 0), ship: this.#ship }
     this.#hull = shapeOf(hull.geometry.getAttribute('position').array)
     this.#listen()
     void this.#bring()
@@ -200,9 +204,9 @@ export class View {
     this.#sky.around.add(stars)
   }
 
-  /** Shows the deck as it is now, cell by cell, with what its printers hold and do: nothing else is made again. While the builder
+  /** Shows the deck as it is now, cell by cell, with what its printers and its capsules hold and do: nothing else is made again. While the builder
    * is open, it is the plan being drawn, with what is not there yet. Once it is closed, a stroke under way is lost. */
-  build(deck: Deck, printers: readonly SeenPrinter[], painted: readonly Mark[], plan: Plan | null): void {
+  build(deck: Deck, printers: readonly SeenPrinter[], capsules: readonly SeenCapsule[], painted: readonly Mark[], plan: Plan | null): void {
     this.#shownDeck = plan?.target ?? deck
     this.#deck.build(this.#shownDeck)
     this.#marks.show(plan?.marks ?? painted)
@@ -213,7 +217,7 @@ export class View {
       if (!plan && this.#named.body === 0) this.#turning = null // the camera stays where it is, unless it goes to a planet
       this.#canvas.classList.toggle('draws', this.#draws())
     }
-    this.#things.show(this.#shownDeck, deck, printers)
+    this.#things.show(this.#shownDeck, deck, printers, capsules)
     this.#planned.show(deck, plan)
   }
 
@@ -237,7 +241,8 @@ export class View {
     if (!pointer) this.#from = null
     const cell = pointer && (this.#from || this.#draws()) ? cellAt(this.#shownDeck, this.#shown(), this.#aspect(), pointer) : null
     if (!cell && this.#from) return
-    this.#aimed = cell && stroked(this.#plan?.shape ?? 'cell', this.#shownDeck, this.#from ?? cell, cell)
+    const berth = cell && this.#plan ? berthAt(this.#plan.berths, cell) : undefined // over a pad, a capsule goes to its middle
+    this.#aimed = berth ? [berth, { x: berth.x + THING_WIDE - 1, z: berth.z + THING_WIDE - 1 }] : cell && stroked(this.#plan?.shape ?? 'cell', this.#shownDeck, this.#from ?? cell, cell)
     const mark = this.#aimed && this.#plan ? markOf(this.#plan.tool, this.#plan.way, ...this.#aimed) : null
     const thing = this.#aimed && this.#plan ? thingOf(this.#plan.tool, this.#plan.way, this.#aimed[0]) : null
     this.#planned.aim(mark || thing ? null : this.#aimed) // the mark or the thing shows by itself: lit, it would be pale
@@ -285,9 +290,14 @@ export class View {
     this.#dust.seenFrom(this.#framing.tilt, (2 * HALF) / height)
     this.#dust.advance(seconds, goingOf(seen, connected, this.#reducedMotion.matches))
     this.#vigil.show(seen.vigil, seconds)
-    // Without the link, the printers stop as the dust does: nobody knows what they do.
-    this.#things.advance(connected ? seconds : 0, !this.#reducedMotion.matches)
+    // Without the link, the printers and the capsules stop as the dust does: nobody knows what they do.
+    if (seen.voyage && sky) {
+      const body = sky.planets.findIndex((one) => one.planet === seen.voyage?.planet) + 1
+      if (body > 0) this.#outside.planet.copy(this.#towards(body))
+    }
+    this.#things.advance(connected ? seconds : 0, !this.#reducedMotion.matches, seen.tick, this.#outside)
     this.#cubes.begin()
+    this.#things.carry(this.#outside)
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
     this.#cubes.end()
     if (this.#framing.tilt < 0) this.#crew.mark.visible = false // it is drawn over everything, the hull too

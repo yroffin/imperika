@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// Paint is a kind of sign on a floor. No rule of the life aboard reads one: it only tells something to who looks.
+// Paint is a kind of sign on a floor. No rule of the life aboard reads one, but a capsule needs its landing pad: see Deck.Refuses.
 type Paint string
 
 // Kinds of paint.
@@ -84,6 +84,11 @@ func (m Mark) touches(from, to Cell) bool {
 	return m.From.X <= to.X && m.To.X >= from.X && m.From.Z <= to.Z && m.To.Z >= from.Z
 }
 
+// carries tells whether a mark is the pad of a capsule: the only mark that may lie under a thing.
+func (m Mark) carries(t Thing) bool {
+	return m.Kind == Landing && t.Kind == Capsule && t.At == Cell{m.From.X + PadAround, m.From.Z + PadAround}
+}
+
 // corners puts the smallest x and z first.
 func corners(one, other Cell) (from, to Cell) {
 	return Cell{min(one.X, other.X), min(one.Z, other.Z)}, Cell{max(one.X, other.X), max(one.Z, other.Z)}
@@ -102,13 +107,25 @@ func (d Deck) closed(from, to Cell) []Strip {
 	return strips
 }
 
-// MayBear tells whether a list of marks can be painted on this plan: no more than MostMarks, each with the shape of its kind, on cells one can walk on.
+// under gives the cells of a rectangle where a mark cannot be: nobody can walk there, but for the capsule of a pad.
+func (d Deck) under(m Mark, from, to Cell) []Strip {
+	strips := d.closed(from, to)
+	if m.Kind != Landing || len(strips) == 0 {
+		return strips
+	}
+	return slices.DeleteFunc(strips, func(s Strip) bool {
+		t, stands := d.thingOn(Cell{s.X, s.Z})
+		return stands && m.carries(t)
+	})
+}
+
+// MayBear tells whether a list of marks can be painted on this plan: no more than MostMarks, each with the shape of its kind, on cells one can walk on, or under its capsule.
 func (d Deck) MayBear(marks []Mark) bool {
 	if len(marks) > MostMarks {
 		return false
 	}
 	for _, m := range marks {
-		if !m.shaped() || !d.has(m.From) || !d.has(m.To) || len(d.closed(m.From, m.To)) > 0 {
+		if !m.shaped() || !d.has(m.From) || !d.has(m.To) || len(d.under(m, m.From, m.To)) > 0 {
 			return false
 		}
 	}
@@ -129,7 +146,7 @@ type Gesture struct {
 	Mark *Mark `json:"mark"`
 	// Rub takes away each mark it touches, whole.
 	Rub *Rub `json:"rub"`
-	// Thing is placed on the floor, over the zones and the marks.
+	// Thing is placed on the floor, over the zones and the marks. A capsule leaves its pad.
 	Thing *Thing `json:"thing"`
 }
 
@@ -155,7 +172,7 @@ func (d Deck) may(g Gesture) bool {
 }
 
 // Sketch gives the plan and its marks after some gestures, in order. A mark that lies on a cell where nobody can walk, or that is
-// one too many, is a refusal, like a door that does not fit: it stops there. So is a thing. A wall and a thing take away the marks they cover.
+// one too many, is a refusal, like a door that does not fit: it stops there. So is a thing. A wall and a thing take away the marks they cover, but for the pad of a capsule.
 func (d Deck) Sketch(marks []Mark, gestures []Gesture) (Deck, []Mark, Refusal, error) {
 	if len(gestures) > LongestDraft {
 		return Deck{}, nil, Refusal{}, fmt.Errorf("%w: %d strokes", ErrDraft, len(gestures))
@@ -172,7 +189,7 @@ func (d Deck) Sketch(marks []Mark, gestures []Gesture) (Deck, []Mark, Refusal, e
 			from, to := corners(g.Rub.From, g.Rub.To)
 			marks = slices.DeleteFunc(marks, func(m Mark) bool { return m.touches(from, to) })
 		case g.Mark != nil:
-			if closed := plan.closed(g.Mark.From, g.Mark.To); len(closed) > 0 {
+			if closed := plan.under(*g.Mark, g.Mark.From, g.Mark.To); len(closed) > 0 {
 				return plan, marks, Refusal{Why: NoFloor, Strips: closed}, nil
 			}
 			if len(marks) >= MostMarks {
@@ -185,7 +202,7 @@ func (d Deck) Sketch(marks []Mark, gestures []Gesture) (Deck, []Mark, Refusal, e
 				return plan, marks, refusal, nil
 			}
 			plan = placed
-			marks = slices.DeleteFunc(marks, func(m Mark) bool { return m.touches(g.Thing.At, g.Thing.to()) })
+			marks = slices.DeleteFunc(marks, func(m Mark) bool { return m.touches(g.Thing.At, g.Thing.to()) && !m.carries(*g.Thing) })
 		default:
 			drawn, refusal, err := plan.Draw([]Stroke{*g.Stroke})
 			if err != nil || refusal.Why != "" {
@@ -203,7 +220,7 @@ func (d Deck) Sketch(marks []Mark, gestures []Gesture) (Deck, []Mark, Refusal, e
 
 // shuts tells whether nobody can walk any more on a cell of a mark, among those of a rectangle.
 func (d Deck) shuts(m Mark, from, to Cell) bool {
-	return len(d.closed(Cell{max(m.From.X, from.X), max(m.From.Z, from.Z)}, Cell{min(m.To.X, to.X), min(m.To.Z, to.Z)})) > 0
+	return len(d.under(m, Cell{max(m.From.X, from.X), max(m.From.Z, from.Z)}, Cell{min(m.To.X, to.X), min(m.To.Z, to.Z)})) > 0
 }
 
 // Painted gives the marks that show on the deck: those whose cells can all be walked on already. The others wait for the
@@ -224,7 +241,13 @@ func (w World) Painted() []Mark {
 		return w.Marks
 	}
 	return slices.DeleteFunc(slices.Clone(w.Marks), func(m Mark) bool {
-		return slices.ContainsFunc(waiting, func(c Cell) bool { return m.touches(c, c) })
+		return slices.ContainsFunc(waiting, func(c Cell) bool {
+			if !m.touches(c, c) {
+				return false
+			}
+			t, stands := w.Deck.thingOn(c)
+			return !stands || !m.carries(t) // a capsule taken away stands on its pad until the end
+		})
 	})
 }
 

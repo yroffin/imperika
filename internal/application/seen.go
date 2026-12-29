@@ -42,9 +42,11 @@ type SeenCourse struct {
 	Open []domain.Planet `json:"open"`
 	// Held is true from the order of a jump to its arrival: nothing below may change.
 	Held bool `json:"held"`
-	// Departs is the number of ticks before the ark leaves this stop by itself, null when a jump holds it.
+	// Departs is the number of ticks before the ark leaves this stop, null when a jump holds it.
 	Departs *int `json:"departs"`
-	// Leaving tells whether it may leave at once, and Wait the ticks to wait when it is too soon.
+	// Recall is the ticks that the capsules away need to be all back: leaving, or a jump, waits as long. It is 0 when none is away.
+	Recall int `json:"recall"`
+	// Leaving tells whether it may leave at once, and Wait the ticks to wait when it is too soon, or while the capsules come back.
 	Leaving domain.Leaving `json:"leaving"`
 	Wait    int            `json:"wait"`
 	// Speed is the present one, and Speeds what may be done about each.
@@ -95,6 +97,8 @@ type KnownPlanet struct {
 	Rank int `json:"rank"`
 	// Size is its width compared to the one of the Earth.
 	Size float64 `json:"size"`
+	// Holds is what the capsules can gather there.
+	Holds []domain.Material `json:"holds"`
 }
 
 // SeenVoyage tells where the ark is.
@@ -134,6 +138,8 @@ type Welcome struct {
 	Crew []SeenPerson `json:"crew"`
 	// Printers are those that can be used.
 	Printers []SeenPrinter `json:"printers"`
+	// Capsules are those that can be used, away or not.
+	Capsules []SeenCapsule `json:"capsules"`
 	// Stock has all the materials, those there are none of too.
 	Stock []SeenStock `json:"stock"`
 	// Recipes are all those a printer may follow. A recipe takes a cube at each input, in their order.
@@ -152,6 +158,9 @@ type News struct {
 	// Printers are those that came or changed, and Gone the corners of those that are no more.
 	Printers []SeenPrinter `json:"printers"`
 	Gone     []domain.Cell `json:"gone"`
+	// Capsules are those that came or changed, and Dismantled the corners of those that are no more.
+	Capsules   []SeenCapsule `json:"capsules"`
+	Dismantled []domain.Cell `json:"dismantled"`
 	// Stock is null but when it changed.
 	Stock *[]SeenStock `json:"stock"`
 	// Built is what changed of the deck since the last news, most often nothing.
@@ -276,8 +285,10 @@ type SeenStock struct {
 	Material domain.Material `json:"material"`
 	Stock    int             `json:"stock"`
 	Printers int             `json:"printers"`
-	Robots   int             `json:"robots"`
-	Total    int             `json:"total"`
+	// Capsules counts those of the capsules that are back.
+	Capsules int `json:"capsules"`
+	Robots   int `json:"robots"`
+	Total    int `json:"total"`
 }
 
 func seePrinter(w domain.World, p domain.PrinterAt) SeenPrinter {
@@ -319,29 +330,73 @@ func seePrinters(w domain.World) []SeenPrinter {
 
 // printed gives the printers that are not as they were some ticks before, and the corners of those that are gone.
 func printed(before, after domain.World) (changed []SeenPrinter, gone []domain.Cell) {
-	index := func(w domain.World, at domain.Cell) int {
-		return slices.IndexFunc(w.Printers, func(p domain.PrinterAt) bool { return p.At == at })
+	return differ(seePrinters(before), seePrinters(after), func(p SeenPrinter) domain.Cell { return p.At })
+}
+
+// gathered does the same for the capsules.
+func gathered(before, after domain.World) (changed []SeenCapsule, gone []domain.Cell) {
+	return differ(seeCapsules(before), seeCapsules(after), func(c SeenCapsule) domain.Cell { return c.At })
+}
+
+// differ compares what is known by its corner.
+func differ[T any](before, after []T, at func(T) domain.Cell) (changed []T, gone []domain.Cell) {
+	find := func(all []T, corner domain.Cell) int {
+		return slices.IndexFunc(all, func(one T) bool { return at(one) == corner })
 	}
-	changed, gone = []SeenPrinter{}, []domain.Cell{} // never nil: the pages expect lists
-	for _, p := range after.Printers {
-		seen := seePrinter(after, p)
-		if i := index(before, p.At); i < 0 || !reflect.DeepEqual(seePrinter(before, before.Printers[i]), seen) {
-			changed = append(changed, seen)
+	changed, gone = []T{}, []domain.Cell{} // never nil: the pages expect lists
+	for _, one := range after {
+		if i := find(before, at(one)); i < 0 || !reflect.DeepEqual(before[i], one) {
+			changed = append(changed, one)
 		}
 	}
-	for _, p := range before.Printers {
-		if index(after, p.At) < 0 {
-			gone = append(gone, p.At)
+	for _, one := range before {
+		if find(after, at(one)) < 0 {
+			gone = append(gone, at(one))
 		}
 	}
 	return changed, gone
 }
 
+// SeenCapsule is a capsule that can be used, as the pages see it.
+type SeenCapsule struct {
+	// At is the corner of its cradle.
+	At domain.Cell `json:"at"`
+	// State is what it does, or why it stays. Stopped is true when a player wants it to stay, and Held when neither may change: the works
+	// are to take it away.
+	State   domain.Gathering `json:"state"`
+	Stopped bool             `json:"stopped"`
+	Held    bool             `json:"held"`
+	// Planet is where it goes or comes back from, Left the ticks before it is back, and Flight those that part it from its cradle, on its
+	// way out or back. All are null when it is there.
+	Planet *domain.Planet `json:"planet"`
+	Left   *int           `json:"left"`
+	Flight *int           `json:"flight"`
+	// Material is what it brings, null for nothing, and Cubes how many it has.
+	Material *domain.Material `json:"material"`
+	Cubes    int              `json:"cubes"`
+}
+
+func seeCapsules(w domain.World) []SeenCapsule {
+	out := make([]SeenCapsule, len(w.Capsules)) // never nil: the pages expect a list
+	for i, c := range w.Capsules {
+		out[i] = SeenCapsule{At: c.At, State: w.Gathering(c), Stopped: c.Stopped, Held: !w.Keeps(c), Cubes: c.Loaded(w.Tick)}
+		if c.Of != "" {
+			out[i].Material = &c.Of
+		}
+		if c.Away() {
+			left := int(c.Back() - w.Tick)
+			flight := min(int(w.Tick-c.Left), left)
+			out[i].Planet, out[i].Left, out[i].Flight = &c.To, &left, &flight
+		}
+	}
+	return out
+}
+
 func seeStock(w domain.World) []SeenStock {
 	out := make([]SeenStock, len(domain.Materials))
 	for i, m := range domain.Materials {
-		stock, printers, robots := w.Aboard(m)
-		out[i] = SeenStock{Material: m, Stock: stock, Printers: printers, Robots: robots, Total: stock + printers + robots}
+		stock, printers, capsules, robots := w.Aboard(m)
+		out[i] = SeenStock{Material: m, Stock: stock, Printers: printers, Capsules: capsules, Robots: robots, Total: stock + printers + capsules + robots}
 	}
 	return out
 }
@@ -416,7 +471,7 @@ type Told struct {
 	Choice *Choice `json:"choice"`
 	// Who is whose morale changed, or who goes to work or to carry. Null for the rest.
 	Who *domain.Who `json:"who"`
-	// Planet is the one left, reached, chosen or no longer chosen, null for the rest.
+	// Planet is the one left, reached, chosen or no longer chosen, to leave for, or where a capsule was. Null for the rest.
 	Planet *domain.Planet `json:"planet"`
 	// System is the one of the planet, or the one to reach for a jump prepared or called off. Null for the rest.
 	System *domain.System `json:"system"`
@@ -427,10 +482,12 @@ type Told struct {
 	// Added and Rubbed are how many marks came and went with them, null for the rest.
 	Added  *int `json:"added"`
 	Rubbed *int `json:"rubbed"`
-	// At is the corner of a printer, Recipe the one it follows, chosen or taken away, and Material what it lacks. Null for the rest.
+	// At is the corner of a printer or of a capsule, Recipe the one that a printer follows, chosen or taken away, and Material what it lacks,
+	// or what a capsule brought, null for nothing. Cubes is how many of them. Null for the rest.
 	At       *domain.Cell       `json:"at"`
 	Recipe   *domain.RecipeKind `json:"recipe"`
 	Material *domain.Material   `json:"material"`
+	Cubes    *int               `json:"cubes"`
 }
 
 // Choice is the room someone goes to.
@@ -448,7 +505,7 @@ func tell(events []domain.Event) []Told {
 			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
 		case domain.MoraleLow, domain.MoraleBack, domain.WorkTaken, domain.CarryingTaken:
 			out[i].Who = &e.Who
-		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped, domain.JumpBegan, domain.JumpEnded:
+		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped, domain.DepartureAsked, domain.JumpBegan, domain.JumpEnded:
 			out[i].Planet, out[i].System = &e.Planet, &e.System
 		case domain.JumpPrepared, domain.JumpCalledOff:
 			out[i].System = &e.System
@@ -456,6 +513,13 @@ func tell(events []domain.Event) []Told {
 			out[i].Speed = &e.Speed
 		case domain.RecipeSet, domain.RecipeDropped, domain.PrinterBegan, domain.PrinterStopped:
 			out[i].At, out[i].Recipe = &e.At, &e.Recipe
+			if e.Material != "" {
+				out[i].Material = &e.Material
+			}
+		case domain.CapsuleStopped, domain.CapsuleFreed:
+			out[i].At = &e.At
+		case domain.CapsuleBack:
+			out[i].At, out[i].Planet, out[i].System, out[i].Cubes = &e.At, &e.Planet, &e.System, &e.Cubes
 			if e.Material != "" {
 				out[i].Material = &e.Material
 			}
@@ -498,13 +562,13 @@ func paces() []KnownSpeed {
 func seeCourse(w domain.World) SeenCourse {
 	leaving, wait := w.Leaving()
 	seen := SeenCourse{Stop: w.Stop(), Open: w.Open(), Held: w.Held(), Leaving: leaving, Wait: int(wait),
-		Speed: w.Speed, Speeds: make([]SeenSpeed, len(domain.Speeds))}
+		Recall: int(w.Recall()), Speed: w.Speed, Speeds: make([]SeenSpeed, len(domain.Speeds))}
 	for i, s := range domain.Speeds {
 		throttle, wait := w.Throttle(s)
 		seen.Speeds[i] = SeenSpeed{Speed: s, Throttle: throttle, Wait: int(wait)}
 	}
 	if !w.Held() {
-		departs := int(w.Departs() - w.Tick)
+		departs := int(w.Leaves() - w.Tick)
 		seen.Departs = &departs
 	}
 	if next := w.Next; next != "" {

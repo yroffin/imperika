@@ -20,6 +20,10 @@ export const THING_WIDE = 4
 /** The most cubes at each input of a printer, and at its output. */
 export const MOST_CUBES = 4
 
+/** The cubes a capsule brings, and the cells of its landing pad on each side of it. */
+export const CAPSULE_CUBES = 16
+export const PAD_AROUND = 4
+
 /** What each sign of the rows of a deck means. */
 export const SIGNS: Readonly<Record<string, Place>> = {
   ' ': 'void',
@@ -63,7 +67,7 @@ export interface SeenVoyage {
   readonly left: number | null
 }
 
-export type Leaving = 'ready' | 'under_way' | 'no_course' | 'too_soon' | 'jump'
+export type Leaving = 'ready' | 'under_way' | 'no_course' | 'too_soon' | 'jump' | 'recalling'
 
 export type Speed = 'slow' | 'cruise' | 'fast' | 'ultra'
 
@@ -81,6 +85,7 @@ export interface SeenCourse {
   readonly open: readonly Planet[]
   readonly held: boolean
   readonly departs: number | null
+  readonly recall: number
   readonly leaving: Leaving
   readonly wait: number
   readonly speed: Speed
@@ -113,7 +118,7 @@ export interface Seen {
   readonly works: SeenWorks | null
 }
 
-export type ThingKind = 'reserve' | 'printer'
+export type ThingKind = 'reserve' | 'printer' | 'capsule'
 
 export interface Cell {
   readonly x: number
@@ -144,10 +149,13 @@ export interface Mark {
   readonly way: Way
 }
 
+export type Material = 'iron_ore' | 'coal' | 'steel'
+
 export interface KnownPlanet {
   readonly planet: Planet
   readonly rank: number
   readonly size: number
+  readonly holds: readonly Material[]
 }
 
 export interface KnownSystem {
@@ -197,8 +205,6 @@ export type Activity = 'stays' | 'walks' | 'eats' | 'sleeps' | 'works' | 'carrie
 
 export type Place = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines' | 'hull' | 'common' | 'brig' | 'thing'
 
-export type Material = 'iron_ore' | 'coal' | 'steel'
-
 export interface SeenNeeds {
   readonly hunger: number
   readonly fatigue: number
@@ -239,10 +245,25 @@ export interface SeenPrinter {
   readonly left: number | null
 }
 
+export type Gathering = 'goes' | 'loads' | 'comes_back' | 'unloads' | 'ready' | 'leaving' | 'stopped' | 'jump' | 'under_way' | 'too_late'
+
+export interface SeenCapsule {
+  readonly at: Cell
+  readonly state: Gathering
+  readonly stopped: boolean
+  readonly held: boolean
+  readonly planet: Planet | null
+  readonly left: number | null
+  readonly flight: number | null
+  readonly material: Material | null
+  readonly cubes: number
+}
+
 export interface SeenStock {
   readonly material: Material
   readonly stock: number
   readonly printers: number
+  readonly capsules: number
   readonly robots: number
   readonly total: number
 }
@@ -265,13 +286,14 @@ export interface Welcome {
   readonly sky: SeenSky | null
   readonly crew: readonly SeenPerson[]
   readonly printers: readonly SeenPrinter[]
+  readonly capsules: readonly SeenCapsule[]
   readonly stock: readonly SeenStock[]
   readonly recipes: readonly Recipe[]
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken' | 'departure_asked' | 'capsule_stopped' | 'capsule_freed' | 'capsule_back'
 
-export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company' | 'works' | 'printing' | 'lack' | 'full'
+export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company' | 'works' | 'printing' | 'lack' | 'full' | 'gathering' | 'recall'
 
 export interface Choice {
   readonly who: Who
@@ -295,6 +317,7 @@ export interface Told {
   readonly at: Cell | null
   readonly recipe: RecipeKind | null
   readonly material: Material | null
+  readonly cubes: number | null
 }
 
 export interface Strip {
@@ -311,6 +334,8 @@ export interface News {
   readonly crew: readonly SeenPerson[]
   readonly printers: readonly SeenPrinter[]
   readonly gone: readonly Cell[]
+  readonly capsules: readonly SeenCapsule[]
+  readonly dismantled: readonly Cell[]
   readonly stock: readonly SeenStock[] | null
   readonly built: readonly Strip[]
   readonly things: readonly Thing[] | null
@@ -331,7 +356,7 @@ export interface Forecast {
   readonly counts: readonly Count[]
 }
 
-export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump' | 'order_works' | 'set_recipe'
+export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump' | 'order_works' | 'set_recipe' | 'stop_capsule' | 'free_capsule'
 
 export interface OrderRequest {
   readonly kind: OrderKind
@@ -376,7 +401,7 @@ export interface Area {
   readonly squareMetres: number
 }
 
-export type Refused = 'cut_off' | 'too_small' | 'no_door' | 'no_floor' | 'too_many_marks' | 'no_room' | 'too_many_things' | 'no_access' | 'no_reserve' | 'cubes_waiting'
+export type Refused = 'cut_off' | 'too_small' | 'no_door' | 'no_floor' | 'too_many_marks' | 'no_room' | 'too_many_things' | 'no_access' | 'no_reserve' | 'no_pad' | 'cubes_waiting'
 
 export interface SeenRefusal {
   readonly why: Refused

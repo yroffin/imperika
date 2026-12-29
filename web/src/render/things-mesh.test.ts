@@ -1,6 +1,7 @@
 import { Color, type InstancedMesh, Matrix4, Raycaster, Texture, Vector3 } from 'three'
 import { expect, it, vi } from 'vitest'
-import { type Deck, MOST_THINGS, type SeenPrinter, type Thing } from '../api/contract'
+import { type Deck, MOST_THINGS, type SeenCapsule, type SeenPrinter, type Thing } from '../api/contract'
+import type { Outside } from './capsules-mesh'
 import { CUBE, CubesMesh } from './cubes-mesh'
 import { BLOCK, CELL, DeckMesh, WALL } from './deck-mesh'
 import { frontsOf, THING, ThingsMesh } from './things-mesh'
@@ -25,13 +26,15 @@ const NONE = { of: null, cubes: 0 }
 /** What the server says of a printer. */
 const holding = (more: Partial<SeenPrinter> = {}, x = 20, z = 8): SeenPrinter =>
   ({ at: { x, z }, recipe: 'steel', held: false, inputs: [{ of: 'iron_ore', cubes: 4 }, { of: 'coal', cubes: 1 }, NONE, NONE], output: ['steel', 'steel'], state: 'full', lacks: null, left: null, ...more })
+const NOBODY: readonly SeenCapsule[] = []
+const OUTSIDE: Outside = { planet: new Vector3(-0.73, -0.64, -0.22), ship: { low: [-1, -2, -1], high: [22, 1.3, 13] } }
 const made = () => {
   const cubes = new CubesMesh(new Texture(), paint, 0)
   const mesh = new ThingsMesh(new Texture(), paint, cubes)
   /** Shows things that are on the deck. */
   const show = (things: readonly Thing[], ...printers: SeenPrinter[]) => {
     const deck = deckOf(things)
-    mesh.show(deck, deck, printers)
+    mesh.show(deck, deck, printers, NOBODY)
   }
   return { mesh, cubes, show, reserves: mesh.reserves, printers: mesh.printers }
 }
@@ -71,7 +74,7 @@ it('shows only what is whole, one draw call for each part, and none without a th
   show([])
   expect(calls()).toBe(0)
   const hole = deckOf([reserve], true)
-  mesh.show(hole, hole, [])
+  mesh.show(hole, hole, [], NOBODY)
   expect(calls()).toBe(0)
   show([reserve, printer('bow'), printer('port', 40)])
   expect([reserves.count, printers.count, mesh.heads.count, mesh.lights.count, calls()]).toEqual([1, 2, 2, 2, 4]) // and the cubes: five
@@ -81,12 +84,12 @@ it('writes nothing when nothing changed, and only the cubes when a printer took 
   const { mesh, cubes, show, reserves } = made()
   const things = [reserve, printer('bow')]
   const [deck, printers] = [deckOf(things), [holding()]]
-  mesh.show(deck, deck, printers)
+  mesh.show(deck, deck, printers, NOBODY)
   const { version } = reserves.instanceMatrix
   const put = vi.spyOn(cubes, 'put')
-  mesh.show(deck, deck, printers)
+  mesh.show(deck, deck, printers, NOBODY)
   expect(put).not.toHaveBeenCalled()
-  mesh.show(deck, deck, [holding({ output: [] })])
+  mesh.show(deck, deck, [holding({ output: [] })], NOBODY)
   expect(put).toHaveBeenCalledTimes(5)
   show(things.map((thing) => ({ ...thing })), holding()) // the deck changed elsewhere
   expect(put).toHaveBeenCalledTimes(12)
@@ -146,12 +149,12 @@ it('lights a printer at work and moves its head, which goes back to rest once it
   show([printer('bow')], holding())
   const rest = across(mesh)
   const { version } = mesh.heads.instanceMatrix
-  mesh.advance(1, true)
+  mesh.advance(1, true, 1, OUTSIDE)
   expect([lit(mesh), across(mesh), mesh.heads.instanceMatrix.version]).toEqual([false, rest, version]) // still: nothing is written
   show([printer('bow')], holding({ state: 'works', left: 20 }))
   const way: number[] = []
   for (let i = 0; i < 400; i++) {
-    mesh.advance(1 / 60, true)
+    mesh.advance(1 / 60, true, 1, OUTSIDE)
     way.push(across(mesh))
   }
   expect(lit(mesh)).toBe(true)
@@ -160,9 +163,9 @@ it('lights a printer at work and moves its head, which goes back to rest once it
   for (const at of way) expect(Math.abs(at)).toBeLessThanOrEqual(1.2)
   show([printer('bow')], holding())
   expect(lit(mesh)).toBe(false)
-  for (let i = 0; i < 180; i++) mesh.advance(1 / 60, true)
+  for (let i = 0; i < 180; i++) mesh.advance(1 / 60, true, 1, OUTSIDE)
   const last = mesh.heads.instanceMatrix.version
-  mesh.advance(1 / 60, true)
+  mesh.advance(1 / 60, true, 1, OUTSIDE)
   expect([across(mesh), mesh.heads.instanceMatrix.version]).toEqual([rest, last]) // there for good
 })
 it('tells work by the light alone with reduced motion', () => {
@@ -171,7 +174,7 @@ it('tells work by the light alone with reduced motion', () => {
   const rest = across(mesh)
   show([printer('bow')], holding({ state: 'works', left: 20 }))
   const { version } = mesh.heads.instanceMatrix
-  for (let i = 0; i < 60; i++) mesh.advance(1 / 60, false)
+  for (let i = 0; i < 60; i++) mesh.advance(1 / 60, false, 1, OUTSIDE)
   expect([across(mesh), lit(mesh), mesh.heads.instanceMatrix.version]).toEqual([rest, true, version])
 })
 it('shows cubes and work only in the printers that are on the deck too, while a plan is drawn', () => {
@@ -179,7 +182,7 @@ it('shows cubes and work only in the printers that are on the deck too, while a 
   const deck = deckOf([printer('bow'), printer('bow', 40)])
   const printers = [holding({ state: 'works', left: 3 }), holding({ state: 'works', left: 3 }, 40)]
   const plan = (...things: Thing[]) => {
-    mesh.show(deckOf(things), deck, printers)
+    mesh.show(deckOf(things), deck, printers, NOBODY)
     return [cubes.mesh.count, ...things.map((_, i) => lit(mesh, i))]
   }
   expect(plan(printer('bow'), printer('bow', 40))).toEqual([14, true, true])
@@ -192,7 +195,7 @@ it('shows cubes and work only in the printers that are on the deck too, while a 
 /** What a line of sight meets, from a cell as high as the walls, or higher, down to the floor of another. */
 function looks(deck: Deck, from: readonly [x: number, z: number], to: readonly [x: number, z: number], height = 3) {
   const { mesh, cubes } = made()
-  mesh.show(deck, deck, [holding()])
+  mesh.show(deck, deck, [holding()], NOBODY)
   cubes.begin()
   cubes.end()
   const eye = new Vector3((from[0] + 0.5) * CELL, height, (from[1] + 0.5) * CELL)

@@ -125,6 +125,10 @@ func TestWhoMayCallWhat(t *testing.T) {
 		{"POST", "/orders", `{"kind":"set_recipe","at":{"x":40,"z":21},"recipe":null}`, 202, 202},
 		{"POST", "/orders", `{"kind":"set_recipe","at":{"x":0.5,"z":21},"recipe":"steel"}`, 400, 400},
 		{"POST", "/admin/orders", `{"kind":"set_recipe"}`, 403, 400},
+		{"POST", "/orders", `{"kind":"stop_capsule","at":{"x":31,"z":6}}`, 202, 202},
+		{"POST", "/orders", `{"kind":"free_capsule","at":{"x":31,"z":6}}`, 202, 202},
+		{"POST", "/orders", `{"kind":"stop_capsule","at":{"x":0.5,"z":6}}`, 400, 400},
+		{"POST", "/admin/orders", `{"kind":"stop_capsule"}`, 403, 400},
 		{"POST", "/draft", `{"strokes":[]}`, 200, 200},
 		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"common","from":{"x":30,"z":24},"to":{"x":39,"z":24}}}]}`, 200, 200},
 		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"wall","from":{"x":30,"z":24},"to":{"x":39,"z":24}}}]}`, 200, 200},
@@ -372,6 +376,48 @@ func TestAPlayerChoosesARecipe(t *testing.T) {
 			t.Fatal(err)
 		}
 		if e := events[0]; e.Kind != c.kind || e.By != "player@example.com" || *e.At != (domain.Cell{X: 40, Z: 21}) || *e.Recipe != domain.SteelRecipe {
+			t.Errorf("got %+v", e)
+		}
+	}
+}
+
+func TestAPlayerStopsACapsule(t *testing.T) {
+	s := newSite(t)
+	at := domain.Cell{X: 31, Z: 6}
+	target, marks, _, err := domain.FirstDeck().Sketch(nil, []domain.Gesture{
+		{Mark: &domain.Mark{Kind: domain.Landing, From: domain.Cell{X: 27, Z: 2}, To: domain.Cell{X: 38, Z: 13}}},
+		{Thing: &domain.Thing{Kind: domain.Reserve, At: domain.Cell{X: 30, Z: 21}}},
+		{Thing: &domain.Thing{Kind: domain.Capsule, At: at}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(DecisionRequest{Kind: domain.OrderWorks, Target: &target, Marks: marks})
+	s.call("player", "POST", "/orders", string(body))
+	s.world.Advance(start.Add(1000 * time.Second))
+	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
+	var welcome application.Welcome
+	message(t, stream, &welcome)
+	if len(welcome.Capsules) != 1 || welcome.Capsules[0].At != at || welcome.Capsules[0].Stopped {
+		t.Fatalf("a new one goes: %+v", welcome.Capsules)
+	}
+	for i, c := range []struct {
+		order string
+		kind  domain.EventKind
+	}{{"stop_capsule", domain.CapsuleStopped}, {"free_capsule", domain.CapsuleFreed}} {
+		s.call("player", "POST", "/orders", `{"kind":"`+c.order+`","at":{"x":31,"z":6}}`)
+		s.world.Advance(start.Add(time.Duration(1001+i) * time.Second))
+		var news json.RawMessage
+		message(t, stream, &news)
+		var read application.News
+		if err := json.Unmarshal(news, &read); err != nil || len(read.Capsules) != 1 || read.Capsules[0].Stopped != (i == 0) || strings.Contains(string(news), "@") {
+			t.Errorf("all see it, and not who asked: %s", news)
+		}
+		var events []application.Told
+		if err := json.NewDecoder(s.call("admin", "GET", "/admin/journal", "").Body).Decode(&events); err != nil {
+			t.Fatal(err)
+		}
+		if e := events[0]; e.Kind != c.kind || e.By != "player@example.com" || *e.At != at {
 			t.Errorf("got %+v", e)
 		}
 	}

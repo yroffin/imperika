@@ -48,7 +48,9 @@ export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
               <li key={planet}>
                 <button type="button" aria-pressed={chosen} disabled={!course.open.includes(planet)} onClick={() => send('choose_course', { planet })}>
                   <span className="ball" style={{ background: `var(--color-planet-${system.system}-${planet})` }} />
-                  <span className="known"><strong>{t.planet(system.system, planet)}</strong><span className="quiet">{t.course.size(known)}, {t.course.rank(known)}</span></span>
+                  <span className="known"><strong>{t.planet(system.system, planet)}</strong><span className="quiet">{t.course.size(known)}, {t.course.rank(known)}</span>
+                    <span className="holds quiet">{known.holds.map((of) => <span key={of} className="matter"><span className="swatch" style={{ background: `var(--color-cube-${of})` }} />{t.material(of)}</span>)}</span>
+                  </span>
                   <span className="state">{here ? (voyage.left === null ? t.course.here : t.course.towards) : chosen ? t.course.chosen : ''}</span>
                 </button>
               </li>
@@ -60,6 +62,7 @@ export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
       <p className="quiet figures">{t.course.leaving(course)}</p>
       {system && (
         <>
+          <p className="figures">{t.course.recall(course)}</p>
           <div className="actions">
             <button type="button" className="primary" disabled={course.leaving !== 'ready'} onClick={() => send('leave_now', { planet: course.next })}>{t.course.leave}</button>
             <button type="button" disabled={!course.next || course.held} onClick={() => send('drop_course')}>{t.course.drop}</button>
@@ -76,7 +79,7 @@ export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
 }
 
 /** The jump to another system: it asks to confirm, for nothing stops it once it has begun. */
-function Jump({ seen: { jump, system }, systems, send }: { seen: Seen; systems: readonly KnownSystem[]; send: Send }) {
+function Jump({ seen: { jump, system, course }, systems, send }: { seen: Seen; systems: readonly KnownSystem[]; send: Send }) {
   const [asked, setAsked] = useState(false)
   const ready = jump.can === 'ready'
   useEffect(() => { if (!ready) setAsked(false) }, [ready])
@@ -89,6 +92,7 @@ function Jump({ seen: { jump, system }, systems, send }: { seen: Seen; systems: 
       <p className="quiet">{t.course.jump.there(there)} {here && t.course.jump.here(here)}</p>
       <p className="figures">{t.jump(jump)}</p>
       <p className="quiet figures">{t.course.jump.why(jump)}</p>
+      <p className="figures">{t.course.jump.recall(course, jump)}</p>
       <div className="actions">
         {jump.to ? (
           jump.can === 'preparing' && <button type="button" onClick={() => send('call_off_jump')}>{t.course.jump.callOff}</button>

@@ -16,7 +16,7 @@ beforeEach(() => { names.length = 0 })
 
 const deckOf = (...rows: string[]): Deck => ({ width: rows[0]?.length ?? 0, depth: rows.length, rows, things: [] })
 const deck = deckOf(' HHHHH', ' H...H', ' HHHHH')
-const planOf = (target: Deck, more: Partial<Plan> = {}): Plan => ({ target, changes: [], refused: [], shape: 'rectangle', tool: 'common', way: 'bow', marks: [], ...more })
+const planOf = (target: Deck, more: Partial<Plan> = {}): Plan => ({ target, changes: [], refused: [], shape: 'rectangle', tool: 'common', way: 'bow', berths: [], marks: [], ...more })
 
 /** What a mesh lights: its colour, by cell. */
 function lit(mesh: InstancedMesh | undefined): Record<string, string | undefined> {
@@ -36,6 +36,19 @@ function open(target: Deck, more?: Partial<Plan>) {
   return { scene, mesh, marks, aimed }
 }
 
+it('lights where a capsule may stand, each cell once, under what is refused or aimed at', () => {
+  const large = deckOf('........', '........', '........', '........', '........')
+  const scene = new Scene()
+  const mesh = new PlanMesh(scene, 40)
+  const plan = planOf(large, { tool: 'capsule', shape: { wide: 4, deep: 4 }, berths: [{ x: 0, z: 0 }, { x: 2, z: 0 }], refused: [{ x: 5, z: 0, long: 1, as: 'thing' }] })
+  mesh.show(large, plan)
+  const aimed = scene.children[1] as InstancedMesh
+  expect(aimed.count).toBe(24)
+  const seen = lit(aimed)
+  expect([seen['0,0'], seen['5,3'], seen['5,0'], seen['6,0'], seen['0,4']]).toEqual(['aimed', 'aimed', 'refused', undefined, undefined])
+  mesh.show(large, { ...plan, berths: [] })
+  expect(aimed.count).toBe(1) // another tool
+})
 it('puts nothing in the scene until the builder opens, two meshes then, and gives them back', () => {
   const scene = new Scene()
   const mesh = new PlanMesh(scene, 17)

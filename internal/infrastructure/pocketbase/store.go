@@ -27,7 +27,8 @@ const (
 	//   9: a hull apart from the walls, a target, and who works
 	//   10: marks on the floor; without the field, there is none
 	//   11: things on the deck, and a stock; without the fields of the printers and of the cubes, there is none
-	format = 11
+	//   12: capsules; without the fields of the capsules and of a departure that waits for them, there is none
+	format = 12
 	// longestJournal is the number of events kept, the oldest go first. The choices, of a room, of a work or of a cube, have as many
 	// for themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000
@@ -127,7 +128,8 @@ func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event
 			line.Set("cells", e.Cells)
 			line.Set("recipe", string(e.Recipe))
 			line.Set("material", string(e.Material))
-			if e.Recipe != "" { // it is about a printer
+			line.Set("cubes", e.Cubes)
+			if e.Kind.AboutThing() {
 				line.Set("at", e.At)
 			}
 			if e.Kind == domain.WorksOrdered {
@@ -184,11 +186,11 @@ func (s Store) Events(_ context.Context, before int64, limit int, withChoices bo
 			Why: domain.Cause(r.GetString("why")), By: r.GetString("author"),
 			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Place(r.GetString("room")),
 			Planet: domain.Planet(r.GetString("planet")), System: domain.System(r.GetString("system")), Speed: domain.Speed(r.GetString("speed")), Cells: r.GetInt("cells"),
-			Recipe: domain.RecipeKind(r.GetString("recipe")), Material: domain.Material(r.GetString("material"))}
+			Recipe: domain.RecipeKind(r.GetString("recipe")), Material: domain.Material(r.GetString("material")), Cubes: r.GetInt("cubes")}
 		if events[i].Planet != "" && events[i].System == "" {
 			events[i].System = domain.HD110067 // written when there was only one
 		}
-		if events[i].Recipe != "" {
+		if events[i].Kind.AboutThing() {
 			if err := r.UnmarshalJSONField("at", &events[i].At); err != nil {
 				return nil, fmt.Errorf("event %d: %w", events[i].Seq, err)
 			}

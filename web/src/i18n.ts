@@ -1,5 +1,5 @@
-import { MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
-import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Material, Paint, Place, Planet, Recipe, RecipeKind, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
+import { CAPSULE_CUBES, MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
+import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Material, Paint, Place, Planet, Recipe, RecipeKind, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -42,6 +42,10 @@ const events: Record<EventKind, string> = {
   printer_began: 'Une imprimante se met en route',
   printer_stopped: 'Une imprimante s’est arrêtée',
   carrying_taken: 'Quelqu’un va transporter',
+  departure_asked: 'Départ demandé vers une planète',
+  capsule_stopped: 'Une capsule est arrêtée',
+  capsule_freed: 'Une capsule peut repartir',
+  capsule_back: 'Une capsule revient d’une planète',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
@@ -58,6 +62,8 @@ const causes: Record<Cause, string> = {
   printing: 'l’impression',
   lack: 'il manque quelque chose',
   full: 'la sortie est pleine',
+  gathering: 'la récolte',
+  recall: 'rappel avant la fin',
 }
 const recipes: Record<RecipeKind, string> = { steel: 'acier' }
 const materials: Record<Material, string> = { iron_ore: 'Minerai de fer', coal: 'Charbon', steel: 'Acier' }
@@ -80,7 +86,7 @@ const places: Record<Place, readonly [string, string]> = {
   brig: ['Prison', 'la prison'],
   thing: ['Équipement', 'l’équipement'],
 }
-const things: Record<ThingKind, string> = { reserve: 'Réserve', printer: 'Imprimante' }
+const things: Record<ThingKind, string> = { reserve: 'Réserve', printer: 'Imprimante', capsule: 'Capsule' }
 const speeds: Record<Speed, string> = { slow: 'Lente', cruise: 'Croisière', fast: 'Rapide', ultra: 'Ultra' }
 const systems: Record<System, string> = { hd110067: 'HD 110067', hd136352: 'HD 136352' }
 /** The planets have no name of ours: their star, then their letter. */
@@ -147,7 +153,10 @@ export const t = {
       no_course: 'Partir maintenant : choisissez d’abord une planète.',
       too_soon: `Partir maintenant : possible dans ${duration(wait)}.`,
       jump: '',
+      recalling: `L’arche partira dans ${duration(wait)}, quand les capsules seront revenues.`,
     })[leaving],
+    /** Before one leaves: how long the capsules need. Nothing when none is away, or once it is asked for. */
+    recall: ({ recall, leaving }: Pick<SeenCourse, 'recall' | 'leaving'>) => (recall > 0 && leaving === 'ready' ? `Partir maintenant rappelle les capsules : elles seront revenues dans ${duration(recall)}.` : ''),
     speed: 'Vitesse',
     speeds,
     lasts: (ticks: number) => `${ticks / 60} min`,
@@ -169,6 +178,7 @@ export const t = {
       confirm: 'Confirmer le saut',
       giveUp: 'Renoncer',
       callOff: 'Annuler le saut',
+      recall: ({ recall }: Pick<SeenCourse, 'recall'>, { can }: Pick<SeenJump, 'can'>) => (recall > 0 && can === 'ready' ? `Sauter rappelle les capsules : elles seront revenues dans ${duration(recall)}.` : ''),
       why: ({ can, wait }: SeenJump) => ({
         ready: '',
         under_way: `Sauter : impossible pendant un voyage, arrivée dans ${duration(wait)}.`,
@@ -204,8 +214,9 @@ export const t = {
       if (why === 'too_many_marks') return `Il y a déjà ${MOST_MARKS} marques : gommez-en d’abord.`
       if (why === 'no_room') return 'Un équipement se pose sur 2 × 2 m de sol libre.'
       if (why === 'too_many_things') return `Il y a déjà ${MOST_THINGS} équipements : effacez-en d’abord.`
-      if (why === 'no_access') return 'Il faut du sol devant les entrées et la sortie d’une imprimante, et à côté d’une réserve.'
-      if (why === 'no_reserve') return 'Une imprimante a besoin d’une réserve à bord.'
+      if (why === 'no_access') return 'Il faut du sol devant les entrées et la sortie d’une imprimante, et à côté d’une réserve ou d’une capsule.'
+      if (why === 'no_reserve') return 'Une imprimante ou une capsule a besoin d’une réserve à bord.'
+      if (why === 'no_pad') return 'Une capsule se pose au milieu d’une zone d’atterrissage : peignez-la d’abord, et ne la gommez pas.'
       if (why === 'cubes_waiting') return 'Des cubes attendent une réserve : laissez les travaux en finir une d’abord.'
       if (why === 'cut_off' || !room) return 'On ne peut pas aller partout : il manque une porte ou un passage.'
       const has = areas.find(({ place }) => place === room)?.squareMetres ?? 0
@@ -228,6 +239,7 @@ export const t = {
     // On two lines at the head of a column: the last word is alone on its own.
     kept: 'Dans\u00a0le stock',
     printers: 'Dans\u00a0les imprimantes',
+    capsules: 'Dans\u00a0les capsules',
     robots: 'Sur\u00a0les robots',
     total: 'Total\u00a0à bord',
     cubes: (cubes: number) => count.format(cubes),
@@ -250,6 +262,37 @@ export const t = {
     output: 'Sortie',
     empty: 'Vide',
     cubes: (cubes: number) => `${cubes} / ${MOST_CUBES}`,
+    failed: 'L’ordre n’est pas parti. Réessayez.',
+  },
+  capsule: {
+    title: things.capsule,
+    close: 'Fermer',
+    /** What it does, or why it stays. */
+    state: ({ state, left }: Pick<SeenCapsule, 'state' | 'left'>) => {
+      const back = `retour dans ${duration(left ?? 0)}`
+      return ({
+        goes: `Part vers la planète, ${back}`,
+        loads: `Charge des cubes, ${back}`,
+        comes_back: `Revient, ${back}`,
+        unloads: 'Les robots la vident',
+        ready: 'Prête à partir',
+        leaving: 'Va être démontée',
+        stopped: 'Arrêtée',
+        jump: 'Attend la fin du saut',
+        under_way: 'Attend : l’arche est en voyage',
+        too_late: 'Attend : elle ne serait pas revenue avant le départ de l’arche',
+      })[state]
+    },
+    /** What comes after what it does, when it is not to go again. */
+    then: ({ state, stopped, held }: Pick<SeenCapsule, 'state' | 'stopped' | 'held'>) => {
+      if (held) return state === 'leaving' ? '' : 'Elle sera ensuite vidée et démontée.'
+      return stopped && state !== 'stopped' ? 'Elle ne repartira pas ensuite.' : ''
+    },
+    brings: 'Chargement',
+    empty: 'Vide',
+    cubes: (cubes: number) => `${cubes} / ${CAPSULE_CUBES}`,
+    stop: 'Arrêter',
+    free: 'Laisser repartir',
     failed: 'L’ordre n’est pas parti. Réessayez.',
   },
   crew: {
@@ -328,9 +371,10 @@ export const t = {
     journalFailed: 'Le journal n’a pas pu être lu.',
     choices: 'Montrer aussi qui choisit une pièce, va travailler ou va transporter',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed, recipe }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed' | 'recipe'>>) => {
+    told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed, recipe, cubes, material }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed' | 'recipe' | 'cubes' | 'material'>>) => {
+      const brought = kind === 'capsule_back' ? ` : ${several(cubes ?? 0, 'cube', 'cubes')}${material ? `, ${materials[material].toLowerCase()}` : ''}` : ''
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
-      if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet))
+      if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet)) + brought
       if (system) return events[kind].replace('un système', systems[system])
       if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
       if (recipe && kind !== 'printer_stopped') return `${events[kind]} : ${recipes[recipe]}`
@@ -340,7 +384,7 @@ export const t = {
     crew: 'À bord',
     who: 'Qui',
     cause: ({ why, by, material }: Pick<Told, 'why' | 'by'> & Partial<Pick<Told, 'material'>>) => {
-      if (material) return `il manque ${lacked[material]}`
+      if (why === 'lack' && material) return `il manque ${lacked[material]}`
       return by ? `${causes[why]} de ${by}` : causes[why]
     },
   },

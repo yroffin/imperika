@@ -1,14 +1,15 @@
-import type { Cell, SeenPrinter, Thing } from '../api/contract'
-import { printerAt } from '../api/printers'
+import type { Cell, SeenCapsule, SeenPrinter, Thing } from '../api/contract'
+import { oneAt } from '../api/corners'
 
-/** What is at the right: one at a time. Someone is known by their key, a printer by its corner. */
-export type Panel = 'course' | 'builder' | 'stock' | { readonly chosen: string } | { readonly printer: Cell } | null
+/** What is at the right: one at a time. Someone is known by their key, a printer or a capsule by its corner. */
+export type Panel = 'course' | 'builder' | 'stock' | { readonly chosen: string } | { readonly printer: Cell } | { readonly capsule: Cell } | null
 
-/** What a click makes of it: on someone, on a thing, or on nothing, which closes someone or a printer. A printer opens nothing until it can be used. */
-export function clicked(panel: Panel, on: string | Thing | null, printers: readonly SeenPrinter[]): Panel {
+/** What a click makes of it: on someone, on a thing, or on nothing, which closes someone or a thing. A printer or a capsule opens nothing until it can be used. */
+export function clicked(panel: Panel, on: string | Thing | null, printers: readonly SeenPrinter[], capsules: readonly SeenCapsule[]): Panel {
   if (typeof on === 'string') return { chosen: on }
   if (on?.kind === 'reserve') return 'stock'
-  if (on && printerAt(printers, on.at)) return { printer: on.at }
+  if (on?.kind === 'printer' && oneAt(printers, on.at)) return { printer: on.at }
+  if (on?.kind === 'capsule' && oneAt(capsules, on.at)) return { capsule: on.at }
   return typeof panel === 'string' ? panel : null
 }
 

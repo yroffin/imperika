@@ -21,6 +21,8 @@ type World struct {
 	Stock []int `json:"stock"`
 	// Printers are those that can be used, with what they hold. Never write in it.
 	Printers []PrinterAt `json:"printers"`
+	// Capsules are those that can be used, on their cradle or away. Never write in it.
+	Capsules []CapsuleAt `json:"capsules"`
 	// Crew is everyone aboard, always in the same order.
 	Crew []Person `json:"crew"`
 	// System is the one the ark is in: the planets below are its own.
@@ -31,6 +33,8 @@ type World struct {
 	Before Voyage `json:"before"`
 	// Next is the planet chosen by a player for the next departure, empty when none is.
 	Next Planet `json:"next"`
+	// Parting is the departure asked for, which waits for the capsules.
+	Parting Parting `json:"parting"`
 	// Speed is the one of the ark, on the way and for the next voyages.
 	Speed Speed `json:"speed"`
 	// Changes are those of the speed during Voyage, in order. Never write in it, see Step.
@@ -57,7 +61,8 @@ type Order struct {
 	// Target is the plan wanted and Marks what is painted on it, both whole, for OrderWorks.
 	Target Deck
 	Marks  []Mark
-	// At is the corner of the printer, and Recipe the one wanted, empty for none. For SetRecipe.
+	// At is the corner of the printer, and Recipe the one wanted, empty for none, for SetRecipe. For StopCapsule and FreeCapsule, At is
+	// the one of the capsule.
 	At     Cell
 	Recipe RecipeKind
 }
@@ -77,12 +82,14 @@ const (
 	SetSpeed     OrderKind = "set_speed"
 	OrderWorks   OrderKind = "order_works"
 	SetRecipe    OrderKind = "set_recipe"
+	StopCapsule  OrderKind = "stop_capsule"
+	FreeCapsule  OrderKind = "free_capsule"
 )
 
 // Who may ask for what: nobody asks for the orders of the others.
 var (
 	AdminOrders  = []OrderKind{LiftVigil, RestoreVigil}
-	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed, PrepareJump, CallOffJump, OrderWorks, SetRecipe}
+	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed, PrepareJump, CallOffJump, OrderWorks, SetRecipe, StopCapsule, FreeCapsule}
 )
 
 // Input is all that comes from outside during a tick.
@@ -111,9 +118,12 @@ func Step(w World, in Input) (World, []Event) {
 		t.obey(order)
 	}
 	t.watch(in.Watched)
+	t.land()
 	t.sail()
+	t.launch()
 	t.print()
 	t.live()
+	t.done()
 	return t.World, t.events
 }
 
@@ -167,6 +177,8 @@ func (t *turn) obey(order Order) {
 		t.order(order)
 	case SetRecipe:
 		t.setRecipe(order)
+	case StopCapsule, FreeCapsule:
+		t.setCapsule(order)
 	default:
 		panic(fmt.Sprintf("domain: unknown order %q", order.Kind)) // refused before, see AdminOrders and PlayerOrders
 	}

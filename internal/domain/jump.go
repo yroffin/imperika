@@ -3,7 +3,7 @@ package domain
 import "slices"
 
 const (
-	// Preparing is the ticks between the order and the jump: one may still call it off.
+	// Preparing is the least ticks between the order and the jump: one may still call it off. Capsules away may need more.
 	Preparing = TicksPerHour / 2
 	// Leaping is the ticks the jump lasts. Nothing stops it.
 	Leaping = TicksPerHour / 2
@@ -69,7 +69,10 @@ func (t *turn) prepareJump(order Order) {
 	if can, _ := t.Jumping(); can != JumpReady || order.Stop != t.Stop() || !slices.Contains(t.Reach(), order.System) {
 		return
 	}
-	t.Jump = Jump{To: order.System, Leaves: t.Tick + Preparing, Arrives: t.Tick + Preparing + Leaping}
+	t.recall(true)
+	back, _ := t.away()
+	leaves := max(t.Tick+Preparing, back)
+	t.Jump = Jump{To: order.System, Leaves: leaves, Arrives: leaves + Leaping}
 	t.record(Event{Kind: JumpPrepared, Why: ByPlayer, By: order.By, System: order.System})
 }
 
@@ -86,7 +89,7 @@ func (t *turn) callOffJump(order Order) {
 func (t *turn) leap() {
 	switch t.Tick {
 	case t.Jump.Leaves:
-		t.Next = "" // a planet of the system left
+		t.Next, t.Parting = "", Parting{} // a planet of the system left
 		t.record(Event{Kind: JumpBegan, Why: ByTime, Planet: t.Voyage.To})
 	case t.Jump.Arrives:
 		planets := t.Jump.To.Planets()

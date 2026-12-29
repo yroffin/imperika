@@ -30,7 +30,7 @@ const may = (html: string, name: string) => buttons(html).get(name)
 
 it('shows each tool with what it has, and the one chosen', () => {
   const html = page()
-  expect([...buttons(html).keys()]).toEqual(['Fermer', 'Dortoir|6 m²', 'Serre', 'Infirmerie', 'Moteurs', 'Salle commune|146 m²', 'Prison', 'Mur', 'Porte', 'Effacer|Couloir : 152 m²', 'Réserve|2 × 2 m', 'Imprimante|2 × 2 m', 'Flèche|1 × 2 m', 'Ligne|1 m ou plus', 'Passage piéton|1 × 1 m ou plus', 'Atterrissage|6 × 6 m', 'Gommer', 'Tourner (T)', 'Lancer les travaux', 'Annuler le dernier trait', 'Abandonner le brouillon'])
+  expect([...buttons(html).keys()]).toEqual(['Fermer', 'Dortoir|6 m²', 'Serre', 'Infirmerie', 'Moteurs', 'Salle commune|146 m²', 'Prison', 'Mur', 'Porte', 'Effacer|Couloir : 152 m²', 'Réserve|2 × 2 m', 'Imprimante|2 × 2 m', 'Capsule|2 × 2 m', 'Flèche|1 × 2 m', 'Ligne|1 m ou plus', 'Passage piéton|1 × 1 m ou plus', 'Atterrissage|6 × 6 m', 'Gommer', 'Tourner (T)', 'Lancer les travaux', 'Annuler le dernier trait', 'Abandonner le brouillon'])
   expect(html.match(/aria-pressed="true"[^>]*>.*?Salle commune/)).not.toBeNull()
   expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
 })
@@ -47,7 +47,7 @@ it('counts the things, and says why they are refused', () => {
   const refusal: SeenRefusal = { why: 'no_reserve', room: null, least: 0, strips: [] }
   const html = page({ answer: draft({ target: { width: 0, depth: 0, rows: [], things: [thing] }, refusal }) }, true, 'printer')
   expect(html).toMatch(/Équipements<span[^>]*>1 équipement sur 32</)
-  expect(html).toContain('<p role="status">Une imprimante a besoin d’une réserve à bord.</p>')
+  expect(html).toContain('<p role="status">Une imprimante ou une capsule a besoin d’une réserve à bord.</p>')
   expect(may(html, 'Lancer les travaux')).toBe(false)
 })
 it('orders only what is known, changes something and may be built, with the link', () => {
@@ -88,9 +88,9 @@ it('says when the order did not leave', () => {
 const live: Live = {
   seen: {
     tick: 1, time: { day: 1, hour: 0, minute: 0 }, vigil: { guards: true, lifted: false, left: null, strength: 1 }, watched: true, system: 'hd110067', voyage: { planet: 'b', left: null },
-    jump: { can: 'ready', wait: 0, to: null, open: [] }, course: { stop: 0, next: null, open: [], held: false, departs: 60, leaving: 'ready', wait: 0, speed: 'cruise', speeds: [] }, works: null,
+    jump: { can: 'ready', wait: 0, to: null, open: [] }, course: { stop: 0, next: null, open: [], held: false, departs: 60, recall: 0, leaving: 'ready', wait: 0, speed: 'cruise', speeds: [] }, works: null,
   },
-  deck: null, target: null, marks: [], painted: [], systems: [], speeds: [], sky: null, crew: [], printers: [], stock: [], recipes: [], connected: true,
+  deck: null, target: null, marks: [], painted: [], systems: [], speeds: [], sky: null, crew: [], printers: [], capsules: [], stock: [], recipes: [], connected: true,
 }
 const game = (finger: boolean, more: Partial<Live> = {}) => {
   world.live = { ...live, ...more }

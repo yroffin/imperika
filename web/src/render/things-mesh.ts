@@ -1,7 +1,8 @@
 import { BoxGeometry, type BufferGeometry, type Color, DynamicDrawUsage, InstancedMesh, type Material as Surface, Matrix4, MeshBasicMaterial, type Raycaster, type Texture, type Vector3 } from 'three'
-import { type Deck, type Mark, type Material, MOST_THINGS, type SeenPrinter, type Thing, THING_WIDE } from '../api/contract'
+import { type Deck, type Mark, type Material, MOST_THINGS, type SeenCapsule, type SeenPrinter, type Thing, THING_WIDE } from '../api/contract'
 import { sameThing, sameThings, thingOn, wholeThings } from '../api/deck'
-import { printerAt } from '../api/printers'
+import { oneAt } from '../api/corners'
+import { CapsulesMesh, type Outside } from './capsules-mesh'
 import { CUBE, type CubesMesh } from './cubes-mesh'
 import { BLOCK, CELL } from './deck-mesh'
 import { LACQUER, LIGHT, merge, METAL, type Paint, part, RUBBER, SHELL, shining } from './shine'
@@ -27,13 +28,14 @@ const SWEEP = 3.2
 /** How fast a head sets off, or goes back to rest: a share per second of what is left. */
 const EASE = 4
 
-/** The things on the deck: a draw call for the bodies of each kind, one for the heads of the printers and one for their lights. Only
+/** The things on the deck: a draw call for the bodies of each kind, one for the heads of the printers and one for their lights, and two for the capsules. Only
  * those that are whole: the others are blocks of the deck. The one a tool is about to place is one more of its kind. */
 export class ThingsMesh {
   readonly reserves: InstancedMesh
   readonly printers: InstancedMesh
   readonly heads: InstancedMesh
   readonly lights: InstancedMesh
+  readonly #capsules: CapsulesMesh
   readonly #cubes: CubesMesh
   readonly #on: Color
   readonly #off: Color
@@ -44,6 +46,7 @@ export class ThingsMesh {
   #things: readonly Thing[] = []
   #aimed: Thing | null = null
   #holding: readonly SeenPrinter[] = []
+  #flying: readonly SeenCapsule[] = []
   /** The printers shown, the one about to be placed last. */
   #printers: readonly Thing[] = []
   /** Which of them work, and how much of its way each head makes: from 0, at rest, to 1. */
@@ -69,20 +72,26 @@ export class ThingsMesh {
     this.heads = made(printerHead(paint))
     this.heads.frustumCulled = false // they move: the sphere around them would be out of date
     this.lights = made(printerLights(), new MeshBasicMaterial())
+    this.#capsules = new CapsulesMesh(material, paint, cubes)
   }
 
   get meshes(): readonly InstancedMesh[] {
+    return [...this.#own, this.#capsules.cradles, this.#capsules.pods]
+  }
+
+  get #own(): readonly InstancedMesh[] {
     return [this.reserves, this.printers, this.heads, this.lights]
   }
 
-  /** Shows the things of a plan, and what the printers that are on the deck too hold and do. The same ones cost nothing, whatever the image. */
-  show(shown: Deck, deck: Deck, printers: readonly SeenPrinter[]): void {
-    if (shown === this.#shown && deck === this.#deck && printers === this.#holding) return
+  /** Shows the things of a plan, and what the printers and the capsules that are on the deck too hold and do. The same ones cost nothing, whatever the image. */
+  show(shown: Deck, deck: Deck, printers: readonly SeenPrinter[], capsules: readonly SeenCapsule[]): void {
+    if (shown === this.#shown && deck === this.#deck && printers === this.#holding && capsules === this.#flying) return
     const things = shown === this.#shown ? this.#things : wholeThings(shown)
     const same = sameThings(things, this.#things)
     this.#shown = shown
     this.#deck = deck
     this.#holding = printers
+    this.#flying = capsules
     this.#things = things
     if (!same) this.#put()
     this.#fill(!same)
@@ -96,8 +105,10 @@ export class ThingsMesh {
     this.#fill(true)
   }
 
-  /** Moves the heads of the printers at work, unless they are to stay at rest. */
-  advance(seconds: number, moves: boolean): void {
+  /** Moves the heads of the printers at work, unless they are to stay at rest, and the capsules on their way. */
+  advance(seconds: number, moves: boolean, tick: number, outside: Outside): void {
+    if (this.#capsules.follow(this.#flying, tick, moves)) this.#fill(false)
+    if (this.#capsules.advance(seconds, outside)) this.#fill(false)
     this.#time = (this.#time + seconds) % SWEEP
     let moved = false
     for (let i = 0; i < this.#printers.length; i++) {
@@ -111,11 +122,20 @@ export class ThingsMesh {
     if (moved) this.heads.instanceMatrix.needsUpdate = true
   }
 
+  /** Puts the cubes of the capsules in the air, at each image, before those on robots. */
+  carry(outside: Outside): void {
+    this.#capsules.carry(outside)
+  }
+
   /** The thing that a line of sight meets first, and where. Null when it meets something else before, such as one of the boxes of the deck. */
   under(ray: Raycaster, boxes: InstancedMesh): { readonly thing: Thing; readonly at: Vector3 } | null {
-    for (const moving of [this.heads, this.#cubes.mesh]) moving.computeBoundingSphere()
+    for (const moving of [this.heads, this.#capsules.pods, this.#cubes.mesh]) moving.computeBoundingSphere()
     const [hit] = ray.intersectObjects([boxes, ...this.meshes, this.#cubes.mesh].filter(({ visible }) => visible))
     if (!hit || !this.#shown) return null
+    // A capsule in the air is far from its cradle, and so are its cubes.
+    const instance = hit.instanceId ?? -1
+    const flown = hit.object === this.#capsules.pods ? this.#capsules.podOf(instance) : hit.object === this.#cubes.mesh ? this.#capsules.cubeOf(this.#cubes.among(instance)) : undefined
+    if (flown) return this.#things.includes(flown) ? { thing: flown, at: hit.point } : null
     // A little farther: the side of a thing is on the edge of its cells.
     const { x, z } = ray.ray.direction.clone().multiplyScalar(0.001).add(hit.point)
     const thing = thingOn(this.#shown, Math.floor(x / CELL), Math.floor(z / CELL))
@@ -125,13 +145,14 @@ export class ThingsMesh {
   #put(): void {
     const all = this.#aimed ? [...this.#things, this.#aimed] : this.#things
     this.#printers = all.filter(({ kind }) => kind === 'printer')
-    for (const mesh of this.meshes) mesh.count = 0
+    for (const mesh of this.#own) mesh.count = 0
     for (const thing of all) {
+      if (thing.kind === 'capsule') continue
       turnedAs(thing, this.#matrix)
       for (const mesh of thing.kind === 'printer' ? [this.printers, this.lights] : [this.reserves]) mesh.setMatrixAt(mesh.count++, this.#matrix)
     }
     this.heads.count = this.#printers.length
-    for (const mesh of this.meshes) {
+    for (const mesh of this.#own) {
       mesh.visible = mesh.count > 0
       if (!mesh.visible) continue
       mesh.instanceMatrix.needsUpdate = true
@@ -139,11 +160,11 @@ export class ThingsMesh {
     }
   }
 
-  /** Puts the cubes in the printers, and lights those that work. After others came or went, heads are at once where they would be. */
+  /** Puts the cubes in the printers and in the capsules on their cradle, and lights those that work. After others came or went, heads are at once where they would be. */
   #fill(others: boolean): void {
     this.#cubes.restart()
     this.#printers.forEach((thing, i) => {
-      const there = this.#deck && this.#deck.things.some((one) => sameThing(one, thing)) ? printerAt(this.#holding, thing.at) : undefined
+      const there = this.#aboard(thing) ? oneAt(this.#holding, thing.at) : undefined
       const works = there?.state === 'works'
       this.#works[i] = works
       this.lights.setColorAt(i, works ? this.#on : this.#off)
@@ -163,7 +184,14 @@ export class ThingsMesh {
     })
     if (this.lights.instanceColor) this.lights.instanceColor.needsUpdate = true
     this.heads.instanceMatrix.needsUpdate = true
+    this.#capsules.show((this.#aimed ? [...this.#things, this.#aimed] : this.#things).filter(({ kind }) => kind === 'capsule'), (thing) => this.#aboard(thing), this.#flying)
+    this.#capsules.fill()
     this.#cubes.hold()
+  }
+
+  /** Whether a thing is on the deck, and not only in the plan drawn. */
+  #aboard(thing: Thing): boolean {
+    return this.#deck !== null && this.#deck.things.some((one) => sameThing(one, thing))
   }
 
   /** Puts a cube in the printer of the matrix, by its middle in cells. */

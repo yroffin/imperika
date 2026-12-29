@@ -69,6 +69,11 @@
   --color-printer-light: #7dffa8;
   --color-reserve: #1d2230;
   --color-reserve-light: #2f7f96;
+  /* The capsule and its cradle, with the lights that only show without it */
+  --color-capsule: #ece7da;
+  --color-capsule-dark: #222836;
+  --color-capsule-trim: #ffd02e;
+  --color-capsule-light: #8fe6ff;
   /* The cubes, by what they are made of */
   --color-cube-iron_ore: #a63a2c;
   --color-cube-coal: #30333d;

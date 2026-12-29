@@ -5,9 +5,9 @@ import "slices"
 // Robots carry the cubes, one at a time. Nothing lists what is to be carried: who is free finds it from what the things hold,
 // and a cube they set out for counts as gone.
 
-// Trip is a cube to carry between a reserve and a printer. It is empty for who only brings a cube back to a reserve.
+// Trip is a cube to carry between a reserve and a printer, or from a capsule. It is empty for who only brings a cube back to a reserve.
 type Trip struct {
-	// Printer is its corner, and Side the number of the input, or AtOutput.
+	// Printer is its corner, and Side the number of the input, or AtOutput. For AtCapsule, it is the corner of a capsule.
 	Printer Cell `json:"printer"`
 	Side    int  `json:"side"`
 	// Of is what is carried, and Supply whether it goes to the printer.
@@ -34,8 +34,8 @@ func (w World) serves(r Thing, but *Person) bool {
 	return true
 }
 
-// waiting tells why a plan cannot be ordered now: without a reserve that can be used, nobody could empty the printers it
-// takes away, nor put down what is carried if it has no reserve either. The works would never end.
+// waiting tells why a plan cannot be ordered now: without a reserve that can be used, nobody could empty the printers and
+// the capsules it takes away, nor put down what is carried if it has no reserve either. The works would never end.
 func (w World) waiting(plan Deck) (Refusal, bool) {
 	if slices.ContainsFunc(w.Deck.Things, func(t Thing) bool {
 		return t.Kind == Reserve && w.Deck.whole(t) && slices.ContainsFunc(t.sides(), w.Deck.open) // who takes it away would stop
@@ -46,6 +46,11 @@ func (w World) waiting(plan Deck) (Refusal, bool) {
 	for _, p := range w.Printers {
 		if thing := w.thingOf(p); !p.empty() && !slices.Contains(plan.Things, thing) {
 			full = append(full, thing.strips()...)
+		}
+	}
+	for _, c := range w.Capsules {
+		if !c.empty() && !slices.Contains(plan.Things, c.thing()) {
+			full = append(full, c.thing().strips()...)
 		}
 	}
 	held := slices.ContainsFunc(w.Crew, func(p Person) bool { return p.Load != "" })
@@ -59,23 +64,27 @@ func (d Deck) hasReserve() bool {
 	return slices.ContainsFunc(d.Things, func(t Thing) bool { return t.Kind == Reserve })
 }
 
-// mayGo tells whether a thing may be taken away by someone. A printer is emptied first. The last reserve stays until those to
+// mayGo tells whether a thing may be taken away by someone. A printer and a capsule are emptied first. The last reserve stays until those to
 // be taken away are, and until nobody carries a cube when there will be none.
 func (t *turn) mayGo(thing Thing, by *Person) bool {
-	if thing.Kind == Printer {
+	switch thing.Kind {
+	case Printer:
 		return !slices.ContainsFunc(t.Printers, func(p PrinterAt) bool { return p.At == thing.At && !p.empty() })
+	case Capsule:
+		return !slices.ContainsFunc(t.Capsules, func(c CapsuleAt) bool { return c.At == thing.At && !c.empty() })
 	}
 	if !t.Deck.whole(thing) || slices.ContainsFunc(t.Deck.Things, func(other Thing) bool { return other != thing && t.serves(other, by) }) {
 		return true
 	}
-	if slices.ContainsFunc(t.Printers, func(p PrinterAt) bool { return !p.empty() && !t.Stays(p) }) {
+	if slices.ContainsFunc(t.Printers, func(p PrinterAt) bool { return !p.empty() && !t.Stays(p) }) ||
+		slices.ContainsFunc(t.Capsules, func(c CapsuleAt) bool { return !c.empty() && !t.Keeps(c) }) {
 		return false
 	}
 	return t.Target.hasReserve() || !slices.ContainsFunc(t.Crew, func(p Person) bool { return p.Load != "" })
 }
 
 // mayClose tells whether a cell of floor may be closed, while others are: neither before a printer, nor the last one beside a
-// reserve, nor the last one from where to take away what is next to it: inside a thing, an old wall would stay for ever.
+// reserve or a capsule, nor the last one from where to take away what is next to it: inside a thing, an old wall would stay for ever.
 func (t *turn) mayClose(c Cell, closed []Cell) bool {
 	if t.before(c) {
 		return false
@@ -92,7 +101,7 @@ func (t *turn) mayClose(c Cell, closed []Cell) bool {
 		}
 	}
 	return !slices.ContainsFunc(t.Deck.Things, func(r Thing) bool {
-		if r.Kind != Reserve || !t.Deck.whole(r) {
+		if r.Kind == Printer || !t.Deck.whole(r) {
 			return false
 		}
 		sides := r.sides()
@@ -139,13 +148,15 @@ func (p *PrinterAt) takes(input int, m Material) bool {
 	return recipe(p.Recipe).wants(input) == m && (p.Inputs[input].Cubes == 0 || p.Inputs[input].Of == m)
 }
 
-// findTrip gives a free robot a cube to carry. Printers to be taken away are emptied first, then the nearest comes first. It is
+// findTrip gives a free robot a cube to carry. Printers and capsules to be taken away are emptied first, then the nearest comes first. It is
 // false when there is none.
 func (t *turn) findTrip(p *Person) bool {
-	if p.Who.Human() || len(t.Printers) == 0 {
+	if p.Who.Human() || len(t.Printers)+len(t.Capsules) == 0 {
 		return false
 	}
-	leaving, taking, supplies := make([]place, 0, 8), make([]place, 0, 64), false
+	g, supplies := t.paths(), false
+	leaving, taking := g.leaving[:0], g.stops[:0]
+	defer func() { g.leaving, g.stops = leaving[:0], taking[:0] }()
 	for i := range t.Printers {
 		printer := &t.Printers[i]
 		thing := t.thingOf(*printer)
@@ -179,6 +190,18 @@ func (t *turn) findTrip(p *Person) bool {
 			}
 		}
 	}
+	for i := range t.Capsules {
+		c := &t.Capsules[i]
+		trip := Trip{Printer: c.At, Side: AtCapsule, Of: c.Of}
+		if c.Cubes == 0 || c.Cubes <= t.claimed(trip) {
+			continue
+		}
+		into := &leaving
+		if t.Keeps(*c) {
+			into = &taking
+		}
+		*into = t.beside(*into, p, trip, c.thing())
+	}
 	if len(leaving) == 0 && len(taking) == 0 && !supplies {
 		return false
 	}
@@ -192,7 +215,7 @@ func (t *turn) findTrip(p *Person) bool {
 		return false // it would never be free to go
 	}
 	if supplies {
-		taking = append(taking, t.beside(p, lasting)...)
+		taking = t.beside(taking, p, Trip{}, lasting...)
 	}
 	stop, ok := t.nearest(p.At, taking)
 	if !ok {
@@ -251,11 +274,16 @@ func (t *turn) reserves() (all, lasting []Thing) {
 	return all, lasting
 }
 
-// beside gives the cells from where someone may use some reserves: where nobody else stops nor works. One to be changed is only
-// given when there is no other.
-func (t *turn) beside(p *Person, reserves []Thing) []place {
-	good, others := make([]place, 0, 32), []place(nil)
-	for _, r := range reserves {
+// served tells whether there is a reserve that can be used.
+func (t *turn) served() bool {
+	return slices.ContainsFunc(t.Deck.Things, func(r Thing) bool { return t.serves(r, nil) })
+}
+
+// beside adds the cells from where someone may use some reserves, or a capsule, for a trip: where nobody else stops nor works. One to
+// be changed is only given when there is no other.
+func (t *turn) beside(stops []place, p *Person, trip Trip, things ...Thing) []place {
+	before, others := len(stops), []place(nil)
+	for _, r := range things {
 		var used uint64
 		for i := range t.Crew {
 			if other := &t.Crew[i]; other != p {
@@ -271,19 +299,19 @@ func (t *turn) beside(p *Person, reserves []Thing) []place {
 					if r.has(c) || !t.Deck.open(c) || used&r.around(c) != 0 {
 						continue
 					}
-					if stop := (place{cell: c, site: Cell{x, z}}); t.differs(c) || t.before(c) {
+					if stop := (place{c, Cell{x, z}, trip}); t.differs(c) || t.before(c) {
 						others = append(others, stop)
 					} else {
-						good = append(good, stop)
+						stops = append(stops, stop)
 					}
 				}
 			}
 		}
 	}
-	if len(good) > 0 {
-		return good
+	if len(stops) > before {
+		return stops
 	}
-	return others
+	return append(stops, others...)
 }
 
 // around gives a bit to each cell of a thing and to each one beside, corners included. The others have none.
@@ -301,11 +329,12 @@ func (t *turn) nearest(from Cell, places []place) (place, bool) {
 	if len(places) == 0 {
 		return place{}, false
 	}
-	cells := make([]Cell, 0, 64)
+	g := t.paths()
+	g.cells = g.cells[:0]
 	for _, p := range places {
-		cells = append(cells, p.cell)
+		g.cells = append(g.cells, p.cell)
 	}
-	i := t.paths().nearest(from, cells)
+	i := g.nearest(from, g.cells)
 	if i < 0 {
 		return place{}, false
 	}
@@ -353,16 +382,22 @@ func (t *turn) carry(p *Person) bool {
 // onTrip tells whether what a robot is about still makes sense. What it has not taken yet, it leaves; what it has, it brings back.
 func (t *turn) onTrip(p *Person) bool {
 	printer := t.printer(p.Trip.Printer)
-	reserve, _ := t.Deck.thingOn(p.Site)
+	served := func() bool {
+		reserve, _ := t.Deck.thingOn(p.Site)
+		return t.serves(reserve, nil)
+	}
 	switch {
 	case p.Trip.Of == "": // on the way to a reserve, or waiting for one
-		return p.Site != (Cell{}) && t.serves(reserve, nil)
+		return p.Site != (Cell{}) && served()
+	case p.Trip.Side == AtCapsule:
+		c := t.capsule(p.Trip.Printer)
+		return c != nil && c.Cubes > 0 && t.served()
 	case printer == nil:
 		return false
 	case p.Trip.Supply:
-		return t.Stays(*printer) && printer.takes(p.Trip.Side, p.Trip.Of) && (p.Load != "" || t.serves(reserve, nil))
+		return t.Stays(*printer) && printer.takes(p.Trip.Side, p.Trip.Of) && (p.Load != "" || served())
 	}
-	if all, _ := t.reserves(); len(all) == 0 {
+	if !t.served() {
 		return false
 	}
 	if p.Trip.Side == AtOutput {
@@ -381,6 +416,14 @@ func (t *turn) handOver(p *Person) {
 		t.count(p.Load, 1)
 		p.Load = ""
 		t.release(p, ByTime)
+	case side == AtCapsule:
+		t.Capsules = slices.Clone(t.Capsules)
+		c := t.capsule(p.Trip.Printer)
+		p.Load = c.Of
+		if c.Cubes--; c.Cubes == 0 {
+			c.Of = ""
+		}
+		t.bringBack(p)
 	case p.Trip.Supply && p.Load == "":
 		t.count(p.Trip.Of, -1)
 		p.Load = p.Trip.Of
@@ -417,8 +460,10 @@ func (t *turn) bringBack(p *Person) {
 	waited := p.Trip.Of == "" && p.Site == (Cell{})
 	p.Trip = Trip{}
 	all, lasting := t.reserves()
+	g := t.paths()
 	for _, some := range [][]Thing{lasting, all} {
-		if stop, ok := t.nearest(p.At, t.beside(p, some)); ok {
+		g.stops = t.beside(g.stops[:0], p, Trip{}, some...)
+		if stop, ok := t.nearest(p.At, g.stops); ok {
 			t.head(p, stop.cell, stop.site)
 			return
 		}
@@ -444,7 +489,7 @@ func (t *turn) bringBack(p *Person) {
 	}
 }
 
-// hinders tells whether someone who waits on a cell would be in the way: of who works on it or from it, or uses a printer.
+// hinders tells whether someone who waits on a cell would be in the way: of who works on it or from it, or uses a printer or a pad.
 func (t *turn) hinders(c Cell) bool {
-	return t.before(c) || t.differs(c) || t.differs(Cell{c.X + 1, c.Z}) || t.differs(Cell{c.X - 1, c.Z}) || t.differs(Cell{c.X, c.Z + 1}) || t.differs(Cell{c.X, c.Z - 1})
+	return t.kept(c) || t.differs(c) || t.differs(Cell{c.X + 1, c.Z}) || t.differs(Cell{c.X - 1, c.Z}) || t.differs(Cell{c.X, c.Z + 1}) || t.differs(Cell{c.X, c.Z - 1})
 }

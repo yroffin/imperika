@@ -108,13 +108,14 @@ const (
 	// NoRoom is a thing placed on something else than floor, TooManyThings one past MostThings: only for a draft too.
 	NoRoom        Refused = "no_room"
 	TooManyThings Refused = "too_many_things"
-	NoAccess      Refused = "no_access"     // a printer or a reserve that nobody could use
-	NoReserve     Refused = "no_reserve"    // a printer, and no way into the stock
+	NoAccess      Refused = "no_access"     // a thing that nobody could use
+	NoReserve     Refused = "no_reserve"    // a printer or a capsule, and no way into the stock
+	NoPad         Refused = "no_pad"        // a capsule that is not in the middle of a landing pad
 	CubesWaiting  Refused = "cubes_waiting" // no reserve can be used now, and cubes need one
 )
 
 // Reasons lists them all.
-var Reasons = []Refused{CutOff, TooSmall, NoDoor, NoFloor, TooManyMarks, NoRoom, TooManyThings, NoAccess, NoReserve, CubesWaiting}
+var Reasons = []Refused{CutOff, TooSmall, NoDoor, NoFloor, TooManyMarks, NoRoom, TooManyThings, NoAccess, NoReserve, NoPad, CubesWaiting}
 
 // Refusal is a reason, and where.
 type Refusal struct {
@@ -123,16 +124,16 @@ type Refusal struct {
 	Room  Place
 	Least int
 	// Strips are the pieces that cannot be reached from the largest one, what the room has, the cell of the door,
-	// those where nobody can walk under a mark, or before a thing, those in the way of a thing, or the printers.
+	// those where nobody can walk under a mark, or before a thing, those in the way of a thing, or the things at fault.
 	Strips []Strip
 }
 
 // needed lists the rooms in which everyone aboard must be able to stand at once.
 var needed = []Place{Dormitory, Greenhouse, Engines}
 
-// Refuses judges a plan by itself, whatever it comes from, for this many people. It gives the first reason only, and
+// Refuses judges a plan by itself with its marks, whatever it comes from, for this many people. It gives the first reason only, and
 // false when there is none.
-func (d Deck) Refuses(people int) (Refusal, bool) {
+func (d Deck) Refuses(people int, marks ...Mark) (Refusal, bool) {
 	if cut := d.cutOff(); len(cut) > 0 {
 		return Refusal{Why: CutOff, Strips: cut}, true
 	}
@@ -142,13 +143,19 @@ func (d Deck) Refuses(people int) (Refusal, bool) {
 				Strips: d.strips(func(c Cell) bool { return d.Under(c) == room })}, true
 		}
 	}
-	return d.unusable()
+	if refusal, refused := d.unusable(); refused {
+		return refusal, true
+	}
+	if strips := d.withoutPad(marks); len(strips) > 0 {
+		return Refusal{Why: NoPad, Strips: strips}, true
+	}
+	return Refusal{}, false
 }
 
 // Refuses judges a plan for those aboard now: the same way for a draft and for an order. Besides, they must be able to
 // begin it, and to end it, see waiting: when all its floor is inside walls of today that stay, nobody can ever go there.
-func (w World) Refuses(plan Deck) (Refusal, bool) {
-	if refusal, refused := plan.Refuses(len(w.Crew)); refused {
+func (w World) Refuses(plan Deck, marks ...Mark) (Refusal, bool) {
+	if refusal, refused := plan.Refuses(len(w.Crew), marks...); refused {
 		return refusal, true
 	}
 	if !w.Deck.leadsTo(plan) {
@@ -157,20 +164,30 @@ func (w World) Refuses(plan Deck) (Refusal, bool) {
 	return w.waiting(plan)
 }
 
-// lost counts the cells of a room before the printers: nobody stays there.
-func (d Deck) lost(room Place) int {
-	var cells []Cell
-	for _, t := range d.Things {
-		if t.Kind != Printer {
-			continue
+// lost counts the cells of a room before the printers and on the pads of the capsules: nobody stays there.
+func (d Deck) lost(room Place) (count int) {
+	counted := make([]bool, d.Width*d.Depth)
+	note := func(c Cell) {
+		if d.has(c) && d.Rows[c.Z][c.X] == room.sign() && !counted[c.Z*d.Width+c.X] {
+			counted[c.Z*d.Width+c.X] = true
+			count++
 		}
-		for _, c := range t.fronts() {
-			if d.Under(c) == room && !slices.Contains(cells, c) {
-				cells = append(cells, c)
+	}
+	for _, t := range d.Things {
+		switch t.Kind {
+		case Printer:
+			for _, c := range t.fronts() {
+				note(c)
+			}
+		case Capsule:
+			for z := t.At.Z - PadAround; z <= t.to().Z+PadAround; z++ {
+				for x := t.At.X - PadAround; x <= t.to().X+PadAround; x++ {
+					note(Cell{x, z})
+				}
 			}
 		}
 	}
-	return len(cells)
+	return count
 }
 
 // leadsTo tells whether some floor of another plan is floor here too, or beside it. Its floor being in one piece, one can

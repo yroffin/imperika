@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 // EventKind names what happened.
 type EventKind string
 
@@ -33,13 +35,22 @@ const (
 	PrinterBegan   EventKind = "printer_began"
 	PrinterStopped EventKind = "printer_stopped"
 	CarryingTaken  EventKind = "carrying_taken"
+	DepartureAsked EventKind = "departure_asked" // it waits for the capsules: ArkLeft comes later
+	CapsuleStopped EventKind = "capsule_stopped"
+	CapsuleFreed   EventKind = "capsule_freed"
+	CapsuleBack    EventKind = "capsule_back"
 )
 
 // EventKinds lists them all.
-var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken, RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CarryingTaken}
+var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken, RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CarryingTaken, DepartureAsked, CapsuleStopped, CapsuleFreed, CapsuleBack}
 
 // Choice tells whether it is someone who chose what to do: so frequent that it has its own share of the journal (ADR 0014).
 func (k EventKind) Choice() bool { return k == RoomChosen || k == WorkTaken || k == CarryingTaken }
+
+// AboutThing tells whether it has a place, see Event.At.
+func (k EventKind) AboutThing() bool {
+	return slices.Contains([]EventKind{RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CapsuleStopped, CapsuleFreed, CapsuleBack}, k)
+}
 
 // Cause tells why something happened: what makes a behaviour understandable afterwards (ADR 0012).
 type Cause string
@@ -56,14 +67,16 @@ const (
 	ByMorale     Cause = "morale" // a low morale looks for company
 	ByLoneliness Cause = "loneliness"
 	ByCompany    Cause = "company"
-	ByWorks      Cause = "works"    // the deck is not its target
-	ByPrinting   Cause = "printing" // cubes are to be carried, or a printer needs the place
-	ByLack       Cause = "lack"     // see Event.Material
-	ByFull       Cause = "full"     // the output of a printer
+	ByWorks      Cause = "works"     // the deck is not its target
+	ByPrinting   Cause = "printing"  // cubes are to be carried, or a printer needs the place
+	ByLack       Cause = "lack"      // see Event.Material
+	ByFull       Cause = "full"      // the output of a printer
+	ByGathering  Cause = "gathering" // a capsule is to be emptied, or needs the place
+	ByRecall     Cause = "recall"    // a capsule was called back before the end
 )
 
 // Causes lists them all.
-var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByPlayer, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany, ByWorks, ByPrinting, ByLack, ByFull}
+var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByPlayer, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany, ByWorks, ByPrinting, ByLack, ByFull, ByGathering, ByRecall}
 
 // Event is one line of the journal. It is never changed.
 type Event struct {
@@ -77,7 +90,7 @@ type Event struct {
 	// Who chose, goes to work or to carry, or whose morale it is. Which room: for RoomChosen only.
 	Who  Who   `json:"who"`
 	Room Place `json:"room"`
-	// Planet is the one left, reached, chosen or no longer chosen.
+	// Planet is the one left, reached, chosen or no longer chosen, to leave for, or where a capsule was.
 	Planet Planet `json:"planet"`
 	// System is the one of the planet, or the one to reach for a jump prepared or called off. Empty for the rest.
 	System System `json:"system"`
@@ -90,9 +103,10 @@ type Event struct {
 	Marks  []Mark `json:"marks"`
 	Added  int    `json:"added"`
 	Rubbed int    `json:"rubbed"`
-	// At is the corner of a printer, and Recipe the one chosen, dropped or that it follows. For the events about one.
+	// At is the corner of a printer or of a capsule, and Recipe the one chosen, dropped or that it follows. For the events about one.
 	At     Cell       `json:"at"`
 	Recipe RecipeKind `json:"recipe"`
-	// Material is what a printer lacks, for ByLack only.
+	// Material is what a printer lacks, for ByLack, or what a capsule brought, with how many cubes, for CapsuleBack.
 	Material Material `json:"material"`
+	Cubes    int      `json:"cubes"`
 }

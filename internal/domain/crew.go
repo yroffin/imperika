@@ -83,6 +83,8 @@ func (p Person) Towards() ThingKind {
 		return ""
 	case p.Trip.Of == "" || p.Trip.Supply && p.Load == "":
 		return Reserve
+	case p.Trip.Side == AtCapsule:
+		return Capsule
 	}
 	return Printer
 }
@@ -151,6 +153,8 @@ func (t *turn) live() {
 			t.release(p, ByWorks)
 		case p.Task == "" && t.before(p.At):
 			t.release(p, ByPrinting)
+		case p.Task == "" && t.onPad(p.At):
+			t.release(p, ByGathering)
 		case p.Left > 0:
 		case p.Task == Works && !t.change(p):
 			p.Left = 1 // someone is on the cell
@@ -177,7 +181,11 @@ func (t *turn) release(p *Person, why Cause) {
 	case t.seeTo(p):
 	case t.findTrip(p):
 		if did != Carries {
-			t.record(Event{Kind: CarryingTaken, Why: ByPrinting, Who: p.Who})
+			carries := Event{Kind: CarryingTaken, Why: ByPrinting, Who: p.Who}
+			if p.Trip.Side == AtCapsule {
+				carries.Why = ByGathering
+			}
+			t.record(carries)
 		}
 	case t.takeWork(p):
 		if did != Works {
@@ -237,14 +245,16 @@ func (t *turn) taken(p *Person, cell Cell) bool {
 	return false
 }
 
+// others gives the cells where the others are, until the next search.
 func (t *turn) others(p *Person) []Cell {
-	cells := make([]Cell, 0, len(t.Crew))
+	g := t.paths()
+	g.cells = g.cells[:0]
 	for i := range t.Crew {
 		if other := &t.Crew[i]; other != p {
-			cells = append(cells, other.At)
+			g.cells = append(g.cells, other.At)
 		}
 	}
-	return cells
+	return g.cells
 }
 
 // choose sends someone to another room. When there is none to go to, they stay a while more.
@@ -261,9 +271,9 @@ func (t *turn) choose(p *Person, why Cause) {
 }
 
 // goTo sends someone to a room, for a task or a free stay. In that room already, they start on their cell, unless it is
-// before a printer, or to be changed and another one is not. It is false when there is no way.
+// before a printer or on a pad, or to be changed and another one is not. It is false when there is no way.
 func (t *turn) goTo(p *Person, room Place, why Cause, task Activity) bool {
-	if room == t.Deck.Under(p.At) && !t.before(p.At) && !(t.differs(p.At) && t.hasFree(room, true)) {
+	if room == t.Deck.Under(p.At) && !t.kept(p.At) && !(t.differs(p.At) && t.hasFree(room, true)) {
 		p.Task, p.Since = task, t.Tick
 		t.settle(p)
 	} else {
@@ -281,7 +291,7 @@ func (t *turn) goTo(p *Person, room Place, why Cause, task Activity) bool {
 	return true
 }
 
-// freeCell draws a cell of a room where nobody stands nor will, nor works, never before a printer. One that is to be changed is only taken when
+// freeCell draws a cell of a room where nobody stands nor will, nor works, never before a printer nor on a pad. One that is to be changed is only taken when
 // there is no other.
 func (t *turn) freeCell(room Place) (Cell, bool) {
 	cells := t.Deck.cells(room)
@@ -313,7 +323,7 @@ func (t *turn) hasFree(room Place, lasting bool) bool {
 }
 
 func (t *turn) free(cell Cell, lasting bool) bool {
-	if t.before(cell) || lasting && t.differs(cell) {
+	if t.kept(cell) || lasting && t.differs(cell) {
 		return false
 	}
 	for i := range t.Crew {

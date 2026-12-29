@@ -7,13 +7,13 @@ export function StockTable({ stock }: { stock: readonly SeenStock[] }) {
   return (
     <table className="stock">
       <thead>
-        <tr><th>{t.stock.material}</th><th>{t.stock.kept}</th><th>{t.stock.printers}</th><th>{t.stock.robots}</th><th>{t.stock.total}</th></tr>
+        <tr><th>{t.stock.material}</th><th>{t.stock.kept}</th><th>{t.stock.printers}</th><th>{t.stock.capsules}</th><th>{t.stock.robots}</th><th>{t.stock.total}</th></tr>
       </thead>
       <tbody>
         {stock.map((line) => (
           <tr key={line.material}>
             <th scope="row"><span className="matter"><span className="swatch" style={{ background: `var(--color-cube-${line.material})` }} />{t.material(line.material)}</span></th>
-            {([line.stock, line.printers, line.robots, line.total] as const).map((cubes, i) => <td key={i} className="figures">{t.stock.cubes(cubes)}</td>)}
+            {([line.stock, line.printers, line.capsules, line.robots, line.total] as const).map((cubes, i) => <td key={i} className="figures">{t.stock.cubes(cubes)}</td>)}
           </tr>
         ))}
       </tbody>

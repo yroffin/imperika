@@ -1,15 +1,16 @@
 import { type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { decide, isRefused, tryStrokes } from '../api/client'
 import { type Cell, LONGEST_DRAFT, type Me, type SeenPerson, type Strip, type Way } from '../api/contract'
+import { oneAt } from '../api/corners'
 import { keyOf, suitOf } from '../api/crew'
 import { Drafting } from '../api/draft'
 import { useLive } from '../api/live'
-import { printerAt } from '../api/printers'
-import { gestureOf, shapeOf, type Tool, turned, turns } from '../api/tools'
+import { berths, gestureOf, shapeOf, type Tool, turned, turns } from '../api/tools'
 import { t } from '../i18n'
 import type { Plan } from '../render/plan-mesh'
 import { type Target, View } from '../render/view'
 import { Builder } from './Builder'
+import { Capsule } from './Capsule'
 import { Course } from './Course'
 import { clicked, type Panel, pressed, toggled } from './panel'
 import { Printer } from './Printer'
@@ -34,8 +35,10 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const finger = useMedia(FINGER)
   const chosen = panel && typeof panel === 'object' && 'chosen' in panel ? panel.chosen : null
   const corner = panel && typeof panel === 'object' && 'printer' in panel ? panel.printer : null
-  const printer = corner && printerAt(live.printers, corner)
-  useEffect(() => { if (corner && !printer) setPanel(null) }, [corner, printer]) // taken away: another one put there is not this one
+  const printer = corner && oneAt(live.printers, corner)
+  const cradle = panel && typeof panel === 'object' && 'capsule' in panel ? panel.capsule : null
+  const capsule = cradle && oneAt(live.capsules, cradle)
+  useEffect(() => { if ((corner && !printer) || (cradle && !capsule)) setPanel(null) }, [corner, printer, cradle, capsule]) // taken away: another one put there is not this one
   const building = panel === 'builder' && !finger
 
   // The draft and the tool are kept while the builder is closed.
@@ -57,7 +60,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const draws = drafted.strokes.length < LONGEST_DRAFT
   const plan = useMemo<Plan | null>(() => {
     const shown = answer?.target ?? target
-    return building && shown ? { target: shown, changes: answer?.changes ?? NOTHING, refused: [...(missed?.strips ?? NOTHING), ...(answer?.refusal?.strips ?? NOTHING)], shape: draws ? shapeOf(tool, way) : null, tool, way, marks: answer?.marks ?? marks } : null
+    return building && shown ? { target: shown, changes: answer?.changes ?? NOTHING, refused: [...(missed?.strips ?? NOTHING), ...(answer?.refusal?.strips ?? NOTHING)], shape: draws ? shapeOf(tool, way) : null, tool, way, berths: draws ? berths(tool, shown.things, answer?.marks ?? marks) : [], marks: answer?.marks ?? marks } : null
   }, [building, answer, missed, target, marks, draws, tool, way])
 
   const last = useRef({ live, chosen, plan, tool, way })
@@ -105,7 +108,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     if (!deck || !canvas.current) return
     let view: View
     try {
-      view = new View(canvas.current, deck, (on) => setPanel((panel) => clicked(panel, on, last.current.live.printers)), setCrewShown, setNamed, draw)
+      view = new View(canvas.current, deck, (on) => setPanel((panel) => clicked(panel, on, last.current.live.printers, last.current.live.capsules)), setCrewShown, setNamed, draw)
     } catch (error) {
       console.error(error)
       setBroken(true)
@@ -113,8 +116,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
-      const { live: { seen, sky, deck, printers, painted, crew, connected }, chosen, plan } = last.current
-      if (deck) view.build(deck, printers, painted, plan)
+      const { live: { seen, sky, deck, printers, capsules, painted, crew, connected }, chosen, plan } = last.current
+      if (deck) view.build(deck, printers, capsules, painted, plan)
       if (seen) {
         view.show(seen, sky, crew, chosen, portrait.current, name.current, connected, Math.max(0, now - before) / 1000)
         if (looks.current === 'deck') {
@@ -163,6 +166,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
         {panel === 'course' && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} onLook={look} onClose={close} onRefused={onRefused} />}
         {panel === 'stock' && seen && <Stock stock={live.stock} onClose={close} />}
         {printer && <Printer key={`${printer.at.x} ${printer.at.z}`} printer={printer} recipes={live.recipes} onClose={close} onRefused={onRefused} />}
+        {capsule && <Capsule key={`${capsule.at.x} ${capsule.at.z}`} capsule={capsule} system={seen?.system ?? null} onClose={close} onRefused={onRefused} />}
         {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {building && <Builder drafted={drafted} tool={tool} connected={connected} onTool={setTool} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={close} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{building ? t.builder.help : t.help(!finger)}</p>}

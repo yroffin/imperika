@@ -40,9 +40,9 @@ it('lets nobody change the recipe of a printer that is to be taken away', () => 
 })
 
 it('shows where the cubes of each material are, with its colour, also when there is none', () => {
-  const stock: SeenStock[] = [{ material: 'iron_ore', stock: 1234, printers: 5, robots: 2, total: 1241 }, { material: 'steel', stock: 0, printers: 0, robots: 0, total: 0 }]
+  const stock: SeenStock[] = [{ material: 'iron_ore', stock: 1234, printers: 5, capsules: 16, robots: 2, total: 1257 }, { material: 'steel', stock: 0, printers: 0, capsules: 0, robots: 0, total: 0 }]
   const html = renderToStaticMarkup(<StockTable stock={stock} />)
   const lines = [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map(([, line = '']) => [...line.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(([, cell = '']) => cell.replace(/<[^>]+>/g, '').replace(/\s/g, ' ')))
-  expect(lines).toEqual([['Matière', 'Dans le stock', 'Dans les imprimantes', 'Sur les robots', 'Total à bord'], ['Minerai de fer', '1 234', '5', '2', '1 241'], ['Acier', '0', '0', '0', '0']])
+  expect(lines).toEqual([['Matière', 'Dans le stock', 'Dans les imprimantes', 'Dans les capsules', 'Sur les robots', 'Total à bord'], ['Minerai de fer', '1 234', '5', '16', '2', '1 257'], ['Acier', '0', '0', '0', '0', '0']])
   expect(html).toContain('background:var(--color-cube-iron_ore)')
 })
