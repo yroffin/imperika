@@ -91,7 +91,9 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	l.unsaved = append(l.unsaved, events...)
 	built, things, target := rebuilt(before, l.world)
 	marks, painted := repainted(before, l.world)
-	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(events), Crew: changed(before, l.world, lived), Built: built, Things: things, Target: target, Marks: marks, Painted: painted})
+	printers, gone := printed(before, l.world)
+	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(events), Crew: changed(before, l.world, lived), Printers: printers, Gone: gone, Stock: restocked(before, l.world),
+		Built: built, Things: things, Target: target, Marks: marks, Painted: painted})
 	return lived, due > lived
 }
 
@@ -114,7 +116,8 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	defer l.mu.Unlock()
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
-	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Marks: listed(l.world.Marks), Painted: listed(l.world.Painted()), Systems: describe(), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world)}, page, func() {
+	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Marks: listed(l.world.Marks), Painted: listed(l.world.Painted()), Systems: describe(), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world),
+		Printers: seePrinters(l.world), Stock: seeStock(l.world), Recipes: domain.Recipes}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if _, open := l.pages[page]; open {

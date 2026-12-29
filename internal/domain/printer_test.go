@@ -154,6 +154,25 @@ func TestAFullOutputTakesNothingMore(t *testing.T) {
 	}
 }
 
+// What a cube takes may come after the turn of the printer: the time left counts from there, down to the tick when the cube is made.
+func TestTheTimeLeftBeforeACube(t *testing.T) {
+	world := shop(t, 1, aReserve, aPrinter)
+	world.Crew = world.Crew[:12:12]
+	world, _ = Step(world, sets(SteelRecipe, aPrinter.At))
+	world.Printers = slices.Clone(world.Printers)
+	world.Printers[0].Inputs[0], world.Printers[0].Inputs[1] = Pile{IronOre, 2}, Pile{Coal, 2}
+	for left := 31; left > 0; left-- {
+		p := world.Printers[0]
+		if does, _ := world.Printing(p); does != Prints || world.Left(p) != left || p.made() != 0 {
+			t.Fatalf("%d ticks before: %s, %d left, %+v", left, does, world.Left(p), p)
+		}
+		world, _ = Step(world, Input{})
+	}
+	if p := world.Printers[0]; p.made() != 1 || world.Left(p) != 30 {
+		t.Errorf("it is made, and the next one begins: %+v", p)
+	}
+}
+
 // A wait of 59 ticks is not a stop, one of 60 is: neither it nor what follows is told.
 func TestAShortWaitIsNotTold(t *testing.T) {
 	for _, wait := range []int{StillFor - 1, StillFor} {

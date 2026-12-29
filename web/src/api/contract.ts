@@ -17,6 +17,9 @@ export const SHORTEST_MARK = 2
 export const MOST_THINGS = 32
 export const THING_WIDE = 4
 
+/** The most cubes at each input of a printer, and at its output. */
+export const MOST_CUBES = 4
+
 /** What each sign of the rows of a deck means. */
 export const SIGNS: Readonly<Record<string, Place>> = {
   ' ': 'void',
@@ -194,6 +197,8 @@ export type Activity = 'stays' | 'walks' | 'eats' | 'sleeps' | 'works' | 'carrie
 
 export type Place = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines' | 'hull' | 'common' | 'brig' | 'thing'
 
+export type Material = 'iron_ore' | 'coal' | 'steel'
+
 export interface SeenNeeds {
   readonly hunger: number
   readonly fatigue: number
@@ -205,11 +210,48 @@ export interface SeenPerson {
   readonly doing: Activity
   readonly room: Place | null
   readonly site: Cell | null
+  readonly thing: ThingKind | null
+  readonly load: Material | null
   readonly place: Place
   readonly since: ShipTime
   readonly at: Cell
   readonly walked: readonly Cell[]
   readonly needs: SeenNeeds | null
+}
+
+export type RecipeKind = 'steel'
+
+export interface SeenPile {
+  readonly of: Material | null
+  readonly cubes: number
+}
+
+export type Printing = 'works' | 'none' | 'leaving' | 'full' | 'lacks'
+
+export interface SeenPrinter {
+  readonly at: Cell
+  readonly recipe: RecipeKind | null
+  readonly held: boolean
+  readonly inputs: readonly SeenPile[]
+  readonly output: readonly Material[]
+  readonly state: Printing
+  readonly lacks: Material | null
+  readonly left: number | null
+}
+
+export interface SeenStock {
+  readonly material: Material
+  readonly stock: number
+  readonly printers: number
+  readonly robots: number
+  readonly total: number
+}
+
+export interface Recipe {
+  readonly kind: RecipeKind
+  readonly takes: readonly Material[]
+  readonly gives: Material
+  readonly lasts: number
 }
 
 export interface Welcome {
@@ -222,6 +264,9 @@ export interface Welcome {
   readonly speeds: readonly KnownSpeed[]
   readonly sky: SeenSky | null
   readonly crew: readonly SeenPerson[]
+  readonly printers: readonly SeenPrinter[]
+  readonly stock: readonly SeenStock[]
+  readonly recipes: readonly Recipe[]
 }
 
 export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken'
@@ -232,10 +277,6 @@ export interface Choice {
   readonly who: Who
   readonly room: Place
 }
-
-export type RecipeKind = 'steel'
-
-export type Material = 'iron_ore' | 'coal' | 'steel'
 
 export interface Told {
   readonly seq: number
@@ -251,6 +292,7 @@ export interface Told {
   readonly cells: number | null
   readonly added: number | null
   readonly rubbed: number | null
+  readonly at: Cell | null
   readonly recipe: RecipeKind | null
   readonly material: Material | null
 }
@@ -267,6 +309,9 @@ export interface News {
   readonly sky: SeenSky | null
   readonly events: readonly Told[]
   readonly crew: readonly SeenPerson[]
+  readonly printers: readonly SeenPrinter[]
+  readonly gone: readonly Cell[]
+  readonly stock: readonly SeenStock[] | null
   readonly built: readonly Strip[]
   readonly things: readonly Thing[] | null
   readonly target: Deck | null
@@ -286,7 +331,7 @@ export interface Forecast {
   readonly counts: readonly Count[]
 }
 
-export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump' | 'order_works'
+export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump' | 'order_works' | 'set_recipe'
 
 export interface OrderRequest {
   readonly kind: OrderKind
@@ -300,6 +345,8 @@ export interface DecisionRequest {
   readonly system: System | null
   readonly target: Deck | null
   readonly marks: readonly Mark[]
+  readonly at: Cell | null
+  readonly recipe: RecipeKind | null
 }
 
 export interface Stroke {

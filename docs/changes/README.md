@@ -10,7 +10,7 @@ Ideas for later, in this order, one change each:
 - whispering an idea to someone;
 - an attack: it breaks on the shield under the Vigil, it hurts without it;
 - the 3D view for an admin, without being present;
-- furniture and machines, on the small cubes;
+- furniture, on the small cubes;
 - orders from the player;
 - what a wall and a door are made of: components, a stock, all of them given back when it is taken away, and where new ones come from;
 - what a zone does for morale;

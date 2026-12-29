@@ -1,13 +1,14 @@
-import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Scene, Vector3, WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type WebGLRenderTarget } from 'three'
 import crewFile from './crew.glb?url'
 import skyOfHD110067 from './sky.bin?url'
 import skyOfHD136352 from './sky-hd136352.bin?url'
-import { type Cell, CELLS_PER_TILE, type Deck, type Mark, type Planet, type Seen, type SeenPerson, type SeenSky, type System } from '../api/contract'
+import { type Cell, CELLS_PER_TILE, type Deck, type Mark, type Planet, type Seen, type SeenPerson, type SeenPrinter, type SeenSky, type System, type Thing } from '../api/contract'
 import { markOf, thingOf } from '../api/tools'
 import { insist } from '../retry'
 import { cellAt, stroked } from './aim'
 import { aim } from './camera'
-import { CrewMesh } from './crew-mesh'
+import { CrewMesh, MOST } from './crew-mesh'
+import { CubesMesh } from './cubes-mesh'
 import { DeckMesh } from './deck-mesh'
 import { Drift, NUMBERS } from './drift'
 import { Dust, goingOf } from './dust'
@@ -18,7 +19,7 @@ import { glide, hides, lookAt, type Panel, type Scenery, shapeOf, SUN } from './
 import { MarksMesh } from './marks-mesh'
 import { themeColour } from './palette'
 import { bringPeople, type Clothed } from './people'
-import { nearest } from './pick'
+import { type Body, nearest } from './pick'
 import { type Plan, PlanMesh } from './plan-mesh'
 import { Planets, SMALLEST } from './planets'
 import { Portrait } from './portrait'
@@ -91,6 +92,7 @@ export class View {
   readonly #next = new MarksMesh()
   /** The things on the deck, and the one a tool is about to place. */
   readonly #things: ThingsMesh
+  readonly #cubes: CubesMesh
   /** What the builder shows, and whether it is open: null when it is not. */
   readonly #planned: PlanMesh
   #plan: Plan | null = null
@@ -111,7 +113,7 @@ export class View {
   /** Who was chosen in the last image. */
   #chosen: string | null = null
   readonly #reflections: WebGLRenderTarget
-  readonly #onChoose: (key: string | null) => void
+  readonly #onChoose: (chosen: string | Thing | null) => void
   readonly #onCrew: (there: boolean) => void
   readonly #onName: (target: Target | null) => void
   readonly #onStroke: (from: Cell, to: Cell) => void
@@ -132,7 +134,7 @@ export class View {
   readonly #hull: readonly Axis[]
   readonly #gone = new AbortController()
 
-  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (key: string | null) => void, onCrew: (there: boolean) => void, onName: (target: Target | null) => void, onStroke: (from: Cell, to: Cell) => void) {
+  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (chosen: string | Thing | null) => void, onCrew: (there: boolean) => void, onName: (target: Target | null) => void, onStroke: (from: Cell, to: Cell) => void) {
     this.#canvas = canvas
     this.#onChoose = onChoose
     this.#onCrew = onCrew
@@ -142,8 +144,9 @@ export class View {
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
     this.#reflections = reflections(this.#renderer, themeColour)
-    this.#crew = new CrewMesh(this.#reflections.texture)
-    this.#portrait = new Portrait(canvas, this.#crew, () => this.#draw())
+    this.#cubes = new CubesMesh(this.#reflections.texture, themeColour, MOST)
+    this.#crew = new CrewMesh(this.#reflections.texture, this.#cubes)
+    this.#portrait = new Portrait(canvas, this.#crew, this.#cubes, () => this.#draw())
     this.#width = deck.width / CELLS_PER_TILE
     this.#depth = deck.depth / CELLS_PER_TILE
     this.#framing = this.#opening()
@@ -156,8 +159,8 @@ export class View {
     const hull = new Mesh(hullGeometry(deck, themeColour), shining(this.#reflections.texture))
     // After the hull: what is made first is drawn first, and from below the hull hides the deck.
     this.#deck = new DeckMesh(deck)
-    this.#things = new ThingsMesh(this.#reflections.texture, themeColour)
-    this.#scene.add(this.#dust.mesh, hull, this.#deck.boxes, this.#marks.mesh, this.#next.mesh, ...this.#things.meshes, ...this.#deck.lines, this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    this.#things = new ThingsMesh(this.#reflections.texture, themeColour, this.#cubes)
+    this.#scene.add(this.#dust.mesh, hull, this.#deck.boxes, this.#marks.mesh, this.#next.mesh, ...this.#things.meshes, this.#cubes.mesh, ...this.#deck.lines, this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#planned = new PlanMesh(this.#scene, this.#deck.boxes.count)
     this.#sky.around.add(this.#planets.mesh)
     this.#ship = around(hull.geometry)
@@ -197,9 +200,9 @@ export class View {
     this.#sky.around.add(stars)
   }
 
-  /** Shows the deck as it is now, cell by cell: nothing else is made again. While the builder is open, it is the plan being
-   * drawn, with what is not there yet. Once it is closed, a stroke under way is lost. */
-  build(deck: Deck, painted: readonly Mark[], plan: Plan | null): void {
+  /** Shows the deck as it is now, cell by cell, with what its printers hold and do: nothing else is made again. While the builder
+   * is open, it is the plan being drawn, with what is not there yet. Once it is closed, a stroke under way is lost. */
+  build(deck: Deck, printers: readonly SeenPrinter[], painted: readonly Mark[], plan: Plan | null): void {
     this.#shownDeck = plan?.target ?? deck
     this.#deck.build(this.#shownDeck)
     this.#marks.show(plan?.marks ?? painted)
@@ -210,7 +213,7 @@ export class View {
       if (!plan && this.#named.body === 0) this.#turning = null // the camera stays where it is, unless it goes to a planet
       this.#canvas.classList.toggle('draws', this.#draws())
     }
-    this.#things.show(this.#shownDeck)
+    this.#things.show(this.#shownDeck, deck, printers)
     this.#planned.show(deck, plan)
   }
 
@@ -282,7 +285,11 @@ export class View {
     this.#dust.seenFrom(this.#framing.tilt, (2 * HALF) / height)
     this.#dust.advance(seconds, goingOf(seen, connected, this.#reducedMotion.matches))
     this.#vigil.show(seen.vigil, seconds)
+    // Without the link, the printers stop as the dust does: nobody knows what they do.
+    this.#things.advance(connected ? seconds : 0, !this.#reducedMotion.matches)
+    this.#cubes.begin()
     this.#crew.show(crew, chosen, !this.#reducedMotion.matches, seconds)
+    this.#cubes.end()
     if (this.#framing.tilt < 0) this.#crew.mark.visible = false // it is drawn over everything, the hull too
     this.#crew.detail(this.#camera, height)
     this.#draw()
@@ -490,7 +497,7 @@ export class View {
     return { ...this.#framing, azimuth: this.#azimuthShown, distance: clearOf(this.#ship, this.#framing, this.#azimuthShown) }
   }
 
-  #pointer({ clientX, clientY }: MouseEvent): Pointer {
+  #pointer({ clientX, clientY }: Pick<MouseEvent, 'clientX' | 'clientY'>): Pointer {
     const { left, top, width, height } = this.#canvas.getBoundingClientRect()
     return { right: ((clientX - left) / width) * 2 - 1, up: 1 - ((clientY - top) / height) * 2 }
   }
@@ -498,7 +505,16 @@ export class View {
   #choose(clientX: number, clientY: number): void {
     if (this.#framing.tilt < 0) return // the hull hides everyone
     const { left, top, width, height } = this.#canvas.getBoundingClientRect()
-    this.#onChoose(nearest(this.#crew.bodies(this.#camera, width, height), clientX - left, clientY - top, REACH))
+    const bodies = this.#crew.bodies(this.#camera, width, height)
+    const who = (among: readonly Body[], reach: number) => nearest(among, clientX - left, clientY - top, reach)
+    const { right, up } = this.#pointer({ clientX, clientY })
+    const ray = new Raycaster()
+    ray.setFromCamera(new Vector2(right, up), this.#camera)
+    const met = this.#things.under(ray, this.#deck.boxes)
+    if (!met) return this.#onChoose(who(bodies, REACH))
+    // Who is right under the pointer and in front of the thing comes first, but not who is only beside.
+    const away = -met.at.applyMatrix4(this.#camera.matrixWorldInverse).z
+    this.#onChoose(who(bodies.filter((body) => body.away < away), 0) ?? met.thing)
   }
 
   /** Gives back what the graphics card holds. */

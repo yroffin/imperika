@@ -75,6 +75,18 @@ func (p Person) Doing() Activity {
 	return Stays
 }
 
+// Towards is the kind of thing where a robot takes or puts a cube, or goes to do it. It is empty for the others, and for who waits
+// for a reserve.
+func (p Person) Towards() ThingKind {
+	switch {
+	case p.Task != Carries || p.Site == Cell{}:
+		return ""
+	case p.Trip.Of == "" || p.Trip.Supply && p.Load == "":
+		return Reserve
+	}
+	return Printer
+}
+
 // stop is the cell where they stand, or will.
 func (p Person) stop() Cell {
 	if p.Walking() {

@@ -47,12 +47,23 @@ const (
 	Lacks    Printing = "lacks"
 )
 
+// Printings lists them all.
+var Printings = []Printing{Prints, NoRecipe, Leaves, Full, Lacks}
+
 // made counts the cubes at the output.
 func (p PrinterAt) made() int {
 	if i := slices.Index(p.Output[:], ""); i >= 0 {
 		return i
 	}
 	return MostCubes
+}
+
+// Input gives the cubes at an input. When there is none, it tells what the recipe wants there.
+func (p PrinterAt) Input(input int) Pile {
+	if pile := p.Inputs[input]; pile.Cubes > 0 {
+		return pile
+	}
+	return Pile{Of: recipe(p.Recipe).wants(input)}
 }
 
 // empty tells whether nothing is left in it.
@@ -108,8 +119,8 @@ func (w World) Aboard(m Material) (stock, printers, robots int) {
 	return stock, printers, robots
 }
 
-// stays tells whether the target still has a printer.
-func (w World) stays(p PrinterAt) bool {
+// Stays tells whether the target still has a printer. Otherwise it no longer takes a recipe.
+func (w World) Stays(p PrinterAt) bool {
 	return slices.Contains(w.Target.Things, w.thingOf(p))
 }
 
@@ -123,7 +134,7 @@ func (w World) Printing(p PrinterAt) (Printing, Material) {
 	switch {
 	case p.Making != "":
 		return Prints, ""
-	case !w.stays(p):
+	case !w.Stays(p):
 		return Leaves, ""
 	case p.Recipe == "":
 		return NoRecipe, ""
@@ -134,6 +145,14 @@ func (w World) Printing(p PrinterAt) (Printing, Material) {
 		return Lacks, m
 	}
 	return Prints, ""
+}
+
+// Left gives the ticks before a printer at work has made a cube. It may only begin at the next one, when what it waited for came after its turn.
+func (w World) Left(p PrinterAt) int {
+	if p.Making == "" {
+		return 1 + recipe(p.Recipe).Lasts
+	}
+	return int(p.Ends - w.Tick)
 }
 
 // whole tells whether all the cells of a thing are there.
@@ -220,7 +239,7 @@ func (t *turn) before(c Cell) bool { return slices.Contains(t.fronts, c) }
 // setRecipe gives a printer another recipe, or none. The cube being made is ended.
 func (t *turn) setRecipe(o Order) {
 	i := slices.IndexFunc(t.Printers, func(p PrinterAt) bool { return p.At == o.At })
-	if i < 0 || t.Printers[i].Recipe == o.Recipe || o.Recipe != "" && recipe(o.Recipe) == nil || !t.stays(t.Printers[i]) {
+	if i < 0 || t.Printers[i].Recipe == o.Recipe || o.Recipe != "" && recipe(o.Recipe) == nil || !t.Stays(t.Printers[i]) {
 		return
 	}
 	t.Printers = slices.Clone(t.Printers)

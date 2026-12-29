@@ -4,7 +4,7 @@ import type { SeenPerson } from './contract'
 import { follow, SUITS, suitOf } from './crew'
 
 const person = (name: string, robot: number, walking = false): SeenPerson => ({
-  who: { name, robot }, doing: walking ? 'walks' : 'stays', room: 'engines', site: null, place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x: robot, z: 0 }, walked: [], needs: null,
+  who: { name, robot }, doing: walking ? 'walks' : 'stays', room: 'engines', site: null, thing: null, load: null, place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x: robot, z: 0 }, walked: [], needs: null,
 })
 
 it('changes only those in the news, and keeps the order', () => {

@@ -14,7 +14,7 @@ export class Walk {
   z: number
   /** The last cell they reached. */
   cell: Cell
-  /** The way they go or came, or that of the cell they work on, as an angle from +z, and the one shown, on its way there. */
+  /** The way they go or came, or that of the cell they work on, or take a cube from, as an angle from +z, and the one shown, on its way there. */
   facing = 0
   heading = 0
   /** Where they are in their two steps, as an angle, and how much they walk: from 0, standing, to 1. */
@@ -76,7 +76,7 @@ export class Walk {
       const to = this.#ahead[this.#next]
       if (!to) {
         const { doing, site } = this.#last
-        if (site && doing === 'works') this.facing = Math.atan2(site.x - this.cell.x, site.z - this.cell.z)
+        if (site && doing !== 'walks') this.facing = Math.atan2(site.x - this.cell.x, site.z - this.cell.z)
         return
       }
       const dx = to.x - this.cell.x

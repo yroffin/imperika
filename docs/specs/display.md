@@ -4,7 +4,9 @@
   Each kind of cell has its colour, the hull that of the walls inside. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
 - **Marks**: painted flat on the floors, under the feet of everyone, the lines of the cells in sight on them. All have a thin dark edge, so that they are seen on any floor. An arrow is plain and white; a line is a yellow band 12 cm wide
   in the middle of its cells; a walkway has white stripes 50 cm wide, one cell out of two from the first, each from one long side to the other, a square being long along the ship; a landing pad is yellow, a circle with a cross in its middle and its four corners marked.
-- **Things**: a printer is an ivory machine, with four open lanes on the side where it takes and one where it gives; a reserve is a dark frame around a faint light. They are lower than the walls. One that is not whole is a low block on each of its cells there.
+- **Things**: a printer is an ivory machine, with four open lanes on the side where it takes and one through it to the side where it gives; a reserve is a dark frame around a faint light. They are lower than the walls. One that is not whole is a low block on each of its cells there.
+- **Cubes**: they are seen where they are, at their true size of 50 cm: in the lanes of a printer, two side by side and two on top of them, and on the robot that carries one. Those of the stock are not. Each material has its colour: iron ore is red, coal dark and dull, steel pale and shining.
+- **Printers at work**: green lights are on along the lane where the printer gives, and its head goes to and fro above. When it is still, they are off and the head is at rest. With reduced motion, the lights alone tell it. When the link is lost, the heads stop where they are.
 - **Works**: the deck is shown as it is, and changes cell by cell under the hands of those who work, for all the pages at once. Nothing marks what is still to come, but in the builder. Neither the camera, nor the people, nor the rest of the
   ship move for it. Who works stands beside their cell and turns towards it, without a gesture. The panel at the top tells how many cells are left, and how many people are at it or on their way.
 - **Hull**: a smooth hull of metal plates goes around the ship, whatever its plan: a rounded rim on the outer walls, a belt
@@ -49,7 +51,8 @@
 - **How they move**: who walks slides from cell to cell, four per second, and waits when they waited
   aboard: two bodies never cross. They face the way they go, and keep facing it once there. Before a first step, all face
   the same way. Humans walk from heel to toe, knees and elbows bending, two steps every 1.40 m: their steps follow the way they
-  make, and their feet do not slide. Standing, they breathe and shift their weight slowly, each at their own moment. Robots roll.
+  make, and their feet do not slide. Standing, they breathe and shift their weight slowly, each at their own moment. Robots roll,
+  their cube on top of them, and turn towards the reserve or the printer where they take one or put it down.
   With reduced motion, all go from cell to cell at once, and stand still. When the page opens, comes back or misses ticks,
   they are put where they are.
 - **Crew on its way**: the deck shows without waiting for the bodies of the humans, a file of its own. Until they are there,
@@ -57,10 +60,16 @@
   Humans who are small on the screen are drawn with fewer details, never in the portrait.
 - **Who is who**: a click on someone, or right beside, marks them on the deck and opens a panel: their portrait
   in 3D, their name with the colour of their suit, or their number, whether they are a human or a robot, what they do
-  (stay, walk, eat, sleep or work), where, where to when they walk, a room or a site, since when, and the hunger, fatigue and morale of a human, out of 100. It follows each tick. A click elsewhere on the deck or Escape closes it.
+  (stay, walk, eat, sleep, work or carry, with the cube they have), where, where to when they walk or carry, a room, a site, a reserve or a printer, since when, and the hunger, fatigue and morale of a human, out of 100. It follows each tick. A click elsewhere on the deck or Escape closes it.
   From under the floor, a click chooses nobody and closes nothing; Escape still does.
   Dragging the deck changes nothing.
-- **Portrait**: the one chosen, alone and whole, as they look on the deck, three quarters from the front. Dragging it, or
+- **What is what**: a click on a reserve opens the stock, and one on a printer its own panel. Someone right under the pointer comes first, then the thing, then someone beside. A thing hidden by a wall is not chosen. One that is not whole, or a printer that cannot be used, opens nothing.
+- **Printer**: its panel shows what it does, with the time left in real time, or why it waits: it has no recipe, what it lacks, its output is full, or it is emptied before it is taken away. Then the recipes, "Aucune" too, with what each takes, gives and how long it lasts, and the one it follows: one
+  chooses there, for all. Then what is at its inputs and at its output, out of 4. It follows each tick. It shows a choice once the server has it, and says so when an order could not be sent. The recipe of a printer to be taken away can no longer be changed. Its panel closes when it is, on a click elsewhere on the deck, or with Escape.
+- **Stock**: "Stock", in the panel at the top, or S, opens it, with a reserve aboard or not. For each material, with its colour and its name, it shows how many cubes are in the stock, in the printers, on robots, and in all: 0 when there is none. A cube being made counts as those it is made from. It follows each tick, works with
+  the keyboard and on a small screen. Its button, S again or Escape closes it; a click on the deck does not.
+- One panel is open at a time: the course, the builder, the one of someone, of a printer, or the stock. Another one takes its place.
+- **Portrait**: the one chosen, alone and whole, with the cube a robot has, as they look on the deck, three quarters from the front. Dragging it, or
   the left and right arrows, turns it without limit; dragging up and down tilts it, up to 60 degrees above. It walks on the
   spot when they walk, and stands with reduced motion. It comes back to the opening for someone else. Nothing done in the
   panel moves the deck. On a small screen, the portrait gets smaller first.
@@ -79,7 +88,7 @@
 - **Looking at the planet**: V, or a button of the course, turns the view towards the planet to reach during a voyage, or towards the
   one the ark is beside. It is whole on the screen, with a part of the ship, which goes aside when needed: neither the ship nor a panel
   hides it, whatever the moment and the shape of the window. Only the star may pass in front, about once in 20 voyages, for a short while. On a
-  small screen, the panel open closes first: the course or the one of someone aboard. The turn is animated, or at once with reduced motion; moving the camera stops it.
+  small screen, the panel open closes first. The turn is animated, or at once with reduced motion; moving the camera stops it.
 - **Looking at the Sun**: a button of the course turns the view to it in the same way, and writes "Le Soleil" under it. From HD 110067, the button says that it is too faint to be seen.
 - During a jump, there is nothing to look at: V does nothing.
 - Then the name of the planet is written under it, and follows it on the screen. It goes as soon as the player moves the camera, or
@@ -108,12 +117,12 @@
 - "Équipements", under those tools, has "Réserve" and "Imprimante", with the number of things out of 32. The thing follows the pointer, whole, and is placed where the button is released: a click is enough. T, or a button, turns a printer by a quarter, and two arrows on the floor show where it takes and gives until it is placed.
 - "Peinture au sol", under them, has the four marks and "Gommer", which rubs out, with the number of marks out of 500. An arrow or a landing pad follows the pointer, whole, and is painted where the button is released: a click is enough. T, or a button,
   turns the arrow by a quarter. A line, a walkway and "Gommer" are drawn by dragging, and a line or a walkway shows as it will be; one too short draws nothing. The cells are not lit under a mark about to be painted.
-- While it is open, the deck shown is the plan drawn, with its things, whole, and its marks. Nothing tells the marks already ordered from those only drawn. A small square marks each cell that is not so yet: yellow when it is ordered, pink when it is only drawn, on top of the walls and things to come. A printer only turned has them on all its cells. The yellow ones go as the works go on. The cells for which a plan
+- While it is open, the deck shown is the plan drawn, with its things, whole, and its marks. Only the printers that it keeps show their cubes and their work. Nothing tells the marks already ordered from those only drawn. A small square marks each cell that is not so yet: yellow when it is ordered, pink when it is only drawn, on top of the walls and things to come. A printer only turned has them on all its cells. The yellow ones go as the works go on. The cells for which a plan
   is refused are red, and the panel says why. A door, a mark or a thing that does not fit goes out of the draft by itself: the cells at fault stay red, and the reason written, until the next stroke.
 - "Lancer les travaux" orders that plan and its marks, also when only marks change. It waits for the answer of the server, and is not possible when the draft changes nothing, is refused, or when the link is lost. The strokes then go: they are the target of
   all. If the order does not leave, they stay, and a message says to try again. The last stroke can be taken back, or all of them. After 100, one can only order or take back.
 - The draft, the tool and the way of the arrow and of the printer stay while the page is open, also when the builder is closed. When another player orders, the same strokes are drawn again on their target.
-- The builder, the course and the panel of someone aboard are never open together. Escape, B, V and the course close the builder, and a stroke under way is lost. Where the main pointer is a finger, there is no builder.
+- Escape, B, S, V and the course close the builder, and a stroke under way is lost. Where the main pointer is a finger, there is no builder.
 - **Link**: the page opens on the panels, and the deck shows once the server has answered. When the link is
   lost, the last world stays on screen, still, and a message says so. The page tries again by itself, after 1
   second, then less and less often, every 15 seconds at most.

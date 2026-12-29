@@ -1,7 +1,7 @@
 import { AmbientLight, BufferGeometry, Color, DirectionalLight, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, PerspectiveCamera, Scene, type WebGLRenderer } from 'three'
 import type { CrewMesh, Shown } from './crew-mesh'
+import { CUBE, type CubesMesh } from './cubes-mesh'
 import { themeColour } from './palette'
-import { HUMAN } from './people'
 import { ROBOT } from './robot'
 
 /** How the one looked at is turned, in radians: around, 0 when they face us, and over, from the floor up. */
@@ -41,7 +41,10 @@ export class Portrait {
   /** The same meshes as on the deck, for one: by the mesh there. */
   readonly #people = new Map<InstancedMesh, InstancedMesh>()
   readonly #robot: InstancedMesh
+  /** The cube on the robot. */
+  readonly #cube: InstancedMesh
   readonly #crew: CrewMesh
+  readonly #cubes: CubesMesh
   readonly #canvas: HTMLCanvasElement
   readonly #matrix = new Matrix4()
   /** Draws again at once: the window moved, and what was drawn is no longer behind it. */
@@ -59,15 +62,17 @@ export class Portrait {
     this.#redraw()
   })
 
-  constructor(canvas: HTMLCanvasElement, crew: CrewMesh, redraw: () => void) {
+  constructor(canvas: HTMLCanvasElement, crew: CrewMesh, cubes: CubesMesh, redraw: () => void) {
     this.#canvas = canvas
     this.#crew = crew
+    this.#cubes = cubes
     this.#redraw = redraw
     this.#robot = alone(crew.robots)
+    this.#cube = cubes.alone()
     const sun = new DirectionalLight(themeColour('sunlight'), 2.2)
     sun.position.set(3, 6, 7)
     this.scene.background = themeColour('portrait')
-    this.scene.add(this.#robot, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    this.scene.add(this.#robot, this.#cube, sun, new AmbientLight(themeColour('ambient'), 1.6))
   }
 
   /** Shows the humans as the people who came. */
@@ -102,7 +107,7 @@ export class Portrait {
     if (chosen !== this.#chosen) this.#turn = OPENING
     this.#chosen = chosen
     this.#wear(shown)
-    const height = shown.human ? HUMAN : ROBOT
+    const height = shown.tall
     const aspect = this.#width / this.#height
     const far = distanceFor(height, aspect)
     this.#camera.aspect = aspect
@@ -125,12 +130,19 @@ export class Portrait {
   }
 
   /** The body turns, not the camera: the light stays on the side of who looks. */
-  #wear({ human, index }: Shown): void {
+  #wear({ human, index, load }: Shown): void {
     const worn = human ? this.#crew.worn(index) : []
     this.#robot.visible = !human
+    this.#cube.visible = load !== null
     for (const mesh of this.#people.values()) mesh.visible = false
     this.#matrix.makeRotationY(this.#turn.around)
-    if (!human) return this.#place(this.#robot)
+    if (!human) this.#place(this.#robot)
+    if (load) {
+      this.#cubes.dress(this.#cube, 0, load)
+      for (const attribute of [this.#cube.instanceColor, this.#cube.geometry.getAttribute('finish')]) if (attribute) attribute.needsUpdate = true
+      this.#matrix.setPosition(0, ROBOT + CUBE / 2, 0)
+      this.#place(this.#cube)
+    }
     for (const { mesh, slot } of worn) {
       const mine = this.#people.get(mesh)
       if (!mine) continue

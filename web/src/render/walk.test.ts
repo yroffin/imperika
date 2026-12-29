@@ -4,7 +4,7 @@ import { Walk } from './walk'
 
 const cell = (x: number, z: number): Cell => ({ x, z })
 const person = (at: Cell, walked: Cell[] = []): SeenPerson => ({
-  who: { name: '', robot: 1 }, doing: walked.length > 0 ? 'walks' : 'stays', room: 'engines', site: null, place: 'corridor', since: { day: 1, hour: 0, minute: 0 }, at, walked, needs: null,
+  who: { name: '', robot: 1 }, doing: walked.length > 0 ? 'walks' : 'stays', room: 'engines', site: null, thing: null, load: null, place: 'corridor', since: { day: 1, hour: 0, minute: 0 }, at, walked, needs: null,
 })
 const corner = [cell(1, 0), cell(2, 0), cell(2, 1), cell(2, 2)]
 
@@ -105,16 +105,16 @@ it('never meets on the screen someone it went around', () => {
   }
 })
 
-it('turns towards the cell they work on, once beside it', () => {
+it.each(['works', 'carries'] as const)('turns towards the cell of who %s, once beside it', (active) => {
   const works = (doing: SeenPerson['doing'], walked: Cell[] = []): SeenPerson => ({ ...person(cell(1, 0), walked), doing, room: null, site: cell(1, 1) })
   const walk = new Walk(person(cell(0, 0)))
   walk.follow(works('walks', [cell(1, 0)]))
   walk.advance(0.1)
   expect(walk.facing).toBeCloseTo(Math.PI / 2) // the way they go
-  walk.follow(works('works'))
+  walk.follow(works(active))
   for (let image = 0; image < 120; image++) walk.advance(1 / 60)
   expect([walk.facing, Math.abs(walk.heading) < 0.01]).toEqual([0, true])
-  walk.follow({ ...works('works'), site: cell(1, -1) }) // the next one, from the same place
+  walk.follow({ ...works(active), site: cell(1, -1) }) // the next one, from the same place
   walk.advance(0.01)
   expect(walk.facing).toBeCloseTo(Math.PI)
   walk.follow({ ...person(cell(1, 0)), site: null })

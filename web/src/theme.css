@@ -61,13 +61,18 @@
   --color-engines: #b5603f;
   --color-common: #3f9fb3;
   --color-brig: #8a4a6b;
-  /* The things: the block under them, the printer, and the reserve with the light inside */
+  /* The things: the block under them, the printer with its light when it works, and the reserve with the light inside */
   --color-thing: #4a5266;
   --color-printer: #d8d4ca;
   --color-printer-dark: #262c3a;
   --color-printer-trim: #e07a3a;
+  --color-printer-light: #7dffa8;
   --color-reserve: #1d2230;
   --color-reserve-light: #2f7f96;
+  /* The cubes, by what they are made of */
+  --color-cube-iron_ore: #a63a2c;
+  --color-cube-coal: #30333d;
+  --color-cube-steel: #bccad8;
   /* The builder: what is ordered and not there yet, what is only drawn, the cells under the pointer, and why a plan is refused */
   --color-ordered: #ffd23f;
   --color-drafted: #ff5cf0;

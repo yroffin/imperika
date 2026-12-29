@@ -4,21 +4,22 @@ import { type Cell, LONGEST_DRAFT, type Me, type SeenPerson, type Strip, type Wa
 import { keyOf, suitOf } from '../api/crew'
 import { Drafting } from '../api/draft'
 import { useLive } from '../api/live'
+import { printerAt } from '../api/printers'
 import { gestureOf, shapeOf, type Tool, turned, turns } from '../api/tools'
 import { t } from '../i18n'
 import type { Plan } from '../render/plan-mesh'
 import { type Target, View } from '../render/view'
 import { Builder } from './Builder'
 import { Course } from './Course'
+import { clicked, type Panel, pressed, toggled } from './panel'
+import { Printer } from './Printer'
+import { Stock } from './Stock'
 
 /** Windows where a panel leaves no room for the planet: as in index.css. */
 const SMALL = '(max-width: 640px), (max-height: 560px)'
 /** The main pointer is a finger: one does not draw on the deck with it. */
 const FINGER = '(pointer: coarse)'
 const NOTHING: readonly Strip[] = []
-
-/** What is at the right: one at a time. */
-type Panel = 'course' | 'builder' | { readonly chosen: string } | null
 
 export function Game({ me, version, onRefused }: { me: Me; version: string; onRefused: () => void }) {
   const live = useLive({ as: 'player', onRefused })
@@ -27,10 +28,14 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const name = useRef<HTMLDivElement>(null)
   const voyage = useRef<HTMLButtonElement>(null)
   const build = useRef<HTMLButtonElement>(null)
+  const store = useRef<HTMLButtonElement>(null)
   const [panel, setPanel] = useState<Panel>(null)
   const [named, setNamed] = useState<Target | null>(null)
   const finger = useMedia(FINGER)
-  const chosen = panel !== null && typeof panel === 'object' ? panel.chosen : null
+  const chosen = panel && typeof panel === 'object' && 'chosen' in panel ? panel.chosen : null
+  const corner = panel && typeof panel === 'object' && 'printer' in panel ? panel.printer : null
+  const printer = corner && printerAt(live.printers, corner)
+  useEffect(() => { if (corner && !printer) setPanel(null) }, [corner, printer]) // taken away: another one put there is not this one
   const building = panel === 'builder' && !finger
 
   // The draft and the tool are kept while the builder is closed.
@@ -38,7 +43,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const [way, setWay] = useState<Way>('bow')
   const [drafting] = useState(() => new Drafting({
     bring: tryStrokes,
-    order: (target, marks) => decide({ kind: 'order_works', planet: null, stop: 0, speed: null, system: null, target, marks }),
+    order: (target, marks) => decide('order_works', { target, marks }),
     refused: (error) => {
       if (isRefused(error)) onRefused()
       return isRefused(error)
@@ -65,39 +70,33 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     setPanel((panel) => (small || panel === 'builder' ? null : panel))
     looks.current = at
   }
-  const choose = (key: string | null) => setPanel((panel) => (key !== null ? { chosen: key } : typeof panel === 'string' ? panel : null))
   const draw = (from: Cell, to: Cell) => {
     const gesture = gestureOf(last.current.tool, last.current.way, from, to)
     if (gesture) drafting.draw(gesture)
   }
   const turn = () => setWay(turned)
-  function openBuilder() {
-    if (!last.current.live.target) return // nothing to draw on yet
-    setPanel('builder')
-    looks.current = 'deck'
+  /** Opens a panel in place of the one there. Once it is closed, the keyboard goes back to the button that opens it. */
+  function show(next: Panel) {
+    if (next === panel) return
+    if (next === 'builder') {
+      if (!last.current.live.target) return // nothing to draw on yet
+      looks.current = 'deck'
+    }
+    setPanel(next)
+    if (next === null && typeof panel === 'string') ({ course: voyage, builder: build, stock: store })[panel]?.current?.focus()
   }
-  function closeCourse() {
-    setPanel(null)
-    voyage.current?.focus()
-  }
-  function closeBuilder() {
-    setPanel(null)
-    build.current?.focus()
-  }
+  const close = () => show(null)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && building) closeBuilder()
-      else if (event.key === 'Escape') setPanel(null)
-      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
+      if (event.key !== 'Escape' && (event.ctrlKey || event.metaKey || event.altKey || event.repeat)) return
       const letter = event.key.toLowerCase()
       if (letter === 'v') look()
       if (letter === 't' && building && turns(last.current.tool)) turn()
-      if (letter === 'b' && building) closeBuilder()
-      else if (letter === 'b' && !finger) openBuilder()
+      show(pressed(panel, event.key, finger))
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [building, finger])
+  }, [panel, finger])
   const [broken, setBroken] = useState(false)
   const [crewShown, setCrewShown] = useState(true)
 
@@ -106,7 +105,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     if (!deck || !canvas.current) return
     let view: View
     try {
-      view = new View(canvas.current, deck, choose, setCrewShown, setNamed, draw)
+      view = new View(canvas.current, deck, (on) => setPanel((panel) => clicked(panel, on, last.current.live.printers)), setCrewShown, setNamed, draw)
     } catch (error) {
       console.error(error)
       setBroken(true)
@@ -114,8 +113,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
-      const { live: { seen, sky, deck, painted, crew, connected }, chosen, plan } = last.current
-      if (deck) view.build(deck, painted, plan)
+      const { live: { seen, sky, deck, printers, painted, crew, connected }, chosen, plan } = last.current
+      if (deck) view.build(deck, printers, painted, plan)
       if (seen) {
         view.show(seen, sky, crew, chosen, portrait.current, name.current, connected, Math.max(0, now - before) / 1000)
         if (looks.current === 'deck') {
@@ -136,7 +135,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const person = live.crew.find(({ who }) => keyOf(who) === chosen)
   return (
     <>
-      <canvas ref={canvas} className="view" />
+      {/* A click takes the focus: the panel it opens then has no ring around, as from a button. */}
+      <canvas ref={canvas} className="view" tabIndex={-1} />
       <div ref={name} className="planet-name">{named === 'sun' ? t.sun : named && seen?.system && t.planet(seen.system, named)}</div>
       <div className="hud">
         <div className="panel">
@@ -149,19 +149,22 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {seen && connected && <span className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</span>}
           {seen && connected && (
             <button ref={voyage} type="button" className="voyage figures" aria-expanded={panel === 'course'} title={t.course.open}
-              onClick={() => setPanel(panel === 'course' ? null : 'course')}>
+              onClick={() => show(toggled(panel, 'course'))}>
               {seen.system && seen.voyage && <span>{t.voyage(seen.system, seen.voyage)}</span>}
               {seen.system && seen.course.next && <span>{t.next(seen.system, seen.course.next)}</span>}
               {seen.jump.to && <span>{t.jump(seen.jump)}</span>}
             </button>
           )}
-          {seen && connected && !finger && <button ref={build} type="button" aria-expanded={building} onClick={building ? closeBuilder : openBuilder}>{t.builder.open}</button>}
+          {seen && connected && !finger && <button ref={build} type="button" aria-expanded={building} onClick={() => show(toggled(panel, 'builder'))}>{t.builder.open}</button>}
+          {seen && connected && <button ref={store} type="button" aria-expanded={panel === 'stock'} onClick={() => show(toggled(panel, 'stock'))}>{t.stock.title}</button>}
           {seen?.works && connected && <span className="figures">{t.works(seen.works)}</span>}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
-        {panel === 'course' && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} onLook={look} onClose={closeCourse} onRefused={onRefused} />}
+        {panel === 'course' && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} onLook={look} onClose={close} onRefused={onRefused} />}
+        {panel === 'stock' && seen && <Stock stock={live.stock} onClose={close} />}
+        {printer && <Printer key={`${printer.at.x} ${printer.at.z}`} printer={printer} recipes={live.recipes} onClose={close} onRefused={onRefused} />}
         {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
-        {building && <Builder drafted={drafted} tool={tool} connected={connected} onTool={setTool} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={closeBuilder} />}
+        {building && <Builder drafted={drafted} tool={tool} connected={connected} onTool={setTool} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={close} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{building ? t.builder.help : t.help(!finger)}</p>}
       </div>
     </>
@@ -189,9 +192,9 @@ function Person({ person, suit, portrait }: { person: SeenPerson; suit: number |
       <h2>{suit !== null && <span className="suit" style={{ background: `var(--color-suit-${suit})` }} />}{t.name(person.who)}</h2>
       <p className="quiet">{t.crew.kind(person.who)}</p>
       <dl>
-        <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person.doing)}</dd>
+        <dt>{t.crew.doing}</dt><dd>{t.crew.activity(person)}</dd>
         <dt>{t.crew.where}</dt><dd>{t.crew.place(person.place)}</dd>
-        {person.doing === 'walks' && <><dt>{t.crew.towards}</dt><dd>{person.room ? t.crew.place(person.room) : t.crew.site}</dd></>}
+        {(person.doing === 'walks' || person.thing) && t.crew.destination(person) && <><dt>{t.crew.towards}</dt><dd>{t.crew.destination(person)}</dd></>}
         <dt>{t.crew.since}</dt><dd className="figures">{t.time(person.since)}</dd>
         {person.needs && (
           <>

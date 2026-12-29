@@ -19,7 +19,7 @@ it('signs the interventions', () => {
 })
 it('tells the keys as they are', () => {
   expect(t.help(true)).toContain('Bouton droit : tourner, et passer dessous.')
-  expect(t.help(true)).toContain('Clic, vu du dessus : voir qui c’est.')
+  expect(t.help(true)).toContain('Clic, vu du dessus : en savoir plus.')
   expect([t.help(true), t.help(false)].map((help) => help.includes('B : aménager.'))).toEqual([true, false])
   expect(t.builder.help).toContain('Espace et glisser : se déplacer. Échap ou B : fermer.')
 })
@@ -30,7 +30,7 @@ it('tells who goes where', () => {
   expect(t.admin.told({ kind: 'morale_low', choice: null, who: { name: 'Anouk', robot: 0 }, planet: null, system: null, speed: null, cells: null })).toBe('Anouk perd le moral')
   expect(t.admin.told({ kind: 'morale_back', choice: null, who: { name: 'Anouk', robot: 0 }, planet: null, system: null, speed: null, cells: null })).toBe('Anouk reprend le moral')
   expect(t.name({ name: 'Anouk', robot: 0 })).toBe('Anouk')
-  expect((['stays', 'walks', 'eats', 'sleeps', 'works'] as const).map(t.crew.activity)).toEqual(['Reste sur place', 'Marche', 'Mange', 'Dort', 'Travaille'])
+  expect((['stays', 'walks', 'eats', 'sleeps', 'works'] as const).map((doing) => t.crew.activity({ doing, thing: null, load: null }))).toEqual(['Reste sur place', 'Marche', 'Mange', 'Dort', 'Travaille'])
   expect(t.crew.points(62)).toBe('62 / 100')
   expect([t.crew.kind({ name: 'Anouk', robot: 0 }), t.crew.kind({ name: '', robot: 3 })]).toEqual(['Humain', 'Robot'])
   expect(t.crew.place('corridor')).toBe('Couloir')
@@ -117,7 +117,26 @@ it('tells the printers, and who carries', () => {
   expect(t.admin.cause({ why: 'lack', by: '', material: 'coal' })).toBe('il manque du charbon')
   expect(t.admin.cause({ why: 'full', by: '', material: null })).toBe('la sortie est pleine')
   expect(t.admin.cause({ why: 'printing', by: '' })).toBe('l’impression')
-  expect(t.crew.activity('carries')).toBe('Transporte')
+})
+it('tells what a robot carries, and where to', () => {
+  const free = { doing: 'walks', thing: null, load: null, room: null, site: null } as const
+  expect(t.crew.activity({ ...free, thing: 'reserve' })).toBe('Transporte') // on its way to a cube
+  expect(t.crew.activity({ ...free, doing: 'carries', thing: 'reserve' })).toBe('Transporte')
+  expect(t.crew.activity({ ...free, thing: 'printer', load: 'coal' })).toBe('Transporte : charbon')
+  expect(t.crew.activity({ ...free, doing: 'stays', load: 'iron_ore' })).toBe('Transporte : minerai de fer') // no reserve for now: it waits with it
+  const to = [{ thing: 'reserve' }, { thing: 'printer' }, { room: 'greenhouse' }, { site: { x: 1, z: 1 } }, {}] as const
+  expect(to.map((where) => t.crew.destination({ ...free, ...where }))).toEqual(['Réserve', 'Imprimante', 'Serre', 'Chantier', ''])
+})
+it('tells what a printer does, or why it waits', () => {
+  const still = { lacks: null, left: null, held: false } as const
+  expect(t.printer.state({ ...still, state: 'works', left: 12 })).toBe('Imprime, encore 12 s')
+  expect(t.printer.state({ ...still, state: 'works', left: 12, held: true })).toBe('Imprime, encore 12 s, puis se vide avant d’être démontée')
+  expect(t.printer.state({ ...still, state: 'none' })).toBe('Sans recette')
+  expect((['iron_ore', 'coal'] as const).map((lacks) => t.printer.state({ ...still, state: 'lacks', lacks }))).toEqual(['Attend : il manque du minerai de fer', 'Attend : il manque du charbon'])
+  expect(t.printer.state({ ...still, state: 'full' })).toBe('Attend : la sortie est pleine')
+  expect(t.printer.state({ ...still, state: 'leaving', held: true })).toBe('Se vide avant d’être démontée')
+  expect(t.printer.makes({ kind: 'steel', takes: ['iron_ore', 'coal'], gives: 'steel', lasts: 30 })).toBe('Acier : 1 minerai de fer et 1 charbon, 30 s')
+  expect(t.printer.cubes(3)).toBe('3 / 4')
 })
 it('tells the tools, and why a plan is refused', () => {
   expect((['dormitory', 'greenhouse', 'infirmary', 'engines', 'common', 'brig', 'corridor'] as const).map(t.builder.tool)).toEqual(['Dortoir', 'Serre', 'Infirmerie', 'Moteurs', 'Salle commune', 'Prison', 'Effacer'])

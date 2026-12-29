@@ -1,11 +1,12 @@
-import { MOST_MARKS, MOST_THINGS } from './api/contract'
-import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Material, Paint, Place, Planet, RecipeKind, SeenCourse, SeenJump, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
+import { MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
+import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Material, Paint, Place, Planet, Recipe, RecipeKind, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
 const two = (value: number) => String(value).padStart(2, '0')
 const decimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const count = new Intl.NumberFormat('fr-FR')
+const all = new Intl.ListFormat('fr-FR')
 /** Ticks are real seconds (ADR 0004). */
 const duration = (ticks: number) => {
   if (ticks < 60) return `${ticks} s`
@@ -59,6 +60,7 @@ const causes: Record<Cause, string> = {
   full: 'la sortie est pleine',
 }
 const recipes: Record<RecipeKind, string> = { steel: 'acier' }
+const materials: Record<Material, string> = { iron_ore: 'Minerai de fer', coal: 'Charbon', steel: 'Acier' }
 /** What a printer lacks. */
 const lacked: Record<Material, string> = { iron_ore: 'du minerai de fer', coal: 'du charbon', steel: 'de l’acier' }
 const activities: Record<Activity, string> = { stays: 'Reste sur place', walks: 'Marche', eats: 'Mange', sleeps: 'Dort', works: 'Travaille', carries: 'Transporte' }
@@ -91,6 +93,8 @@ const ordered = (built: number, added: number, rubbed: number) =>
 /** Rounded down: a room a little too small must not look large enough. */
 const area = (squareMetres: number) => (squareMetres > 0 && squareMetres < 1 ? 'moins de 1 m²' : `${count.format(Math.floor(squareMetres))} m²`)
 const worksLeft = ({ left, hands }: SeenWorks) => `${cells(left)}, ${count.format(hands)} au travail`
+/** What someone does. Who has a cube, or goes for one, carries on the way too. */
+const activity = ({ doing, thing, load }: Pick<SeenPerson, 'doing' | 'thing' | 'load'>) => (load ? `${activities.carries} : ${materials[load].toLowerCase()}` : activities[thing ? 'carries' : doing])
 const name = ({ name, robot }: Who) => name || `Robot ${robot}`
 
 const throttles: Record<Throttle, string> = {
@@ -216,13 +220,46 @@ export const t = {
     help: 'Glisser : dessiner. T : tourner la flèche ou l’imprimante. Bouton droit : tourner. Molette : zoom. Bouton du milieu, ou Espace et glisser : se déplacer. Échap ou B : fermer.',
   },
   name,
+  material: (material: Material) => materials[material],
+  stock: {
+    title: 'Stock',
+    close: 'Fermer',
+    material: 'Matière',
+    // On two lines at the head of a column: the last word is alone on its own.
+    kept: 'Dans\u00a0le stock',
+    printers: 'Dans\u00a0les imprimantes',
+    robots: 'Sur\u00a0les robots',
+    total: 'Total\u00a0à bord',
+    cubes: (cubes: number) => count.format(cubes),
+  },
+  printer: {
+    title: things.printer,
+    close: 'Fermer',
+    /** What it does, or why it waits. */
+    state: ({ state, lacks, left, held }: Pick<SeenPrinter, 'state' | 'lacks' | 'left' | 'held'>) => ({
+      works: `Imprime, encore ${duration(left ?? 0)}${held ? ', puis se vide avant d’être démontée' : ''}`,
+      none: 'Sans recette',
+      leaving: 'Se vide avant d’être démontée',
+      full: `Attend : ${causes.full}`,
+      lacks: `Attend : il manque ${lacks ? lacked[lacks] : ''}`,
+    })[state],
+    recipe: 'Recette',
+    none: 'Aucune',
+    makes: ({ takes, gives, lasts }: Recipe) => `${materials[gives]} : ${all.format(takes.map((material) => `1 ${materials[material].toLowerCase()}`))}, ${duration(lasts)}`,
+    inputs: 'Entrées',
+    output: 'Sortie',
+    empty: 'Vide',
+    cubes: (cubes: number) => `${cubes} / ${MOST_CUBES}`,
+    failed: 'L’ordre n’est pas parti. Réessayez.',
+  },
   crew: {
     doing: 'Activité',
     where: 'Où',
     since: 'Depuis',
     towards: 'Destination',
-    site: 'Chantier',
-    activity: (doing: Activity) => activities[doing],
+    /** Where they go: a thing for who carries, a room, or a work. Nothing when they only leave the way. */
+    destination: ({ thing, room, site }: Pick<SeenPerson, 'thing' | 'room' | 'site'>) => (thing ? things[thing] : room ? places[room][0] : site ? 'Chantier' : ''),
+    activity,
     hunger: 'Faim',
     fatigue: 'Fatigue',
     morale: 'Moral',
@@ -235,8 +272,8 @@ export const t = {
   connecting: 'Connexion à l’arche…',
   lost: 'Liaison perdue. Nouvel essai…',
   crewLate: 'L’équipage n’a pas pu s’afficher. Nouvel essai…',
-  /** Without the builder where the main pointer is a finger. */
-  help: (builds: boolean) => `Glisser : se déplacer. Bouton droit : tourner, et passer dessous. Molette : zoom. A et E : quart de tour. R : vue de départ. V : voir la planète. ${builds ? 'B : aménager. ' : ''}Clic, vu du dessus : voir qui c’est.`,
+  /** Without the builder nor the letter of the stock where the main pointer is a finger. */
+  help: (builds: boolean) => `Glisser : se déplacer. Bouton droit : tourner, et passer dessous. Molette : zoom. A et E : quart de tour. R : vue de départ. V : voir la planète. ${builds ? 'B : aménager. S : stock. ' : ''}Clic, vu du dessus : en savoir plus.`,
   noWebGL: 'Votre navigateur ne peut pas afficher la 3D. Activez l’accélération matérielle, puis rechargez la page.',
   toAdmin: 'Observer',
   toGame: 'Jouer',

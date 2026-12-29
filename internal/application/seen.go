@@ -1,6 +1,7 @@
 package application
 
 import (
+	"reflect"
 	"slices"
 
 	"github.com/yroffin/imperika/internal/domain"
@@ -131,6 +132,12 @@ type Welcome struct {
 	Sky *SeenSky `json:"sky"`
 	// Crew is everyone aboard.
 	Crew []SeenPerson `json:"crew"`
+	// Printers are those that can be used.
+	Printers []SeenPrinter `json:"printers"`
+	// Stock has all the materials, those there are none of too.
+	Stock []SeenStock `json:"stock"`
+	// Recipes are all those a printer may follow. A recipe takes a cube at each input, in their order.
+	Recipes []domain.Recipe `json:"recipes"`
 }
 
 // News is sent after each tick.
@@ -142,6 +149,11 @@ type News struct {
 	Events []Told `json:"events"`
 	// Crew is those who changed.
 	Crew []SeenPerson `json:"crew"`
+	// Printers are those that came or changed, and Gone the corners of those that are no more.
+	Printers []SeenPrinter `json:"printers"`
+	Gone     []domain.Cell `json:"gone"`
+	// Stock is null but when it changed.
+	Stock *[]SeenStock `json:"stock"`
 	// Built is what changed of the deck since the last news, most often nothing.
 	Built []domain.Strip `json:"built"`
 	// Things are all those on the deck, null but when one came or went.
@@ -157,10 +169,14 @@ type News struct {
 type SeenPerson struct {
 	Who   domain.Who      `json:"who"`
 	Doing domain.Activity `json:"doing"`
-	// Room is where they stay, or where they walk to. It is null on the way to a work.
+	// Room is where they stay, or where they walk to. It is null on the way to a work or to a thing.
 	Room *domain.Place `json:"room"`
-	// Site is the cell they work on, or are on their way to. It is null for the others.
+	// Site is the cell they work on, or the one of a thing where they take or put a cube, or are on their way to. It is null for the others.
 	Site *domain.Cell `json:"site"`
+	// Thing is the kind of that thing, null but for who carries.
+	Thing *domain.ThingKind `json:"thing"`
+	// Load is the cube they have, null for none.
+	Load *domain.Material `json:"load"`
 	// Place is what they stand on.
 	Place domain.Place    `json:"place"`
 	Since domain.ShipTime `json:"since"`
@@ -190,8 +206,14 @@ func seePerson(w domain.World, p domain.Person) SeenPerson {
 	if p.Room != "" {
 		seen.Room = &p.Room
 	}
-	if p.Task == domain.Works {
+	if thing := p.Towards(); thing != "" {
+		seen.Thing = &thing
+	}
+	if p.Task == domain.Works || seen.Thing != nil {
 		seen.Site = &p.Site
+	}
+	if p.Load != "" {
+		seen.Load = &p.Load
 	}
 	if p.Who.Human() {
 		needs := seeNeeds(p)
@@ -213,7 +235,7 @@ func changed(before, after domain.World, ticks int) []SeenPerson {
 	out := []SeenPerson{} // never nil: the pages expect a list
 	for i, p := range after.Crew {
 		was := before.Crew[i]
-		if was.At == p.At && was.Since == p.Since && len(p.Walked) == 0 && seeNeeds(was) == seeNeeds(p) {
+		if was.At == p.At && was.Since == p.Since && was.Load == p.Load && len(p.Walked) == 0 && seeNeeds(was) == seeNeeds(p) {
 			continue
 		}
 		seen := seePerson(after, p)
@@ -223,6 +245,114 @@ func changed(before, after domain.World, ticks int) []SeenPerson {
 		out = append(out, seen)
 	}
 	return out
+}
+
+// SeenPrinter is a printer that can be used, as the pages see it.
+type SeenPrinter struct {
+	// At is its corner: there is only one there.
+	At domain.Cell `json:"at"`
+	// Recipe is the one chosen, null for none, and Held is true when it may no longer change: the works are to take the printer away.
+	Recipe *domain.RecipeKind `json:"recipe"`
+	Held   bool               `json:"held"`
+	// Inputs are in order, and Output has the cubes made, the first one to go first.
+	Inputs []SeenPile        `json:"inputs"`
+	Output []domain.Material `json:"output"`
+	// State is what it does, or why it does nothing, and Lacks the material it waits for, null for the rest.
+	State domain.Printing  `json:"state"`
+	Lacks *domain.Material `json:"lacks"`
+	// Left is the ticks before the next cube is made, null when it makes none.
+	Left *int `json:"left"`
+}
+
+// SeenPile is the cubes at an input.
+type SeenPile struct {
+	// Of is their material. Without any, it is the one that the recipe wants there, null for none.
+	Of    *domain.Material `json:"of"`
+	Cubes int              `json:"cubes"`
+}
+
+// SeenStock is where the cubes of a material are. The one that a printer is making is still what it is made from.
+type SeenStock struct {
+	Material domain.Material `json:"material"`
+	Stock    int             `json:"stock"`
+	Printers int             `json:"printers"`
+	Robots   int             `json:"robots"`
+	Total    int             `json:"total"`
+}
+
+func seePrinter(w domain.World, p domain.PrinterAt) SeenPrinter {
+	seen := SeenPrinter{At: p.At, Held: !w.Stays(p), Inputs: make([]SeenPile, len(p.Inputs)), Output: []domain.Material{}}
+	if p.Recipe != "" {
+		seen.Recipe = &p.Recipe
+	}
+	for i := range p.Inputs {
+		pile := p.Input(i)
+		seen.Inputs[i].Cubes = pile.Cubes
+		if pile.Of != "" {
+			seen.Inputs[i].Of = &pile.Of
+		}
+	}
+	for _, m := range p.Output {
+		if m != "" {
+			seen.Output = append(seen.Output, m)
+		}
+	}
+	state, lacks := w.Printing(p)
+	seen.State = state
+	if lacks != "" {
+		seen.Lacks = &lacks
+	}
+	if state == domain.Prints {
+		left := w.Left(p)
+		seen.Left = &left
+	}
+	return seen
+}
+
+func seePrinters(w domain.World) []SeenPrinter {
+	out := make([]SeenPrinter, len(w.Printers)) // never nil: the pages expect a list
+	for i, p := range w.Printers {
+		out[i] = seePrinter(w, p)
+	}
+	return out
+}
+
+// printed gives the printers that are not as they were some ticks before, and the corners of those that are gone.
+func printed(before, after domain.World) (changed []SeenPrinter, gone []domain.Cell) {
+	index := func(w domain.World, at domain.Cell) int {
+		return slices.IndexFunc(w.Printers, func(p domain.PrinterAt) bool { return p.At == at })
+	}
+	changed, gone = []SeenPrinter{}, []domain.Cell{} // never nil: the pages expect lists
+	for _, p := range after.Printers {
+		seen := seePrinter(after, p)
+		if i := index(before, p.At); i < 0 || !reflect.DeepEqual(seePrinter(before, before.Printers[i]), seen) {
+			changed = append(changed, seen)
+		}
+	}
+	for _, p := range before.Printers {
+		if index(after, p.At) < 0 {
+			gone = append(gone, p.At)
+		}
+	}
+	return changed, gone
+}
+
+func seeStock(w domain.World) []SeenStock {
+	out := make([]SeenStock, len(domain.Materials))
+	for i, m := range domain.Materials {
+		stock, printers, robots := w.Aboard(m)
+		out[i] = SeenStock{Material: m, Stock: stock, Printers: printers, Robots: robots, Total: stock + printers + robots}
+	}
+	return out
+}
+
+// restocked gives the stock, only if it changed since some ticks before.
+func restocked(before, after domain.World) *[]SeenStock {
+	stock := seeStock(after)
+	if slices.Equal(seeStock(before), stock) {
+		return nil
+	}
+	return &stock
 }
 
 // rebuilt gives what changed of the deck since some ticks before, its things if they did, and so the target.
@@ -297,7 +427,8 @@ type Told struct {
 	// Added and Rubbed are how many marks came and went with them, null for the rest.
 	Added  *int `json:"added"`
 	Rubbed *int `json:"rubbed"`
-	// Recipe is the one of a printer, and Material what it lacks. Null for the rest.
+	// At is the corner of a printer, Recipe the one it follows, chosen or taken away, and Material what it lacks. Null for the rest.
+	At       *domain.Cell       `json:"at"`
 	Recipe   *domain.RecipeKind `json:"recipe"`
 	Material *domain.Material   `json:"material"`
 }
@@ -324,7 +455,7 @@ func tell(events []domain.Event) []Told {
 		case domain.SpeedSet:
 			out[i].Speed = &e.Speed
 		case domain.RecipeSet, domain.RecipeDropped, domain.PrinterBegan, domain.PrinterStopped:
-			out[i].Recipe = &e.Recipe
+			out[i].At, out[i].Recipe = &e.At, &e.Recipe
 			if e.Material != "" {
 				out[i].Material = &e.Material
 			}

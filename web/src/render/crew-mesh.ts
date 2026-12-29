@@ -1,6 +1,7 @@
 import { type BufferGeometry, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, type PerspectiveCamera, RingGeometry, type Texture, Vector3 } from 'three'
-import { CELLS_PER_TILE, type SeenPerson } from '../api/contract'
+import { CELLS_PER_TILE, type Material as Matter, type SeenPerson } from '../api/contract'
 import { keyOf, SUITS } from '../api/crew'
+import { CUBE, type CubesMesh } from './cubes-mesh'
 import { HALF } from './framing'
 import { themeColour } from './palette'
 import { type Clothed, type Look, HUMAN, type Part, seenAs, seenFrom } from './people'
@@ -15,7 +16,10 @@ const BODY_RADIUS = 0.11
 const MARK_LIFT = 0.03
 
 /** Room for the largest crew of ADR 0007. */
-const MOST = 60
+export const MOST = 60
+/** How high a robot is with a cube on top, and how fast a portrait steps back for it: a share per second of what is left. */
+const LADEN = ROBOT + CUBE
+const EASE = 6
 
 /** The seconds of a rest: two breaths, and their weight from a leg to the other. */
 const REST = 9
@@ -29,6 +33,10 @@ const middle = (cell: number) => (cell + 0.5) / CELLS_PER_TILE
 export interface Shown {
   human: boolean
   index: number
+  /** The cube they carry. */
+  load: Matter | null
+  /** How high they are with it, in tiles. It changes gently. */
+  tall: number
 }
 
 /** A mesh someone is part of, and which of its instances they are. */
@@ -46,7 +54,9 @@ export class CrewMesh {
   /** The one chosen, as last shown. Null when there is none. */
   chosen: Shown | null = null
   readonly #worn: Worn[][] = []
-  readonly #shown: Shown = { human: false, index: 0 }
+  readonly #shown: Shown = { human: false, index: 0, load: null, tall: ROBOT }
+  #looked: string | null = null
+  readonly #cubes: CubesMesh
   /** The seconds shown, for who rests. */
   #time = 0
   readonly #matrix = new Matrix4()
@@ -57,8 +67,9 @@ export class CrewMesh {
   /** The keys, in the order of the crew: making them for each image would allocate. */
   #keys: readonly string[] = []
 
-  /** Around is what they reflect. */
-  constructor(around: Texture) {
+  /** Around is what they reflect, and cubes where those they carry go. */
+  constructor(around: Texture, cubes: CubesMesh) {
+    this.#cubes = cubes
     this.robots = instances(robotBody(themeColour), shining(around))
     const ring = new RingGeometry(0.17, 0.24, 24).rotateX(-Math.PI / 2)
     this.mark = new Mesh(ring, new MeshBasicMaterial({ color: themeColour('chosen'), depthTest: false, transparent: true }))
@@ -122,14 +133,20 @@ export class CrewMesh {
           one.mesh.count = one.slot + 1 // places come in order: the last one is the highest
         }
       } else this.robots.setMatrixAt(robots++, this.#matrix)
+      const load = crew[i]?.load ?? null
+      if (load) this.#cubes.put(this.#matrix.setPosition(x, ROBOT + CUBE / 2, z), load)
       if (key === chosen) {
         this.mark.visible = true
         this.mark.position.set(x, MARK_LIFT, z)
         this.#shown.human = human
         this.#shown.index = (human ? humans : robots) - 1
+        this.#shown.load = load
+        const tall = human ? HUMAN : load ? LADEN : ROBOT
+        this.#shown.tall += (tall - this.#shown.tall) * (sliding && key === this.#looked ? Math.min(1, seconds * EASE) : 1)
         this.chosen = this.#shown
       }
     }
+    this.#looked = chosen
     for (const mesh of this.people) {
       mesh.instanceMatrix.needsUpdate = true
       mesh.geometry.getAttribute('stride').needsUpdate = true
@@ -173,7 +190,7 @@ export class CrewMesh {
       const point = new Vector3(x, y, z).project(camera)
       return [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height] as const
     }
-    return this.#crew.flatMap(({ who }, i) => {
+    return this.#crew.flatMap(({ who, load }, i) => {
       const key = this.#keys[i] ?? ''
       const walk = this.#walks.get(key)
       if (!walk) return []
@@ -181,7 +198,7 @@ export class CrewMesh {
       const away = -new Vector3(x, 0, z).applyMatrix4(camera.matrixWorldInverse).z
       if (away <= camera.near) return []
       const radius = (BODY_RADIUS / (2 * HALF * away)) * height
-      return [{ key, foot: onScreen(x, 0, z), head: onScreen(x, who.name ? HUMAN : ROBOT, z), radius, away }]
+      return [{ key, foot: onScreen(x, 0, z), head: onScreen(x, who.name ? HUMAN : load ? LADEN : ROBOT, z), radius, away }]
     })
   }
 }

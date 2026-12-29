@@ -121,6 +121,10 @@ func TestWhoMayCallWhat(t *testing.T) {
 		{"POST", "/orders", works(plan("C")) + strings.Repeat(" ", maxOrder), 202, 202}, // what follows is not read
 		{"POST", "/orders", strings.Repeat(" ", maxOrder) + works(plan("C")), 400, 400},
 		{"POST", "/admin/orders", works(plan("C")), 403, 400},
+		{"POST", "/orders", `{"kind":"set_recipe","at":{"x":40,"z":21},"recipe":"steel"}`, 202, 202},
+		{"POST", "/orders", `{"kind":"set_recipe","at":{"x":40,"z":21},"recipe":null}`, 202, 202},
+		{"POST", "/orders", `{"kind":"set_recipe","at":{"x":0.5,"z":21},"recipe":"steel"}`, 400, 400},
+		{"POST", "/admin/orders", `{"kind":"set_recipe"}`, 403, 400},
 		{"POST", "/draft", `{"strokes":[]}`, 200, 200},
 		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"common","from":{"x":30,"z":24},"to":{"x":39,"z":24}}}]}`, 200, 200},
 		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"wall","from":{"x":30,"z":24},"to":{"x":39,"z":24}}}]}`, 200, 200},
@@ -332,6 +336,44 @@ func TestTheTargetOfADraftIsWhatOneOrders(t *testing.T) {
 	}
 	if s.world.Advance(start.Add(2 * time.Second)); !slices.Equal(s.world.Copy().Target.Rows, plan("C").Rows) {
 		t.Error("the target is not the one drawn")
+	}
+}
+
+func TestAPlayerChoosesARecipe(t *testing.T) {
+	s := newSite(t)
+	target, _, _, err := domain.FirstDeck().Sketch(nil, []domain.Gesture{
+		{Thing: &domain.Thing{Kind: domain.Reserve, At: domain.Cell{X: 30, Z: 21}}},
+		{Thing: &domain.Thing{Kind: domain.Printer, At: domain.Cell{X: 40, Z: 21}, Way: domain.Bow}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.call("player", "POST", "/orders", works(target))
+	s.world.Advance(start.Add(1000 * time.Second))
+	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
+	var welcome application.Welcome
+	message(t, stream, &welcome)
+	if len(welcome.Printers) != 1 || welcome.Printers[0].Recipe != nil || len(welcome.Stock) != 3 || len(welcome.Recipes) != 1 {
+		t.Fatalf("welcome: %+v, %+v, %+v", welcome.Printers, welcome.Stock, welcome.Recipes)
+	}
+	for i, c := range []struct {
+		recipe string
+		kind   domain.EventKind
+	}{{`"steel"`, domain.RecipeSet}, {"null", domain.RecipeDropped}} {
+		s.call("player", "POST", "/orders", `{"kind":"set_recipe","at":{"x":40,"z":21},"recipe":`+c.recipe+`}`)
+		s.world.Advance(start.Add(time.Duration(1001+i) * time.Second))
+		var news json.RawMessage
+		message(t, stream, &news)
+		if !strings.Contains(string(news), `"printers":[{"at":{"x":40,"z":21},"recipe":`+c.recipe+`,"held":false`) || strings.Contains(string(news), "@") {
+			t.Errorf("all see it, and not who asked: %s", news)
+		}
+		var events []application.Told
+		if err := json.NewDecoder(s.call("admin", "GET", "/admin/journal", "").Body).Decode(&events); err != nil {
+			t.Fatal(err)
+		}
+		if e := events[0]; e.Kind != c.kind || e.By != "player@example.com" || *e.At != (domain.Cell{X: 40, Z: 21}) || *e.Recipe != domain.SteelRecipe {
+			t.Errorf("got %+v", e)
+		}
 	}
 }
 

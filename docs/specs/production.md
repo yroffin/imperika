@@ -14,7 +14,7 @@
 - Each input holds up to 4 cubes of one material, and the output up to 4 cubes, the first made leaving first.
 - It begins a cube as soon as each input has what the recipe asks and the output has room, takes it from the inputs at once, and always ends it. With its output full, it takes nothing.
 - When a recipe is chosen or taken away, the cubes at the inputs stay if the new one wants them there. Otherwise they go back to the stock.
-- Choosing a recipe for a printer that cannot be used, that the target no longer has, or that follows it already, does nothing. No page chooses one.
+- A player chooses the recipe of a printer, or none, for all. The last order wins, and the choice stays when the players leave. For a printer that cannot be used, that the target no longer has, or that follows it already, it does nothing.
 
 ## Carrying
 

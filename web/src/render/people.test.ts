@@ -3,7 +3,8 @@ import { Color, DataUtils, MeshStandardMaterial, PerspectiveCamera, ShaderLib, T
 import { expect, it, vi } from 'vitest'
 import type { SeenPerson } from '../api/contract'
 import { keyOf, SUITS } from '../api/crew'
-import { CrewMesh } from './crew-mesh'
+import { CrewMesh, MOST } from './crew-mesh'
+import { CubesMesh } from './cubes-mesh'
 import { bringPeople, HAIRCUT_OF, HAIRS, HUMAN, readPeople, seenAs, seenFrom, SKINS, TONE } from './people'
 import { Portrait } from './portrait'
 import { TWO_STEPS } from './walk'
@@ -164,15 +165,16 @@ it('is dressed by the shader of this version of Three.js', async () => {
   clothed.dispose()
 })
 
-const human = (name: string, x: number): SeenPerson => ({ who: { name, robot: 0 }, doing: 'stays', room: 'engines', site: null, place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 0 }, walked: [], needs: null })
+const human = (name: string, x: number): SeenPerson => ({ who: { name, robot: 0 }, doing: 'stays', room: 'engines', site: null, thing: null, load: null, place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 0 }, walked: [], needs: null })
 function deck(count: number) {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  const crew = new CrewMesh(new Texture())
+  const cubes = new CubesMesh(new Texture(), inTheme, MOST)
+  const crew = new CrewMesh(new Texture(), cubes)
   const parts = (many: typeof people.bodies) => many.map((geometry) => ({ geometry: geometry.clone(), material: new MeshStandardMaterial() }))
   const meshes = crew.wear({ bodies: parts(people.bodies), hairs: parts(people.hairs), dispose() {} })
   const humans = Array.from({ length: count }, (_, i) => human(`human ${i}`, 3 * i))
   crew.show(humans, null, true, 0.1)
-  return { crew, meshes, humans }
+  return { crew, cubes, meshes, humans }
 }
 it('shows each human once, as one of the people with their own haircut, skin and suit', () => {
   const { crew, meshes } = deck(12)
@@ -230,11 +232,11 @@ it('takes as many draw calls for 60 humans as for 12', () => {
   expect(deck(60).meshes).toHaveLength(deck(12).meshes.length)
 })
 it('shows in the portrait the one of the deck', () => {
-  const { crew, meshes, humans } = deck(12)
+  const { crew, cubes, meshes, humans } = deck(12)
   const box = { left: 0, bottom: 98, width: 98, height: 98 }
   const canvas = { getBoundingClientRect: () => box, clientWidth: 100, clientHeight: 100 } as HTMLCanvasElement
   const frame = { parentElement: null, getBoundingClientRect: () => box, addEventListener() {} } as unknown as HTMLElement
-  const portrait = new Portrait(canvas, crew, () => {})
+  const portrait = new Portrait(canvas, crew, cubes, () => {})
   portrait.wear(meshes)
   portrait.through(frame)
   const renderer = { setViewport() {}, setScissor() {}, setScissorTest() {}, clear() {}, render() {} } as unknown as WebGLRenderer

@@ -68,7 +68,7 @@ func (t *turn) mayGo(thing Thing, by *Person) bool {
 	if !t.Deck.whole(thing) || slices.ContainsFunc(t.Deck.Things, func(other Thing) bool { return other != thing && t.serves(other, by) }) {
 		return true
 	}
-	if slices.ContainsFunc(t.Printers, func(p PrinterAt) bool { return !p.empty() && !t.stays(p) }) {
+	if slices.ContainsFunc(t.Printers, func(p PrinterAt) bool { return !p.empty() && !t.Stays(p) }) {
 		return false
 	}
 	return t.Target.hasReserve() || !slices.ContainsFunc(t.Crew, func(p Person) bool { return p.Load != "" })
@@ -217,7 +217,7 @@ func (t *turn) wanting(p *PrinterAt, input int) bool {
 func (t *turn) lacking() (stops []place) {
 	for i := range t.Printers {
 		p := &t.Printers[i]
-		if p.Recipe == "" || !t.stays(*p) {
+		if p.Recipe == "" || !t.Stays(*p) {
 			continue
 		}
 		thing := t.thingOf(*p)
@@ -360,7 +360,7 @@ func (t *turn) onTrip(p *Person) bool {
 	case printer == nil:
 		return false
 	case p.Trip.Supply:
-		return t.stays(*printer) && printer.takes(p.Trip.Side, p.Trip.Of) && (p.Load != "" || t.serves(reserve, nil))
+		return t.Stays(*printer) && printer.takes(p.Trip.Side, p.Trip.Of) && (p.Load != "" || t.serves(reserve, nil))
 	}
 	if all, _ := t.reserves(); len(all) == 0 {
 		return false
@@ -369,7 +369,7 @@ func (t *turn) onTrip(p *Person) bool {
 		return printer.made() > 0
 	}
 	pile := printer.Inputs[p.Trip.Side]
-	return pile.Cubes > 0 && pile.Of == p.Trip.Of && !(t.stays(*printer) && printer.takes(p.Trip.Side, pile.Of))
+	return pile.Cubes > 0 && pile.Of == p.Trip.Of && !(t.Stays(*printer) && printer.takes(p.Trip.Side, pile.Of))
 }
 
 // handOver takes a cube, or puts it down, from the cell beside.

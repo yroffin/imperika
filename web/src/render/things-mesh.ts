@@ -1,46 +1,91 @@
-import { BoxGeometry, type BufferGeometry, DynamicDrawUsage, InstancedMesh, Matrix4, type MeshStandardMaterial, type Texture } from 'three'
-import { type Deck, type Mark, MOST_THINGS, type Thing, THING_WIDE } from '../api/contract'
-import { sameThings, wholeThings } from '../api/deck'
+import { BoxGeometry, type BufferGeometry, type Color, DynamicDrawUsage, InstancedMesh, type Material as Surface, Matrix4, MeshBasicMaterial, type Raycaster, type Texture, type Vector3 } from 'three'
+import { type Deck, type Mark, type Material, MOST_THINGS, type SeenPrinter, type Thing, THING_WIDE } from '../api/contract'
+import { sameThing, sameThings, thingOn, wholeThings } from '../api/deck'
+import { printerAt } from '../api/printers'
+import { CUBE, type CubesMesh } from './cubes-mesh'
 import { BLOCK, CELL } from './deck-mesh'
 import { LACQUER, LIGHT, merge, METAL, type Paint, part, RUBBER, SHELL, shining } from './shine'
 
 /** As high as a thing goes above the floor, in tiles. */
-export const THING = 0.62
+export const THING = 0.78
 const QUARTERS = { '': 0, bow: 0, starboard: 1, stern: 2, port: 3 } as const
 const HALF = THING_WIDE / 2
 
-/** The things on the deck: a draw call for each kind. Only those that are whole: the others are blocks of the deck. The one a tool is
- * about to place is one more of its kind. */
+/** Where the cubes of a printer are, the top of its body, and its face, in cells: its lights stand out of it. */
+const FLOOR = BLOCK + 0.02
+const TOP = 0.62
+const FACE = 3.96
+/** The places of the cubes of a lane, in the order they fill: how far from its open end, in cells, and how many below. */
+const PLACES = [[1, 0], [0, 0], [1, 1], [0, 1]] as const
+/** The same for the output, where the first one is the next to go. */
+const MADE = [[0, 0], [1, 0], [0, 1], [1, 1]] as const
+
+/** Where the head is at rest across a printer, in cells from its middle, how far it goes, and the seconds to go and come back. */
+const REST = 1.2
+const TRAVEL = -2.4
+const SWEEP = 3.2
+/** How fast a head sets off, or goes back to rest: a share per second of what is left. */
+const EASE = 4
+
+/** The things on the deck: a draw call for the bodies of each kind, one for the heads of the printers and one for their lights. Only
+ * those that are whole: the others are blocks of the deck. The one a tool is about to place is one more of its kind. */
 export class ThingsMesh {
-  readonly meshes: readonly [reserves: InstancedMesh<BufferGeometry, MeshStandardMaterial>, printers: InstancedMesh<BufferGeometry, MeshStandardMaterial>]
-  readonly #kinds: Readonly<Record<Thing['kind'], InstancedMesh>>
+  readonly reserves: InstancedMesh
+  readonly printers: InstancedMesh
+  readonly heads: InstancedMesh
+  readonly lights: InstancedMesh
+  readonly #cubes: CubesMesh
+  readonly #on: Color
+  readonly #off: Color
   readonly #matrix = new Matrix4()
+  readonly #other = new Matrix4()
+  #shown: Deck | null = null
   #deck: Deck | null = null
   #things: readonly Thing[] = []
   #aimed: Thing | null = null
+  #holding: readonly SeenPrinter[] = []
+  /** The printers shown, the one about to be placed last. */
+  #printers: readonly Thing[] = []
+  /** Which of them work, and how much of its way each head makes: from 0, at rest, to 1. */
+  readonly #works: boolean[] = []
+  readonly #busy = new Float32Array(MOST_THINGS + 1)
+  /** The seconds shown while heads move. */
+  #time = 0
 
-  constructor(around: Texture, paint: Paint) {
+  constructor(around: Texture, paint: Paint, cubes: CubesMesh) {
     const material = shining(around)
-    const made = (geometry: BufferGeometry) => {
-      const mesh = new InstancedMesh(geometry, material, MOST_THINGS + 1)
+    const made = (geometry: BufferGeometry, of: Surface = material) => {
+      const mesh = new InstancedMesh(geometry, of, MOST_THINGS + 1)
       mesh.instanceMatrix.setUsage(DynamicDrawUsage)
       mesh.count = 0
       mesh.visible = false
       return mesh
     }
-    const [reserve, printer] = [made(reserveBody(paint)), made(printerBody(paint))]
-    this.#kinds = { reserve, printer }
-    this.meshes = [reserve, printer]
+    this.#cubes = cubes
+    this.#on = paint('printer-light')
+    this.#off = paint('printer-dark')
+    this.reserves = made(reserveBody(paint))
+    this.printers = made(printerBody(paint))
+    this.heads = made(printerHead(paint))
+    this.heads.frustumCulled = false // they move: the sphere around them would be out of date
+    this.lights = made(printerLights(), new MeshBasicMaterial())
   }
 
-  /** Shows the things of the deck. The same ones cost nothing, whatever the image. */
-  show(deck: Deck): void {
-    if (deck === this.#deck) return
+  get meshes(): readonly InstancedMesh[] {
+    return [this.reserves, this.printers, this.heads, this.lights]
+  }
+
+  /** Shows the things of a plan, and what the printers that are on the deck too hold and do. The same ones cost nothing, whatever the image. */
+  show(shown: Deck, deck: Deck, printers: readonly SeenPrinter[]): void {
+    if (shown === this.#shown && deck === this.#deck && printers === this.#holding) return
+    const things = shown === this.#shown ? this.#things : wholeThings(shown)
+    const same = sameThings(things, this.#things)
+    this.#shown = shown
     this.#deck = deck
-    const things = wholeThings(deck)
-    if (sameThings(things, this.#things)) return
+    this.#holding = printers
     this.#things = things
-    this.#put()
+    if (!same) this.#put()
+    this.#fill(!same)
   }
 
   /** Shows the thing about to be placed, null for none. */
@@ -48,16 +93,44 @@ export class ThingsMesh {
     if (thing === this.#aimed || (thing && this.#aimed && sameThings([thing], [this.#aimed]))) return
     this.#aimed = thing
     this.#put()
+    this.#fill(true)
+  }
+
+  /** Moves the heads of the printers at work, unless they are to stay at rest. */
+  advance(seconds: number, moves: boolean): void {
+    this.#time = (this.#time + seconds) % SWEEP
+    let moved = false
+    for (let i = 0; i < this.#printers.length; i++) {
+      const [was, to] = [this.#busy[i] as number, moves && this.#works[i] ? 1 : 0]
+      if (was === 0 && to === 0) continue
+      const now = was + (to - was) * Math.min(1, seconds * EASE)
+      this.#busy[i] = !moves || (to === 0 && now < 0.002) ? 0 : now
+      this.#head(i)
+      moved = true
+    }
+    if (moved) this.heads.instanceMatrix.needsUpdate = true
+  }
+
+  /** The thing that a line of sight meets first, and where. Null when it meets something else before, such as one of the boxes of the deck. */
+  under(ray: Raycaster, boxes: InstancedMesh): { readonly thing: Thing; readonly at: Vector3 } | null {
+    for (const moving of [this.heads, this.#cubes.mesh]) moving.computeBoundingSphere()
+    const [hit] = ray.intersectObjects([boxes, ...this.meshes, this.#cubes.mesh].filter(({ visible }) => visible))
+    if (!hit || !this.#shown) return null
+    // A little farther: the side of a thing is on the edge of its cells.
+    const { x, z } = ray.ray.direction.clone().multiplyScalar(0.001).add(hit.point)
+    const thing = thingOn(this.#shown, Math.floor(x / CELL), Math.floor(z / CELL))
+    return thing && this.#things.includes(thing) ? { thing, at: hit.point } : null
   }
 
   #put(): void {
+    const all = this.#aimed ? [...this.#things, this.#aimed] : this.#things
+    this.#printers = all.filter(({ kind }) => kind === 'printer')
     for (const mesh of this.meshes) mesh.count = 0
-    for (const { kind, at, way } of this.#aimed ? [...this.#things, this.#aimed] : this.#things) {
-      const mesh = this.#kinds[kind]
-      // Turned from x towards z, as the ways are: the other way round for Three.js.
-      this.#matrix.makeRotationY((-QUARTERS[way] * Math.PI) / 2).setPosition((at.x + HALF) * CELL, 0, (at.z + HALF) * CELL)
-      mesh.setMatrixAt(mesh.count++, this.#matrix)
+    for (const thing of all) {
+      turnedAs(thing, this.#matrix)
+      for (const mesh of thing.kind === 'printer' ? [this.printers, this.lights] : [this.reserves]) mesh.setMatrixAt(mesh.count++, this.#matrix)
     }
+    this.heads.count = this.#printers.length
     for (const mesh of this.meshes) {
       mesh.visible = mesh.count > 0
       if (!mesh.visible) continue
@@ -65,6 +138,55 @@ export class ThingsMesh {
       mesh.computeBoundingSphere()
     }
   }
+
+  /** Puts the cubes in the printers, and lights those that work. After others came or went, heads are at once where they would be. */
+  #fill(others: boolean): void {
+    this.#cubes.restart()
+    this.#printers.forEach((thing, i) => {
+      const there = this.#deck && this.#deck.things.some((one) => sameThing(one, thing)) ? printerAt(this.#holding, thing.at) : undefined
+      const works = there?.state === 'works'
+      this.#works[i] = works
+      this.lights.setColorAt(i, works ? this.#on : this.#off)
+      if (others) {
+        this.#busy[i] = works ? 1 : 0
+        this.#head(i)
+      }
+      if (!there) return
+      turnedAs(thing, this.#matrix)
+      there.inputs.forEach(({ of, cubes }, lane) => {
+        for (const [along, below] of PLACES.slice(0, cubes)) if (of) this.#stack(of, along + 0.5, lane + 0.5, below)
+      })
+      there.output.forEach((of, i) => {
+        const [along, below] = MADE[i] ?? [0, 0]
+        this.#stack(of, THING_WIDE - 0.5 - along, 1.5, below)
+      })
+    })
+    if (this.lights.instanceColor) this.lights.instanceColor.needsUpdate = true
+    this.heads.instanceMatrix.needsUpdate = true
+    this.#cubes.hold()
+  }
+
+  /** Puts a cube in the printer of the matrix, by its middle in cells. */
+  #stack(of: Material, x: number, z: number, below: number): void {
+    this.#other.makeTranslation((x - HALF) * CELL, FLOOR + (below + 0.5) * CUBE, (z - HALF) * CELL).premultiply(this.#matrix)
+    this.#cubes.put(this.#other, of)
+  }
+
+  #head(i: number): void {
+    const thing = this.#printers[i]
+    if (!thing) return
+    // Each at its own moment, always the same.
+    const turn = this.#time / SWEEP + (thing.at.x + thing.at.z) * 0.17
+    const across = (REST + (((this.#busy[i] as number) * (1 - Math.cos(turn * 2 * Math.PI))) / 2) * TRAVEL) * CELL
+    turnedAs(thing, this.#matrix)
+    this.heads.setMatrixAt(i, this.#matrix.multiply(this.#other.makeTranslation(0, 0, across)))
+  }
+}
+
+/** Puts something made around the middle of a printer that gives to the bow where a thing is, turned as it is. */
+function turnedAs({ at, way }: Thing, matrix: Matrix4): Matrix4 {
+  // Turned from x towards z, as the ways are: the other way round for Three.js.
+  return matrix.makeRotationY((-QUARTERS[way] * Math.PI) / 2).setPosition((at.x + HALF) * CELL, 0, (at.z + HALF) * CELL)
 }
 
 /** Arrows on the floor for a printer about to be placed: into its inputs, and out of its output. */
@@ -85,23 +207,42 @@ function box(x0: number, z0: number, x1: number, z1: number, low: number, high: 
   return new BoxGeometry((x1 - x0) * CELL, high - low, (z1 - z0) * CELL).translate(((x0 + x1) / 2 - HALF) * CELL, (low + high) / 2, ((z0 + z1) / 2 - HALF) * CELL)
 }
 
-/** A printer that gives towards x: four open lanes of two cells, then the body, with the lane of the output through it. */
+/** A printer that gives towards x: four open lanes of two cells, then the body, with the lane of the output through it, and above
+ * them the rail of the head. */
 function printerBody(paint: Paint): BufferGeometry {
   const [shell, dark, trim, metal] = [paint('printer'), paint('printer-dark'), paint('printer-trim'), paint('robot-metal')]
-  const [floor, side, top] = [BLOCK + 0.02, 0.3, 0.56]
   return merge([
-    part(box(0.06, 0.06, 3.94, 3.94, BLOCK, floor), dark, RUBBER),
-    ...[0.08, 1, 2, 3, 3.92].map((z) => part(box(0.08, z - 0.06, 2, z + 0.06, floor, side), z % 1 ? shell : metal, z % 1 ? SHELL : METAL)),
-    ...[0, 1, 2, 3].map((lane) => part(box(0.08, lane + 0.14, 0.2, lane + 0.86, floor, floor + 0.03), trim, LACQUER)),
-    // The body, on both sides of the output, and the bridge above it.
-    part(box(2, 0.06, 3.94, 0.98, floor, top), shell, SHELL),
-    part(box(2, 2.02, 3.94, 3.94, floor, top), shell, SHELL),
-    part(box(2, 0.98, 2.5, 2.02, floor, top), shell, SHELL),
-    part(box(1.9, 0.3, 2, 3.7, 0.34, 0.5), dark, METAL),
-    part(box(2.3, 2.4, 3.6, 3.6, top, THING), dark, METAL),
-    part(box(2.5, 0.98, 3.94, 2.02, floor, floor + 0.02), metal, METAL),
-    part(box(3.94, 0.9, 3.98, 2.1, 0.46, 0.52), trim, LACQUER),
+    part(box(0, 0, 4, 4, BLOCK, FLOOR), dark, RUBBER),
+    // The lanes, and a lip where cubes come in or out.
+    ...[1, 2, 3].map((z) => part(box(0.06, z - 0.04, 2, z + 0.04, FLOOR, 0.28), metal, METAL)),
+    ...[0.025, 3.975].map((z) => part(box(0.06, z - 0.025, 2, z + 0.025, FLOOR, 0.34), shell, SHELL)),
+    ...[0, 1, 2, 3].map((lane) => part(box(0.02, lane + 0.12, 0.14, lane + 0.88, FLOOR, FLOOR + 0.025), trim, LACQUER)),
+    part(box(3.86, 1.12, 3.98, 1.88, FLOOR, FLOOR + 0.025), trim, LACQUER),
+    // The body, on both sides of the output, and the end of its lane.
+    part(box(2, 0, FACE, 0.98, FLOOR, TOP), shell, SHELL),
+    part(box(2, 2.02, FACE, 4, FLOOR, TOP), shell, SHELL),
+    part(box(2, 0.98, 2.04, 2.02, FLOOR, TOP), dark, METAL),
+    part(box(1.98, 0.2, 2, 3.8, 0.46, 0.56), dark, METAL),
+    part(box(2.3, 2.9, 3.7, 3.7, TOP, TOP + 0.02), dark, METAL),
+    part(box(2.3, 0.2, 3.7, 0.6, TOP, TOP + 0.02), dark, METAL),
+    // The rail, on its two feet.
+    ...[0.1, 3.7].map((z) => part(box(2.8, z, 3.2, z + 0.2, TOP, 0.73), metal, METAL)),
+    part(box(2.92, 0.1, 3.08, 3.9, 0.69, 0.73), metal, METAL),
   ])
+}
+
+/** The head of a printer, around the middle of its rail. */
+function printerHead(paint: Paint): BufferGeometry {
+  const [dark, trim] = [paint('printer-dark'), paint('printer-trim')]
+  return merge([
+    part(box(2.6, 1.6, 3.4, 2.4, 0.65, THING - 0.02), dark, METAL),
+    part(box(2.7, 1.7, 3.3, 2.3, THING - 0.02, THING), trim, LACQUER),
+  ])
+}
+
+/** The lights of a printer, along both sides of its output and over the way out. */
+function printerLights(): BufferGeometry {
+  return merge([0.74, 2.06].flatMap((z) => [box(2.1, z, 3.86, z + 0.2, TOP, TOP + 0.012), box(FACE, z, 4, z + 0.2, 0.2, 0.56)]))
 }
 
 /** A dark frame around a faint light: what is inside is not seen. */

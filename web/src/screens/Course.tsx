@@ -21,12 +21,11 @@ export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
   const send: Send = (kind, more) => {
-    decide({ kind, planet: null, stop: course.stop, speed: null, system: null, target: null, marks: [], ...more })
+    decide(kind, { stop: course.stop, ...more })
       .then(() => setFailed(false), (error: unknown) => (isRefused(error) ? onRefused() : setFailed(true)))
   }
   return (
-    <section ref={panel} className="panel course" tabIndex={-1} aria-label={t.course.title}
-      onKeyDown={(event) => { if (event.key === 'Escape') onClose() }}>
+    <section ref={panel} className="panel sheet course" tabIndex={-1} aria-label={t.course.title}>
       <header>
         <h2>{t.course.title}</h2>
         <button type="button" onClick={onClose}>{t.course.close}</button>

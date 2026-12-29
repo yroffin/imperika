@@ -20,8 +20,9 @@ export const sayPresent = () => post<void>('/presence')
 export const fetchJournal = (choices: boolean, before?: number) =>
   get<Told[]>('/admin/journal', { ...(choices && { choices: '1' }), ...(before !== undefined && { before: String(before) }) })
 export const sendOrder = (kind: OrderKind) => post<void>('/admin/orders', { kind } satisfies OrderRequest)
-/** What a player decides. */
-export const decide = (request: DecisionRequest) => post<void>('/orders', request)
+const NOTHING: Omit<DecisionRequest, 'kind'> = { planet: null, stop: 0, speed: null, system: null, target: null, marks: [], at: null, recipe: null }
+/** What a player decides, with what this kind of order asks for. */
+export const decide = (kind: DecisionRequest['kind'], more: Partial<DecisionRequest>) => post<void>('/orders', { ...NOTHING, ...more, kind } satisfies DecisionRequest)
 /** What the target would become with these strokes. It changes nothing. */
 export const tryStrokes = (strokes: readonly Gesture[]) => post<Draft>('/draft', { strokes } satisfies DraftRequest)
 export const fetchForecast = (days: number) => post<Forecast>('/admin/forecast', { days } satisfies ForecastRequest)

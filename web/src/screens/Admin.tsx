@@ -6,6 +6,7 @@ import { keyOf } from '../api/crew'
 import { useLive } from '../api/live'
 import { t } from '../i18n'
 import { join, latest, shown } from './journal'
+import { StockTable } from './Stock'
 
 /** The world seen from outside the game: what happens, why, and the means to intervene (ADR 0012). */
 export function Admin({ onRefused }: { onRefused: () => void }) {
@@ -33,7 +34,7 @@ export function Admin({ onRefused }: { onRefused: () => void }) {
     setMore(true)
     void load()
   }
-  const { seen, crew, connected } = useLive({
+  const { seen, crew, stock, connected } = useLive({
     as: 'observer',
     onRefused,
     onWelcome: () => void load(), // also after a cut: the news missed are in the journal
@@ -57,6 +58,7 @@ export function Admin({ onRefused }: { onRefused: () => void }) {
       </header>
       <div className="aside">
         {seen && <Now seen={seen} />}
+        {seen && <section><h2>{t.stock.title}</h2><StockTable stock={stock} /></section>}
         {seen && <Act seen={seen} />}
         <Sandbox />
       </div>
@@ -124,7 +126,7 @@ function Crew({ crew }: { crew: readonly SeenPerson[] }) {
             {crew.map((person) => (
               <tr key={keyOf(person.who)}>
                 <td>{t.name(person.who)}</td>
-                <td>{t.crew.activity(person.doing)}</td>
+                <td>{t.crew.activity(person)}</td>
                 <td>{t.crew.place(person.place)}</td>
                 <td className="quiet figures">{t.time(person.since)}</td>
                 <td className="figures">{person.needs?.hunger}</td>

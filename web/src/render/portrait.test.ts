@@ -1,8 +1,10 @@
-import { Color, Texture, Vector3, type WebGLRenderer } from 'three'
+import { Color, type PerspectiveCamera, Texture, Vector3, type WebGLRenderer } from 'three'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { SeenPerson } from '../api/contract'
 import { keyOf } from '../api/crew'
-import { CrewMesh } from './crew-mesh'
+import { CrewMesh, MOST } from './crew-mesh'
+import { CUBE, CubesMesh } from './cubes-mesh'
+import { themeColour } from './palette'
 import { HUMAN } from './people'
 import { distanceFor, HIGHEST, OPENING, Portrait, turn } from './portrait'
 import { ROBOT } from './robot'
@@ -22,26 +24,28 @@ it('sees a whole body in any frame, and a robot as large as a human', () => {
   expect(share(ROBOT)).toBeCloseTo(share(HUMAN))
 })
 
-const person = (who: SeenPerson['who'], x: number): SeenPerson => ({ who, doing: 'stays', room: 'engines', site: null, place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 0 }, walked: [], needs: null })
+const person = (who: SeenPerson['who'], x: number): SeenPerson => ({ who, doing: 'stays', room: 'engines', site: null, thing: null, load: null, place: 'engines', since: { day: 1, hour: 0, minute: 0 }, at: { x, z: 0 }, walked: [], needs: null })
 const people = [person({ name: '', robot: 1 }, 0), person({ name: 'Anouk', robot: 0 }, 1), person({ name: '', robot: 2 }, 2), person({ name: 'Basile', robot: 0 }, 3), person({ name: 'Dario', robot: 0 }, 4)]
 
-function studio() {
+function studio(aboard = people) {
   const listeners: Record<string, (event: unknown) => void> = {}
   const box = { left: 0, bottom: 98, width: 98, height: 98 } // 100 once drawn
   const frame = { parentElement: null, getBoundingClientRect: () => box, setPointerCapture() {}, addEventListener: (name: string, heard: (event: unknown) => void) => { listeners[name] = heard } } as unknown as HTMLElement
   const canvas = { getBoundingClientRect: () => box, clientWidth: 100, clientHeight: 100 } as HTMLCanvasElement
-  const crew = new CrewMesh(new Texture())
-  const portrait = new Portrait(canvas, crew, () => {})
+  const cubes = new CubesMesh(new Texture(), themeColour, MOST)
+  const crew = new CrewMesh(new Texture(), cubes)
+  const portrait = new Portrait(canvas, crew, cubes, () => {})
   portrait.through(frame)
   const render = vi.fn()
   const renderer = { setViewport() {}, setScissor() {}, setScissorTest() {}, clear() {}, render } as unknown as WebGLRenderer
-  const show = (chosen: string | null) => {
-    crew.show(people, chosen, true, 0.1)
+  const all = () => portrait.scene.children.filter((one) => one.visible && 'isInstancedMesh' in one) as typeof crew.robots[]
+  const show = (chosen: string | null, crewNow = aboard) => {
+    crew.show(crewNow, chosen, true, 0.1)
     portrait.draw(renderer, chosen)
-    return portrait.scene.children.filter((one) => one.visible && 'isInstancedMesh' in one)[0] as typeof crew.robots
+    return all()[0] as typeof crew.robots
   }
   const facing = (mesh: typeof crew.robots) => new Vector3(0, 0, 1).applyMatrix4(new (portrait.scene.matrix.constructor as new () => typeof portrait.scene.matrix)().fromArray(mesh.instanceMatrix.array))
-  return { crew, show, listeners, render, facing }
+  return { crew, show, all, listeners, render, facing }
 }
 
 it('shows a robot as a robot, and nobody in place of a human who is not there yet', () => {
@@ -68,4 +72,29 @@ it('is turned by a drag and by the arrows, and comes back for someone else', () 
   listeners.keydown?.({ key: 'ArrowLeft', preventDefault() {} })
   expect(facing(show(one)).x).toBeLessThan(dragged.x)
   expect(facing(show(other)).x).toBeCloseTo(first.x)
+})
+
+it('shows the cube on top of the robot, whole in the frame, and steps back for it gently', () => {
+  const robot: SeenPerson = { ...person({ name: '', robot: 1 }, 0), doing: 'carries', thing: 'printer', load: 'coal' }
+  const key = keyOf(robot.who)
+  const { show, all, render, facing } = studio([{ ...robot, load: null }])
+  const far = () => (render.mock.lastCall?.[1] as PerspectiveCamera).position.length()
+  show(key)
+  expect(all()).toHaveLength(1)
+  const alone = far()
+  const loaded = [robot]
+  show(key, loaded)
+  const [body, cube] = all()
+  expect(cube?.instanceMatrix.getComponent(0, 13)).toBeCloseTo(ROBOT + CUBE / 2)
+  expect(cube?.instanceColor?.getX(0)).toBeCloseTo(themeColour('cube-coal').r)
+  expect(cube && body && facing(cube).x).toBeCloseTo(body ? facing(body).x : NaN) // they turn together
+  expect(far()).toBeGreaterThan(alone)
+  expect(far()).toBeLessThan(distanceFor(ROBOT + CUBE, 1))
+  for (let i = 0; i < 40; i++) show(key, loaded)
+  expect((render.mock.lastCall?.[1] as PerspectiveCamera).position.z).toBeCloseTo(distanceFor(ROBOT + CUBE, 1) * Math.cos(OPENING.over))
+  show(null, loaded)
+  show(key, loaded)
+  expect(far()).toBeGreaterThan(distanceFor(ROBOT + CUBE, 1) - 0.01) // at once for someone just chosen
+  show(key, [{ ...robot, load: null }])
+  expect(all()).toHaveLength(1)
 })

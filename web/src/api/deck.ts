@@ -13,7 +13,7 @@ export function rebuilt(deck: Deck, built: readonly Strip[], things: readonly Th
   return { ...deck, rows, things: things ?? deck.things }
 }
 
-const sameThing = (one: Thing | undefined, other: Thing | undefined): boolean =>
+export const sameThing = (one: Thing | undefined, other: Thing | undefined): boolean =>
   one === other || (!!one && !!other && one.kind === other.kind && one.way === other.way && one.at.x === other.at.x && one.at.z === other.at.z)
 
 /** The thing that has a cell, or is to have it once whole. */

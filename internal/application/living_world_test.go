@@ -310,6 +310,11 @@ func TestThePagesKnowTheNeedsOfHumans(t *testing.T) {
 	if got := changed(before, after, 1); len(got) != 1 || got[0].Who != before.Crew[2].Who || got[0].Doing != domain.Stays {
 		t.Errorf("got %+v", got)
 	}
+	// Nor is a cube put down by who stays where they are.
+	after.Crew[2], after.Crew[20].Load = before.Crew[2], domain.Coal
+	if got := changed(before, after, 1); len(got) != 1 || got[0].Load == nil || *got[0].Load != domain.Coal {
+		t.Errorf("got %+v", got)
+	}
 	who := domain.Who{Name: "Anouk"}
 	if got := tell([]domain.Event{{Kind: domain.MoraleLow, Who: who}, {Kind: domain.DayBegan}}); *got[0].Who != who || got[0].Choice != nil || got[1].Who != nil {
 		t.Errorf("a morale tells whose: %+v", got)
@@ -744,21 +749,202 @@ func gestures(strokes []domain.Stroke) []domain.Gesture {
 	return out
 }
 
+// workshop is a world with a reserve and a printer made by those aboard, and the last second lived.
+func workshop(t *testing.T) (l *LivingWorld, printer domain.Thing, last int) {
+	t.Helper()
+	l = wake(t, &memory{}, start)
+	reserve := domain.Thing{Kind: domain.Reserve, At: domain.Cell{X: 30, Z: 21}}
+	printer = domain.Thing{Kind: domain.Printer, At: domain.Cell{X: 40, Z: 21}, Way: domain.Bow}
+	draft, err := l.Draft([]domain.Gesture{{Thing: &printer}, {Thing: &reserve}})
+	if err != nil || draft.Refusal != nil {
+		t.Fatalf("got %+v, %v", draft.Refusal, err)
+	}
+	if err := l.Decide(domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: draft.Target}); err != nil {
+		t.Fatal(err)
+	}
+	for last = 1; len(l.Copy().Printers) == 0; last++ {
+		if last > 1000 {
+			t.Fatal("the printer is not made")
+		}
+		l.Advance(after(last))
+	}
+	return l, printer, last - 1
+}
+
+// Joining the news to the welcome gives the printers, the stock and what robots carry as they are, from the recipe to the last cube.
+func TestThePagesFollowTheCubes(t *testing.T) {
+	l, printer, last := workshop(t)
+	welcome, news, stop := l.Follow()
+	defer stop()
+	if !reflect.DeepEqual(welcome.Stock, []SeenStock{{domain.IronOre, 32, 0, 0, 32}, {domain.Coal, 32, 0, 0, 32}, {domain.Steel, 0, 0, 0, 0}}) || !reflect.DeepEqual(welcome.Recipes, domain.Recipes) {
+		t.Fatalf("one there is none of is told too: %+v", welcome.Stock)
+	}
+	if want := []SeenPrinter{{At: printer.At, Inputs: make([]SeenPile, 4), Output: []domain.Material{}, State: domain.NoRecipe}}; !reflect.DeepEqual(welcome.Printers, want) {
+		t.Fatalf("a new printer: %+v", welcome.Printers)
+	}
+	printers, stock, people := welcome.Printers, welcome.Stock, map[domain.Who]SeenPerson{}
+	for _, p := range welcome.Crew {
+		people[p.Who] = p
+	}
+	orders := map[int]domain.Order{ // in seconds after the printer is there
+		20:  {Kind: domain.SetRecipe, By: "p@example.com", At: printer.At, Recipe: domain.SteelRecipe},
+		300: {Kind: domain.OrderWorks, By: "p@example.com", Target: domain.FirstDeck()},
+	}
+	quiet, carried, hidden, left, states := 0, 0, 0, 0, map[domain.Printing]int{}
+	for second := 1; len(printers) > 0; second++ {
+		if second > 2000 {
+			t.Fatalf("it is still there: %+v", printers)
+		}
+		if order, asked := orders[second]; asked {
+			if err := l.Decide(order); err != nil {
+				t.Fatal(err)
+			}
+		}
+		l.Advance(after(last + second))
+		got, world := <-news, l.Copy()
+		if got.Printers == nil || got.Gone == nil {
+			t.Fatal("the pages expect lists")
+		}
+		if len(got.Printers) == 0 && got.Stock == nil {
+			quiet++
+		}
+		printers = slices.DeleteFunc(slices.Clone(printers), func(p SeenPrinter) bool {
+			return slices.Contains(got.Gone, p.At) || slices.ContainsFunc(got.Printers, func(other SeenPrinter) bool { return other.At == p.At })
+		})
+		if printers = append(printers, got.Printers...); !reflect.DeepEqual(printers, seePrinters(world)) {
+			t.Fatalf("second %d: the page has %+v", second, printers)
+		}
+		if got.Stock != nil {
+			if slices.Equal(*got.Stock, stock) {
+				t.Fatalf("second %d: told, and the same", second)
+			}
+			stock = *got.Stock
+		}
+		if !slices.Equal(stock, seeStock(world)) {
+			t.Fatalf("second %d: the page has %+v", second, stock)
+		}
+		// The columns add up, also while a cube is made or carried: a cube of steel is one of each that is gone.
+		for i, s := range stock {
+			if s.Total != s.Stock+s.Printers+s.Robots || i < 2 && s.Total+stock[2].Total != 32 {
+				t.Fatalf("second %d: %+v", second, stock)
+			}
+		}
+		for _, p := range got.Crew {
+			people[p.Who] = p
+		}
+		for _, p := range seeCrew(world) {
+			mine := people[p.Who]
+			if mine.Walked, p.Walked = nil, nil; !reflect.DeepEqual(mine, p) {
+				t.Fatalf("second %d: the page has %+v, not %+v", second, mine, p)
+			}
+		}
+		robots := map[domain.Material]int{}
+		for _, p := range people {
+			if (p.Thing != nil) != (p.Site != nil && p.Doing != domain.Works && !works(world, p.Who)) || p.Thing != nil && p.Doing != domain.Walks && p.Doing != domain.Carries {
+				t.Fatalf("second %d: %+v", second, p)
+			}
+			if p.Load == nil {
+				continue
+			}
+			robots[*p.Load]++
+			carried++
+			if to := *p.Thing; to == domain.Reserve && *p.Load != domain.Steel && second < 300 || to == domain.Printer && *p.Load == domain.Steel {
+				t.Fatalf("second %d: %s goes to a %s", second, *p.Load, to)
+			}
+		}
+		for _, s := range stock {
+			if robots[s.Material] != s.Robots {
+				t.Fatalf("second %d: the page sees %v on robots, not %+v", second, robots, s)
+			}
+		}
+		if len(printers) == 0 {
+			break
+		}
+		p := printers[0]
+		states[p.State]++
+		if p.Held != (second >= 300) || (p.Left != nil) != (p.State == domain.Prints) || (p.Lacks != nil) != (p.State == domain.Lacks) {
+			t.Fatalf("second %d: %+v", second, p)
+		}
+		if p.Left == nil {
+			left = 0
+			continue
+		}
+		if now := *p.Left; now < 1 || now != left-1 && !(left <= 1 && (now == 30 || now == 31)) {
+			t.Fatalf("second %d: from %d s left to %d", second, left, now)
+		}
+		left = *p.Left
+		if piles := p.Inputs[0].Cubes + p.Inputs[1].Cubes; left < 30 && stock[0].Printers+stock[1].Printers == piles+2 {
+			hidden++ // the one being made
+		}
+	}
+	if quiet < 19 || carried < 20 || hidden < 100 || states[domain.Lacks] == 0 || states[domain.Leaves] == 0 || states[domain.Prints] < 200 {
+		t.Errorf("%d quiet, %d carried, %d being made, %v", quiet, carried, hidden, states)
+	}
+}
+
+// works tells whether someone is at a work, or on their way: its cell may be the one of a thing too.
+func works(w domain.World, who domain.Who) bool {
+	return slices.ContainsFunc(w.Crew, func(p domain.Person) bool { return p.Who == who && p.Task == domain.Works })
+}
+
+// A recipe is chosen for all, stays when nobody watches any more, and the last order wins.
+func TestAPlayerChoosesARecipe(t *testing.T) {
+	l, printer, last := workshop(t)
+	set := func(recipe domain.RecipeKind) domain.Order {
+		return domain.Order{Kind: domain.SetRecipe, By: "p@example.com", At: printer.At, Recipe: recipe}
+	}
+	recipe := func() domain.RecipeKind { return l.Copy().Printers[0].Recipe }
+	if err := l.Intervene(set(domain.SteelRecipe)); !errors.Is(err, ErrUnknownOrder) {
+		t.Errorf("it is not for the admins: %v", err)
+	}
+	for _, order := range []domain.Order{set(domain.SteelRecipe), set("")} {
+		if err := l.Decide(order); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if pass(l, last, 1, true); recipe() != "" {
+		t.Error("the last order wins")
+	}
+	if err := l.Decide(set(domain.SteelRecipe)); err != nil {
+		t.Fatal(err)
+	}
+	pass(l, last+1, 1, true)
+	pass(l, last+2, 200, false)
+	if l.Copy().Watched || recipe() != domain.SteelRecipe || l.Copy().Stock[2] == 0 {
+		t.Errorf("nobody watches, and it goes on: %+v", l.Copy().Printers[0])
+	}
+	events, _ := l.Journal(ctx, 1<<62, 1000, false)
+	var told []domain.EventKind
+	for _, e := range slices.Backward(events) {
+		if e.Recipe == nil {
+			continue
+		}
+		told = append(told, e.Kind)
+		if *e.At != printer.At || (e.By == "p@example.com") != (e.Why == domain.ByPlayer) {
+			t.Errorf("got %+v", e)
+		}
+	}
+	if !slices.Equal(told, []domain.EventKind{domain.RecipeSet, domain.RecipeDropped, domain.RecipeSet, domain.PrinterBegan}) {
+		t.Errorf("got %v", told)
+	}
+}
+
 // The journal says which recipe, what a printer lacks, and who goes to carry.
 func TestWhatIsToldOfThePrinters(t *testing.T) {
 	who := domain.Who{Robot: 7}
+	at := domain.Cell{X: 40, Z: 21}
 	told := tell([]domain.Event{
-		{Kind: domain.RecipeSet, Recipe: domain.SteelRecipe},
-		{Kind: domain.PrinterStopped, Why: domain.ByLack, Recipe: domain.SteelRecipe, Material: domain.Coal},
-		{Kind: domain.PrinterStopped, Why: domain.ByFull, Recipe: domain.SteelRecipe},
+		{Kind: domain.RecipeSet, At: at, Recipe: domain.SteelRecipe},
+		{Kind: domain.PrinterStopped, Why: domain.ByLack, At: at, Recipe: domain.SteelRecipe, Material: domain.Coal},
+		{Kind: domain.PrinterStopped, Why: domain.ByFull, At: at, Recipe: domain.SteelRecipe},
 		{Kind: domain.CarryingTaken, Who: who},
 	})
 	for i, e := range told[:3] {
-		if e.Recipe == nil || *e.Recipe != domain.SteelRecipe || (e.Material != nil) != (i == 1) || e.Who != nil {
+		if e.Recipe == nil || *e.Recipe != domain.SteelRecipe || e.At == nil || *e.At != at || (e.Material != nil) != (i == 1) || e.Who != nil {
 			t.Errorf("%d: %+v", i, e)
 		}
 	}
-	if *told[1].Material != domain.Coal || told[3].Recipe != nil || told[3].Who == nil || *told[3].Who != who {
+	if *told[1].Material != domain.Coal || told[3].Recipe != nil || told[3].At != nil || told[3].Who == nil || *told[3].Who != who {
 		t.Errorf("got %+v", told)
 	}
 }
