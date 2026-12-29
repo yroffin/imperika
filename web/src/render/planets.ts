@@ -1,30 +1,11 @@
-import { type BufferGeometry, type Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, ShaderMaterial } from 'three'
-import type { System } from '../api/contract'
+import { type BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, ShaderMaterial } from 'three'
+import type { KnownSystem } from '../api/contract'
 import { BODIES, type Drift, NUMBERS } from './drift'
-import type { Paint } from './shine'
 
 // The star and its planets (ADR 0023): squares facing the ark, in one draw call. The shader makes them round.
 
 /** The smallest radius shown, in pixels: from afar, they are as large as a bright star. */
 export const SMALLEST = 2.4
-
-/** How the clouds of each planet are: how many bands, how much they wave, and where they start. Nobody knows how the real
- * ones are. */
-const CLOUDS: Readonly<Record<System, readonly (readonly [letter: string, bands: number, waves: number, start: number])[]>> = {
-  hd110067: [
-    ['b', 9, 0.5, 1.3],
-    ['c', 14, 0.25, 4.1],
-    ['d', 5, 1.4, 7.7],
-    ['e', 7, 0.8, 2.9],
-    ['f', 4, 2.2, 5.2],
-    ['g', 11, 0.35, 9.4],
-  ],
-  hd136352: [
-    ['b', 6, 1.8, 3.3],
-    ['c', 17, 0.6, 6.1],
-    ['d', 3, 1.1, 8.2],
-  ],
-}
 
 const VERTEX = `
   attribute vec3 at;
@@ -114,8 +95,8 @@ const FRAGMENT = `
   }`
 
 /** What each body of a system looks like, on the numbers that move. */
-function dressed(system: System, numbers: InstancedInterleavedBuffer, paint: Paint): InstancedBufferGeometry {
-  const clouds = CLOUDS[system]
+function dressed({ color, planets }: Pick<KnownSystem, 'color' | 'planets'>, numbers: InstancedInterleavedBuffer): InstancedBufferGeometry {
+  const clouds = planets.map((planet) => planet.clouds)
   const geometry = new InstancedBufferGeometry()
   geometry.instanceCount = 1 + clouds.length
   // Seen from inside, by the ark: turned the other way, they would not be drawn.
@@ -123,44 +104,60 @@ function dressed(system: System, numbers: InstancedInterleavedBuffer, paint: Pai
   geometry.setAttribute('at', new InterleavedBufferAttribute(numbers, 3, 0))
     .setAttribute('light', new InterleavedBufferAttribute(numbers, 3, 3))
     .setAttribute('size', new InterleavedBufferAttribute(numbers, 2, 6))
-  const star = paint(`star-${system}`)
-  const each = (colours: Color[]) => new InstancedBufferAttribute(new Float32Array(colours.flatMap(({ r, g, b }) => [r, g, b])), 3)
-  return geometry.setAttribute('cloud', each([star, ...clouds.map(([letter]) => paint(`planet-${system}-${letter}`))]))
-    .setAttribute('band', each([star, ...clouds.map(([letter]) => paint(`planet-${system}-${letter}-band`))]))
-    .setAttribute('looks', new InstancedBufferAttribute(new Float32Array([0, 0, 0, ...clouds.flatMap(([, bands, waves, start]) => [bands, waves, start])]), 3))
+  const each = (colours: string[]) => new InstancedBufferAttribute(new Float32Array(colours.flatMap((colour) => new Color(colour).toArray())), 3)
+  return geometry.setAttribute('cloud', each([color, ...clouds.map((cloud) => cloud.color)]))
+    .setAttribute('band', each([color, ...clouds.map(({ band }) => band)]))
+    .setAttribute('looks', new InstancedBufferAttribute(new Float32Array([0, 0, 0, ...clouds.flatMap(({ bands, waves, start }) => [bands, waves, start])]), 3))
 }
 
 export class Planets {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>
   readonly #numbers: InstancedInterleavedBuffer
-  /** Made once for all the systems: going from one to the other makes nothing. */
-  readonly #dressed: Readonly<Record<System, InstancedBufferGeometry>>
+  #systems: readonly KnownSystem[] = []
+  /** What each of the systems looks like, made once for all of them: going from one to the other makes nothing. */
+  readonly #dressed = new Map<string, InstancedBufferGeometry>()
   readonly #smallest = { value: 0 }
   readonly #seen = { value: 1 }
 
-  constructor(paint: Paint) {
+  constructor() {
     this.#numbers = new InstancedInterleavedBuffer(new Float32Array(BODIES * NUMBERS), NUMBERS)
     this.#numbers.setUsage(DynamicDrawUsage)
-    this.#dressed = { hd110067: dressed('hd110067', this.#numbers, paint), hd136352: dressed('hd136352', this.#numbers, paint) }
-    this.mesh = new Mesh<BufferGeometry, ShaderMaterial>(this.#dressed.hd110067, new ShaderMaterial({
+    this.mesh = new Mesh<BufferGeometry, ShaderMaterial>(new InstancedBufferGeometry(), new ShaderMaterial({
       uniforms: { smallest: this.#smallest, seen: this.#seen }, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true,
     }))
+    this.mesh.visible = false // until the systems are known
     this.mesh.frustumCulled = false // they are all around
     this.mesh.renderOrder = 1 // in front of the stars, which are not in the depth
   }
 
+  /** Takes the systems of the server. They only change when it starts with another file: the same ones, sent again, make nothing. */
+  know(systems: readonly KnownSystem[]): void {
+    if (systems === this.#systems) return
+    const same = JSON.stringify(systems) === JSON.stringify(this.#systems)
+    this.#systems = systems
+    if (same) return
+    this.#undress()
+    for (const system of systems) this.#dressed.set(system.system, dressed(system, this.#numbers))
+  }
+
   /** Puts them where they are. A pixel is an angle, in radians. From 0 to 1, how much of them is seen. Called for each image: it allocates nothing. */
   show(drift: Drift, pixel: number, seen = 1): void {
-    this.mesh.visible = seen > 0
+    const geometry = drift.system === null ? undefined : this.#dressed.get(drift.system)
+    this.mesh.visible = seen > 0 && geometry !== undefined
     this.#seen.value = seen
-    if (drift.system) this.mesh.geometry = this.#dressed[drift.system]
+    if (geometry) this.mesh.geometry = geometry
     ;(this.#numbers.array as Float32Array).set(drift.shown)
     this.#numbers.needsUpdate = true
     this.#smallest.value = pixel * SMALLEST
   }
 
+  #undress(): void {
+    for (const geometry of this.#dressed.values()) geometry.dispose()
+    this.#dressed.clear()
+  }
+
   /** The looks of every system, those that are not shown too. */
   dispose(): void {
-    for (const geometry of Object.values(this.#dressed)) geometry.dispose()
+    this.#undress()
   }
 }

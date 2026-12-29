@@ -167,14 +167,14 @@ func (a API) intervene(w http.ResponseWriter, r *http.Request, me application.Me
 // DecisionRequest is the body of a decision of a player.
 type DecisionRequest struct {
 	Kind domain.OrderKind `json:"kind"`
-	// Planet is the one to go to, null to take the choice back.
-	Planet *domain.Planet `json:"planet"`
+	// Planet is the id of the one to go to, in the system the ark is in, null to take the choice back.
+	Planet *string `json:"planet"`
 	// Stop is the one of SeenCourse. Not used for a speed, the works, a recipe, a capsule nor a goal.
 	Stop int64 `json:"stop"`
 	// Speed is null for all but a speed.
 	Speed *domain.Speed `json:"speed"`
-	// System is null for all but a jump to prepare.
-	System *domain.System `json:"system"`
+	// System is the id of the one to jump to, null for all but a jump to prepare.
+	System *string `json:"system"`
 	// Target is the plan wanted, whole. It is null for all but the works.
 	Target *domain.Deck `json:"target"`
 	// Marks are all those wanted on it. Not used for the rest.
@@ -193,13 +193,14 @@ func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
 	}
 	order := domain.Order{Kind: body.Kind, By: me.Email, Stop: body.Stop}
 	if body.Planet != nil {
-		order.Planet = *body.Planet
+		now := a.World.Copy()
+		order.Planet = now.Lore.Planet(now.System, *body.Planet)
 	}
 	if body.Speed != nil {
 		order.Speed = *body.Speed
 	}
 	if body.System != nil {
-		order.System = *body.System
+		order.System = a.World.Lore().System(*body.System)
 	}
 	if body.Target != nil {
 		order.Target, order.Marks = *body.Target, body.Marks

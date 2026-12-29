@@ -162,7 +162,7 @@ func TestNobodyWalksThroughAnybody(t *testing.T) {
 // meeting is a passage of 16 by 4 cells.
 func meeting(crew ...Person) World {
 	deck := tiled("D..G")
-	return World{Lore: lore, Deck: deck, Target: deck, Crew: crew}
+	return World{Lore: lore, System: HD110067, Deck: deck, Target: deck, Crew: crew}
 }
 
 func walker(robot int, from Cell, to ...Cell) Person {
@@ -256,7 +256,7 @@ func TestWithNowhereToGoTheyStay(t *testing.T) {
 	apart := tiled("D#G")
 	single := tiled("DD")
 	for _, deck := range []Deck{apart, single} {
-		world := World{Lore: lore, Deck: deck, Target: deck, Crew: []Person{{Who: Who{Robot: 1}, Room: Dormitory, Left: 1}}}
+		world := World{Lore: lore, System: HD110067, Deck: deck, Target: deck, Crew: []Person{{Who: Who{Robot: 1}, Room: Dormitory, Left: 1}}}
 		world, told := live(world, 500, alone)
 		for _, e := range told {
 			if e.Kind == RoomChosen {

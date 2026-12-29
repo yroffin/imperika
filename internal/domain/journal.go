@@ -45,13 +45,14 @@ const (
 	StudyDropped   EventKind = "study_dropped"
 	GoalChosen     EventKind = "goal_chosen"
 	GoalDropped    EventKind = "goal_dropped"
-	// TechnologyStudied is for one known by its trials, and TechnologiesChanged for a server that starts with another file.
+	// TechnologyStudied is for one known by its trials, and the two others for a server that starts with another file.
 	TechnologyStudied   EventKind = "technology_studied"
 	TechnologiesChanged EventKind = "technologies_changed"
+	SystemsChanged      EventKind = "systems_changed"
 )
 
 // EventKinds lists them all.
-var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken, RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CarryingTaken, DepartureAsked, CapsuleStopped, CapsuleFreed, CapsuleBack, SearchAsked, SoftwareFound, StudySet, StudyDropped, GoalChosen, GoalDropped, TechnologyStudied, TechnologiesChanged}
+var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken, RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CarryingTaken, DepartureAsked, CapsuleStopped, CapsuleFreed, CapsuleBack, SearchAsked, SoftwareFound, StudySet, StudyDropped, GoalChosen, GoalDropped, TechnologyStudied, TechnologiesChanged, SystemsChanged}
 
 // Choice tells whether it is someone who chose what to do: so frequent that it has its own share of the journal (ADR 0014).
 func (k EventKind) Choice() bool { return k == RoomChosen || k == WorkTaken || k == CarryingTaken }
@@ -84,13 +85,13 @@ const (
 	ByRecall     Cause = "recall"    // a capsule was called back before the end
 	ByStudy      Cause = "study"     // the trials were enough
 	BySoftware   Cause = "software"  // one is still to be found before the study goes on
-	ByFile       Cause = "file"      // the one of the technologies has changed
+	ByFile       Cause = "file"      // the one of the technologies, or of the systems, has changed
 )
 
 // Causes lists them all.
 var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByPlayer, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany, ByWorks, ByPrinting, ByLack, ByFull, ByGathering, ByRecall, ByStudy, BySoftware, ByFile}
 
-// Event is one line of the journal. It is never changed. What the file of the technologies names is told by its id: a rank may change.
+// Event is one line of the journal. It is never changed. What the files name is told by its id: a rank may change.
 type Event struct {
 	// Seq numbers the events of the world, from 1, without gap.
 	Seq  int64     `json:"seq"`
@@ -103,9 +104,9 @@ type Event struct {
 	Who  Who   `json:"who"`
 	Room Place `json:"room"`
 	// Planet is the one left, reached, chosen or no longer chosen, to leave for, to search, or where a capsule was.
-	Planet Planet `json:"planet"`
+	Planet string `json:"planet"`
 	// System is the one of the planet, or the one to reach for a jump prepared or called off. Empty for the rest.
-	System System `json:"system"`
+	System string `json:"system"`
 	// Speed is the one chosen, for SpeedSet only.
 	Speed Speed `json:"speed"`
 	// Target is the plan ordered, whole, and Cells how many differ from the one before. For WorksOrdered only.
@@ -126,6 +127,6 @@ type Event struct {
 	// Technology is the one studied, chosen for a goal or dropped, or what a printer that studies tries. When it stopped for want of a
 	// software, it is the goal.
 	Technology string `json:"technology"`
-	// File is the new one, for TechnologiesChanged only: see Lore.File.
+	// File is the new one, for TechnologiesChanged and SystemsChanged only: see Lore.
 	File string `json:"file"`
 }

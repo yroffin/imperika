@@ -8,7 +8,7 @@ import (
 )
 
 // The image is built from what .dockerignore lets in: all that main.go needs must be there.
-func TestTheImageGetsTheTechnologies(t *testing.T) {
+func TestTheImageGetsTheFilesItNeeds(t *testing.T) {
 	ignored, err := os.ReadFile("../.dockerignore")
 	if err != nil {
 		t.Fatal(err)

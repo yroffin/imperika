@@ -45,7 +45,7 @@ func TestThePagesFollowTheCapsules(t *testing.T) {
 	welcome, news, stop := l.Follow()
 	defer stop()
 	seen, stock := welcome.Capsules, welcome.Stock
-	if len(seen) != 1 || seen[0].State != domain.Goes || *seen[0].Flight != 0 || *seen[0].Left != 240 || *seen[0].Planet != domain.PlanetB || *seen[0].Material != "copper_ore" || seen[0].Hold != 16 {
+	if len(seen) != 1 || seen[0].State != domain.Goes || *seen[0].Flight != 0 || *seen[0].Left != 240 || *seen[0].Planet != "b" || *seen[0].Material != "copper_ore" || seen[0].Hold != 16 {
 		t.Fatalf("a new one goes at once: %+v", seen)
 	}
 	stopped := domain.Order{Kind: domain.StopCapsule, By: "p@example.com", At: cradle}
@@ -185,8 +185,8 @@ func TestThePagesKnowThatTheArkWaits(t *testing.T) {
 		t.Errorf("there: %+v", c)
 	}
 	for l.seen().Course.Leaving == domain.NoCourse || l.seen().Course.Leaving == domain.TooSoon || l.seen().Course.Recall != 60 {
-		if l.Copy().Next == "" {
-			if err := l.Decide(domain.Order{Kind: domain.ChooseCourse, Planet: domain.PlanetD, Stop: l.Copy().Stop(), By: "p@example.com"}); err != nil {
+		if l.Copy().Next == 0 {
+			if err := l.Decide(domain.Order{Kind: domain.ChooseCourse, Planet: planetD, Stop: l.Copy().Stop(), By: "p@example.com"}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -194,11 +194,11 @@ func TestThePagesKnowThatTheArkWaits(t *testing.T) {
 			t.Fatalf("got %+v", l.seen().Course)
 		}
 	}
-	if err := l.Decide(domain.Order{Kind: domain.LeaveNow, Planet: domain.PlanetD, Stop: l.Copy().Stop(), By: "p@example.com"}); err != nil {
+	if err := l.Decide(domain.Order{Kind: domain.LeaveNow, Planet: planetD, Stop: l.Copy().Stop(), By: "p@example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	c := advance(1)
-	if c.Leaving != domain.Recalling || c.Wait == 0 || c.Wait != c.Recall || *c.Departs != c.Wait || *c.Next != domain.PlanetD {
+	if c.Leaving != domain.Recalling || c.Wait == 0 || c.Wait != c.Recall || *c.Departs != c.Wait || *c.Next != "d" {
 		t.Errorf("it waits: %+v", c)
 	}
 	if c = advance(c.Wait - 1); c.Leaving != domain.Recalling || c.Wait != 1 {
@@ -210,12 +210,12 @@ func TestThePagesKnowThatTheArkWaits(t *testing.T) {
 }
 
 func TestWhatIsToldOfTheCapsules(t *testing.T) {
-	told := tell(sample.Lore, []domain.Event{
-		{Kind: domain.CapsuleBack, At: cradle, Planet: domain.PlanetC, System: domain.HD110067, Material: "coal", Cubes: 16},
-		{Kind: domain.CapsuleBack, At: cradle, Planet: domain.PlanetC, System: domain.HD110067},
+	told := tell(sample.Lore, atlas, []domain.Event{
+		{Kind: domain.CapsuleBack, At: cradle, Planet: "c", System: "hd110067", Material: "coal", Cubes: 16},
+		{Kind: domain.CapsuleBack, At: cradle, Planet: "c", System: "hd110067"},
 		{Kind: domain.CapsuleStopped, At: cradle},
 		{Kind: domain.CapsuleFreed, At: cradle},
-		{Kind: domain.DepartureAsked, Planet: domain.PlanetC, System: domain.HD110067},
+		{Kind: domain.DepartureAsked, Planet: "c", System: "hd110067"},
 	})
 	for i, e := range told {
 		if (e.At != nil) != (i < 4) || e.At != nil && *e.At != cradle || (e.Cubes != nil) != (i < 2) || (e.Material != nil) != (i == 0) || (e.Planet != nil) != (i < 2 || i == 4) || (e.System != nil) != (e.Planet != nil) || e.Recipe != nil {

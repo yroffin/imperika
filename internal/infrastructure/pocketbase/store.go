@@ -77,13 +77,18 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 		saved.World = domain.GiveNeeds(saved.World)
 	}
 	if found < 5 {
-		saved.World = domain.Moor(saved.World)
+		first := domain.Site{System: s.Lore.System(oldSystem)}
+		from := s.Lore.Planet(first.System, "c")
+		if first.Planet = s.Lore.Planet(first.System, "b"); first.Planet < 1 || from < 1 {
+			return saved, false, missing(ofSystems, "planet", "b or c", "/voyage")
+		}
+		saved.World = domain.Moor(saved.World, first, from)
 	}
 	if found < 7 {
 		saved.World.Speed = domain.Cruise // the only one there was
 	}
 	if found < 8 {
-		saved.World.System = domain.HD110067 // the only one there was
+		saved.World.System = s.Lore.System(oldSystem)
 	}
 	if found < 11 {
 		saved.World.Deck.Things, saved.World.Target.Things = []domain.Thing{}, []domain.Thing{} // nobody could place any
@@ -150,8 +155,8 @@ func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event
 			line.Set("name", e.Who.Name)
 			line.Set("robot", e.Who.Robot)
 			line.Set("room", string(e.Room))
-			line.Set("planet", string(e.Planet))
-			line.Set("system", string(e.System))
+			line.Set("planet", e.Planet)
+			line.Set("system", e.System)
 			line.Set("speed", string(e.Speed))
 			line.Set("cells", e.Cells)
 			line.Set("recipe", e.Recipe)
@@ -216,11 +221,11 @@ func (s Store) Events(_ context.Context, before int64, limit int, withChoices bo
 		events[i] = domain.Event{Seq: int64(r.GetInt("seq")), Tick: int64(r.GetInt("tick")), Kind: domain.EventKind(r.GetString("kind")),
 			Why: domain.Cause(r.GetString("why")), By: r.GetString("author"),
 			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Place(r.GetString("room")),
-			Planet: domain.Planet(r.GetString("planet")), System: domain.System(r.GetString("system")), Speed: domain.Speed(r.GetString("speed")), Cells: r.GetInt("cells"),
+			Planet: r.GetString("planet"), System: r.GetString("system"), Speed: domain.Speed(r.GetString("speed")), Cells: r.GetInt("cells"),
 			Recipe: r.GetString("recipe"), Material: r.GetString("material"), Cubes: r.GetInt("cubes"),
 			Software: r.GetString("software"), Technology: r.GetString("technology"), File: r.GetString("file")}
 		if events[i].Planet != "" && events[i].System == "" {
-			events[i].System = domain.HD110067 // written when there was only one
+			events[i].System = oldSystem
 		}
 		if events[i].Kind.AboutThing() {
 			if err := r.UnmarshalJSONField("at", &events[i].At); err != nil {

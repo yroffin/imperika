@@ -206,7 +206,7 @@ func TestThePagesKnowThatASoftwareIsMissing(t *testing.T) {
 // The admins read the names of the file, or the id of what it no longer has.
 func TestWhatIsToldOfAStudy(t *testing.T) {
 	at := domain.Cell{X: 40, Z: 21}
-	told := tell(sample.Lore, []domain.Event{
+	told := tell(sample.Lore, atlas, []domain.Event{
 		{Kind: domain.GoalChosen, Why: domain.ByPlayer, By: "p@example.com", Technology: "hold"},
 		{Kind: domain.TechnologyStudied, Why: domain.ByStudy, Technology: "gone_since"},
 		{Kind: domain.PrinterStopped, Why: domain.BySoftware, At: at, Technology: "power_works"},

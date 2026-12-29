@@ -2,9 +2,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import type { Learned } from '../api/found'
 import { FAST, more, PLASTICS, TOOLS } from '../api/lore.test.data'
+import { systems } from '../api/systems.test.data'
 import { Found } from './Found'
 
-const page = (learned: Learned) => renderToStaticMarkup(<Found learned={learned} onClose={() => {}} />)
+const page = (learned: Learned) => renderToStaticMarkup(<Found learned={learned} systems={systems} onClose={() => {}} />)
 const [world = null] = more.searched
 
 it('tells the world, what can now be made, and the words left there', () => {

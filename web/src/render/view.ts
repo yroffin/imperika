@@ -1,8 +1,6 @@
 import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, InstancedMesh, LineSegments, Mesh, PerspectiveCamera, Points, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type WebGLRenderTarget } from 'three'
 import crewFile from './crew.glb?url'
-import skyOfHD110067 from './sky.bin?url'
-import skyOfHD136352 from './sky-hd136352.bin?url'
-import { type Cell, CELLS_PER_TILE, type Deck, type KnownMaterial, type Mark, type Planet, type Seen, type SeenCapsule, type SeenPerson, type SeenPrinter, type SeenSky, type System, type Thing, THING_WIDE } from '../api/contract'
+import { type Cell, CELLS_PER_TILE, type Deck, type KnownMaterial, type KnownSystem, type Mark, type Seen, type SeenCapsule, type SeenPerson, type SeenPrinter, type SeenSky, type Thing, THING_WIDE } from '../api/contract'
 import { berthAt, markOf, thingOf } from '../api/tools'
 import { insist } from '../retry'
 import { cellAt, stroked } from './aim'
@@ -16,7 +14,7 @@ import { Dust, goingOf } from './dust'
 import { Fade, FADES } from './fade'
 import { type Axis, awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameAbove, frameDeck, HALF, hold, orbit, type Pointer, slide, zoom } from './framing'
 import { hullGeometry } from './hull'
-import { glide, hides, lookAt, type Panel, type Scenery, shapeOf, SUN } from './look'
+import { glide, hides, lookAt, type Panel, type Scenery, shapeOf, SUN, type Target, TO_THE_SUN } from './look'
 import { MarksMesh } from './marks-mesh'
 import { themeColour } from './palette'
 import { bringPeople, type Clothed } from './people'
@@ -30,9 +28,15 @@ import { frontsOf, ThingsMesh } from './things-mesh'
 import { TreeScene, type TreeShown } from './tree'
 import { VigilMesh } from './vigil-mesh'
 
-/** The stars of each system. */
-const SKIES: Readonly<Record<System, string>> = { hd110067: skyOfHD110067, hd136352: skyOfHD136352 }
-const SYSTEMS = Object.keys(SKIES) as System[]
+/** Where the stars of each system are: a file by its id, made by assets/sky (ADR 0038). Only those of the systems seen are brought. */
+const SKIES = import.meta.glob<string>('./skies/*.bin', { query: '?url', import: 'default', eager: true })
+
+/** The stars of a system, null while they come, and how much of them is seen once there: they come gently, also when they are late. */
+interface Far {
+  readonly system: string
+  stars: Stars | null
+  come: number
+}
 
 /** Pixels the pointer may move and still be a click. */
 const STILL = 5
@@ -41,8 +45,6 @@ const REACH = 12
 
 const NONE: readonly Mark[] = []
 
-/** What the view turns to: a planet of the system, or the Sun. */
-export type Target = Planet | 'sun'
 /** The place of the Sun, where planets have theirs in the drift. */
 const THE_SUN = -1
 
@@ -79,14 +81,12 @@ export class View {
   readonly #scene = new Scene()
   readonly #camera = new PerspectiveCamera()
   readonly #sky = space()
-  /** The stars of the systems seen so far: null while they come. */
-  readonly #stars: Partial<Record<System, Stars | null>> = {}
-  /** How much of them is seen, once there: they come gently, also when they are late. */
-  readonly #come: Record<System, number> = { hd110067: 0, hd136352: 0 }
+  /** Those of the systems seen so far. */
+  readonly #stars: Far[] = []
   readonly #fading = new Fade()
   /** The system of the last image, null during a jump. */
-  #system: System | null = null
-  readonly #planets = new Planets(themeColour)
+  #system: string | null = null
+  readonly #planets = new Planets()
   readonly #drift = new Drift()
   readonly #deck: DeckMesh
   /** Those on the floors, and the one a tool is about to paint. */
@@ -195,17 +195,20 @@ export class View {
   }
 
   /** The stars of a system come after the deck too, once. Nobody is told when they are late: nothing is missing to play. */
-  async #bringStars(system: System): Promise<void> {
-    this.#stars[system] = null
+  async #bringStars(system: string): Promise<void> {
+    const far: Far = { system, stars: null, come: 0 }
+    this.#stars.push(far)
+    const file = SKIES[`./skies/${system}.bin`]
+    if (!file) return console.error(`There is no sky for ${system}: run node assets/sky/make.mjs`) // only while one adds a system: see make check
     const { signal } = this.#gone
-    const stars = await insist(() => bringSky(SKIES[system], themeColour, signal), console.error, signal)
+    const stars = await insist(() => bringSky(file, themeColour, signal), console.error, signal)
     if (!stars) return
     if (signal.aborted) {
       stars.geometry.dispose()
       return stars.material.dispose()
     }
     stars.visible = false // until it is known which system is shown
-    this.#stars[system] = stars
+    far.stars = stars
     this.#sky.around.add(stars)
   }
 
@@ -226,6 +229,11 @@ export class View {
     this.#things.show(this.#shownDeck, deck, printers, capsules)
     if (other) this.#things.again()
     this.#planned.show(deck, plan)
+  }
+
+  /** Takes how the stars and the planets of the systems look. Called for each image: the same ones cost nothing. */
+  know(systems: readonly KnownSystem[]): void {
+    this.#planets.know(systems)
   }
 
   /** Goes straight above the deck, seen whole beside the tools. */
@@ -346,31 +354,37 @@ export class View {
   }
 
   /** The stars of the system shown, and of the one the ark is about to jump to, brought during the preparation. */
-  #starsAs(system: System | null, next: System | null, ratio: number, seconds: number): void {
+  #starsAs(system: string | null, next: string | null, ratio: number, seconds: number): void {
     if (system !== this.#system) {
       // Nothing to look at any more, or something else.
       this.#system = system
       this.#turning = null
       this.#forget()
     }
-    if (system && this.#stars[system] === undefined) void this.#bringStars(system)
-    if (next && this.#stars[next] === undefined) void this.#bringStars(next)
-    for (const each of SYSTEMS) {
-      const stars = this.#stars[each]
+    if (system && !this.#brings(system)) void this.#bringStars(system)
+    if (next && !this.#brings(next)) void this.#bringStars(next)
+    for (const far of this.#stars) {
+      const { stars } = far
       if (!stars) continue
-      const shown = each === this.#fading.system && this.#fading.seen > 0
-      this.#come[each] = !shown ? 0 : this.#fading.placed ? 1 : Math.min(1, this.#come[each] + seconds / FADES)
+      const shown = far.system === this.#fading.system && this.#fading.seen > 0
+      far.come = !shown ? 0 : this.#fading.placed ? 1 : Math.min(1, far.come + seconds / FADES)
       const { ratio: pixels, seen } = stars.material.uniforms
       if (pixels) pixels.value = ratio
-      if (seen) seen.value = Math.min(this.#fading.seen, this.#come[each])
+      if (seen) seen.value = Math.min(this.#fading.seen, far.come)
       stars.visible = shown
     }
+  }
+
+  /** Whether the stars of a system are there, or come. */
+  #brings(system: string): boolean {
+    for (const far of this.#stars) if (far.system === system) return true
+    return false
   }
 
   /** Turns towards a planet or the Sun, with a part of the ship, out of the panels. Its name comes with it. The player turns the
    * camera again as soon as they move it. */
   look(target: Target, sky: SeenSky, panels: readonly Panel[]): void {
-    const body = target === 'sun' ? THE_SUN : sky.planets.findIndex((seen) => seen.planet === target) + 1
+    const body = target === TO_THE_SUN ? THE_SUN : sky.planets.findIndex((seen) => seen.planet === target) + 1
     const to = body !== 0 && lookAt({ way: this.#towards(body).toArray(), radius: this.#radius(body) }, this.#scenery(panels), this.#azimuthShown)
     if (!to) return
     this.#goTo(to)

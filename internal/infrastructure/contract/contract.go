@@ -24,8 +24,6 @@ var values = map[reflect.Type][]string{
 	reflect.TypeFor[domain.EventKind]():  words(domain.EventKinds),
 	reflect.TypeFor[domain.Cause]():      words(domain.Causes),
 	reflect.TypeFor[domain.Activity]():   words(domain.Activities),
-	reflect.TypeFor[domain.System]():     words(domain.Systems),
-	reflect.TypeFor[domain.Planet]():     words(domain.Planets),
 	reflect.TypeFor[domain.Speed]():      words(domain.Speeds),
 	reflect.TypeFor[domain.Throttle]():   words(domain.Throttles),
 	reflect.TypeFor[domain.Leaving]():    words(domain.Leavings),
@@ -72,6 +70,7 @@ func TypeScript() (string, error) {
 		fmt.Sprintf("\n/** The most marks on a deck, and their sizes in cells. */\nexport const MOST_MARKS = %d\nexport const ARROW_LONG = %d\nexport const ARROW_WIDE = %d\nexport const LANDING_WIDE = %d\nexport const SHORTEST_MARK = %d\n", domain.MostMarks, domain.ArrowLong, domain.ArrowWide, domain.LandingWide, domain.ShortestMark) +
 		fmt.Sprintf("\n/** The most things on a deck, and the cells each takes both ways. */\nexport const MOST_THINGS = %d\nexport const THING_WIDE = %d\n", domain.MostThings, domain.ThingWide) +
 		fmt.Sprintf("\n/** The most cubes at each input of a printer, and at its output. */\nexport const MOST_CUBES = %d\n", domain.MostCubes) +
+		fmt.Sprintf("\n/** The most planets of a system. */\nexport const MOST_PLANETS = %d\n", domain.MostPlanets) +
 		fmt.Sprintf("\n/** The cells of the landing pad of a capsule on each side of it. */\nexport const PAD_AROUND = %d\n", domain.PadAround) +
 		"\n/** What each sign of the rows of a deck means. */\nexport const SIGNS: Readonly<Record<string, Place>> = {\n" + signs + "}\n" +
 		strings.Join(w.out, ""), nil

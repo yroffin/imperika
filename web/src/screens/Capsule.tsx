@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
-import type { DecisionRequest, KnownLore, SeenCapsule, System } from '../api/contract'
+import type { DecisionRequest, KnownLore, KnownPlanet, SeenCapsule } from '../api/contract'
 import { t } from '../i18n'
 import { Matter } from './Matter'
 
 /** What a capsule does and brings, and whether it goes again: a choice shows once the server has it (ADR 0034). */
-export function Capsule({ capsule, lore, system, onClose, onRefused }: {
+export function Capsule({ capsule, lore, planet, onClose, onRefused }: {
   capsule: SeenCapsule
   lore: KnownLore | null
-  /** The one the ark is in, null during a jump. */
-  system: System | null
+  /** Where it goes or comes back from, undefined when it is there. */
+  planet: KnownPlanet | undefined
   onClose: () => void
   onRefused: () => void
 }) {
@@ -20,7 +20,7 @@ export function Capsule({ capsule, lore, system, onClose, onRefused }: {
     decide(kind, { at: capsule.at })
       .then(() => setFailed(false), (error: unknown) => (isRefused(error) ? onRefused() : setFailed(true)))
   }
-  const { planet, material, search } = capsule
+  const { material, search } = capsule
   return (
     <section ref={panel} className="panel sheet" tabIndex={-1} aria-label={t.capsule.title}>
       <header>
@@ -29,7 +29,7 @@ export function Capsule({ capsule, lore, system, onClose, onRefused }: {
       </header>
       <p className="figures">{t.capsule.state(capsule)}</p>
       <p className="quiet">{t.capsule.then(capsule)}</p>
-      {planet && system && <p><span className="matter"><span className="ball" style={{ background: `var(--color-planet-${system}-${planet})` }} />{t.planet(system, planet)}</span></p>}
+      {planet && <p><span className="matter"><span className="ball" style={{ background: planet.clouds.color }} />{planet.name}</span></p>}
       <h3>{t.capsule.brings}</h3>
       {material
         ? <ul className="cubes"><li><Matter lore={lore} of={material}><span className="figures">{t.capsule.cubes(capsule)}</span></Matter></li></ul>

@@ -85,7 +85,7 @@ func live(w World, ticks int, input func(int64) Input) (World, []Event) {
 	return w, events
 }
 
-// restarted is the story, with a stop of the server on the way: it starts again with another file.
+// restarted is the story, with a stop of the server on the way: it starts again with other files.
 func restarted(w World, ticks int, input func(int64) Input) (World, []Event) {
 	w, events := live(w, 18_000, input)
 	w.Lore = otherLore
@@ -133,7 +133,7 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 		in := inputs[e.Tick]
 		switch e.Kind {
 		case CourseChosen:
-			next = e.Planet
+			next = lore.Planet(lore.System(e.System), e.Planet)
 			in.Orders = append(in.Orders, Order{Kind: ChooseCourse, By: e.By, Planet: next, Stop: stop})
 		case CourseDropped:
 			in.Orders = append(in.Orders, Order{Kind: DropCourse, By: e.By, Stop: stop})
@@ -163,7 +163,7 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 		case SearchAsked:
 			in.Orders = append(in.Orders, Order{Kind: SearchWorld, By: e.By, At: e.At})
 		case JumpPrepared:
-			in.Orders = append(in.Orders, Order{Kind: PrepareJump, By: e.By, System: e.System, Stop: stop})
+			in.Orders = append(in.Orders, Order{Kind: PrepareJump, By: e.By, System: lore.System(e.System), Stop: stop})
 		case JumpCalledOff:
 			in.Orders = append(in.Orders, Order{Kind: CallOffJump, By: e.By, Stop: stop})
 		case JumpBegan:

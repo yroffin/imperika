@@ -20,6 +20,16 @@ import (
 	_ "github.com/yroffin/imperika/migrations"
 )
 
+// Ranks in the file of the tests.
+const (
+	first  domain.System = 1
+	second domain.System = 2
+
+	planetB domain.Planet = 1
+	planetD domain.Planet = 3
+	planetG domain.Planet = 6
+)
+
 var ctx = context.Background()
 
 func newApp(t *testing.T) core.App {
@@ -149,7 +159,7 @@ func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
 	kept.Crew, kept.Random = nil, old.Random // the lots drawn for the crew
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
-	old = domain.Moor(old)
+	old = domain.Moor(old, domain.Site{System: first, Planet: planetB}, 2)
 	if !reflect.DeepEqual(kept, old) {
 		t.Errorf("something was lost: %+v", kept)
 	}
@@ -178,7 +188,7 @@ func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
 	want.Deck, want.Target = domain.FirstDeck(), domain.FirstDeck()
 	want.Stock = sample.Lore.FirstStock()
 	want = domain.Equip(want)
-	if !found || !reflect.DeepEqual(saved.World, domain.Moor(domain.GiveNeeds(want))) {
+	if !found || !reflect.DeepEqual(saved.World, domain.Moor(domain.GiveNeeds(want), domain.Site{System: first, Planet: planetB}, 2)) {
 		t.Errorf("only the deck, the needs and the voyage must change: %+v", saved.World)
 	}
 	walking := 0
@@ -227,7 +237,7 @@ func TestAWorldWithoutNeedsGetsThem(t *testing.T) {
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	saved.World.Random = old.Random // the lots drawn for the needs
-	if !reflect.DeepEqual(saved.World, domain.Moor(old)) {
+	if !reflect.DeepEqual(saved.World, domain.Moor(old, domain.Site{System: first, Planet: planetB}, 2)) {
 		t.Error("something was lost")
 	}
 }
@@ -247,14 +257,14 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 	saved, found, err := store.Load(ctx)
 	must(t, err)
 	world := saved.World
-	if !found || world.UnderWay() || world.Voyage.To != domain.PlanetB || world.Voyage.Arrives != world.Tick {
+	if !found || world.UnderWay() || world.Voyage.To != planetB || world.Voyage.Arrives != world.Tick {
 		t.Errorf("it must be beside planet b, just arrived: %+v", world.Voyage)
 	}
 	old := older(t, worldFormat4)
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	kept := world
-	kept.Voyage, kept.Speed, kept.System = domain.Voyage{}, "", ""
+	kept.Voyage, kept.Speed, kept.System = domain.Voyage{}, "", 0
 	if !reflect.DeepEqual(kept, old) {
 		t.Error("something was lost")
 	}
@@ -272,7 +282,7 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 		must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told))
 		events, err := store.Events(ctx, math.MaxInt64, 100, true)
 		must(t, err)
-		if !reflect.DeepEqual(events, latestFirst(told)) || !slices.ContainsFunc(events, func(e domain.Event) bool { return e.Planet == domain.PlanetB }) {
+		if !reflect.DeepEqual(events, latestFirst(told)) || !slices.ContainsFunc(events, func(e domain.Event) bool { return e.Planet == "b" }) {
 			t.Errorf("got %+v", events)
 		}
 	}
@@ -298,19 +308,19 @@ func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
 	old := older(t, worldFormat5)
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
-	old.Speed, old.System = domain.Cruise, domain.HD110067
-	if !found || saved.World.Next != "" || !saved.World.UnderWay() || !reflect.DeepEqual(saved.World, old) {
-		t.Errorf("it goes on with its voyage, with no choice made: %q, %+v", saved.World.Next, saved.World.Voyage)
+	old.Speed, old.System = domain.Cruise, first
+	if !found || saved.World.Next != 0 || !saved.World.UnderWay() || !reflect.DeepEqual(saved.World, old) {
+		t.Errorf("it goes on with its voyage, with no choice made: %d, %+v", saved.World.Next, saved.World.Voyage)
 	}
 
 	// A choice is found again after a stop, and so is its event.
 	chosen, told := domain.Step(saved.World, domain.Input{Orders: []domain.Order{
-		{Kind: domain.ChooseCourse, By: "p@example.com", Planet: domain.PlanetD, Stop: saved.World.Stop()}}})
+		{Kind: domain.ChooseCourse, By: "p@example.com", Planet: planetD, Stop: saved.World.Stop()}}})
 	must(t, store.Save(ctx, domain.Saved{World: chosen, At: saved.At}, told))
 	again, _, err := store.Load(ctx)
 	must(t, err)
-	if again.World.Next != domain.PlanetD || !reflect.DeepEqual(again.World, chosen) {
-		t.Errorf("saved again, it differs: %q", again.World.Next)
+	if again.World.Next != planetD || !reflect.DeepEqual(again.World, chosen) {
+		t.Errorf("saved again, it differs: %d", again.World.Next)
 	}
 	events, err := store.Events(ctx, math.MaxInt64, 100, true)
 	must(t, err)
@@ -337,8 +347,8 @@ func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
 	due := old.Voyage.Arrives
-	old.Speed, old.System = domain.Cruise, domain.HD110067
-	if !found || !reflect.DeepEqual(saved.World, old) || old.Next != domain.PlanetD {
+	old.Speed, old.System = domain.Cruise, first
+	if !found || !reflect.DeepEqual(saved.World, old) || old.Next != planetD {
 		t.Errorf("nothing else may change: %q, %+v", saved.World.Speed, saved.World.Voyage)
 	}
 	world := saved.World
@@ -381,20 +391,20 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 	old := older(t, worldFormat7)
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), sample.Lore.FirstStock()
 	old = domain.Equip(old)
-	old.System = domain.HD110067
+	old.System = first
 	if !found || !reflect.DeepEqual(saved.World, old) {
-		t.Errorf("nothing else may change: %q, %+v", saved.World.System, saved.World.Voyage)
+		t.Errorf("nothing else may change: %d, %+v", saved.World.System, saved.World.Voyage)
 	}
 	world, told := saved.World, []domain.Event(nil)
 	for world.UnderWay() {
 		world, told = domain.Step(world, domain.Input{})
 	}
-	if world.Tick != old.Voyage.Arrives || world.Next != domain.PlanetG || world.Speed != domain.Slow {
-		t.Errorf("its voyage goes on: %d, %q, %q", world.Tick, world.Next, world.Speed)
+	if world.Tick != old.Voyage.Arrives || world.Next != planetG || world.Speed != domain.Slow {
+		t.Errorf("its voyage goes on: %d, %d, %q", world.Tick, world.Next, world.Speed)
 	}
 
 	// It may jump at once, and a jump is found again after a stop, with its events.
-	leaps, asked := domain.Step(world, domain.Input{Orders: []domain.Order{{Kind: domain.PrepareJump, By: "p@example.com", System: domain.HD136352, Stop: world.Stop()}}})
+	leaps, asked := domain.Step(world, domain.Input{Orders: []domain.Order{{Kind: domain.PrepareJump, By: "p@example.com", System: second, Stop: world.Stop()}}})
 	must(t, store.Save(ctx, domain.Saved{World: leaps, At: saved.At}, asked))
 	again, _, err := store.Load(ctx)
 	must(t, err)
@@ -408,7 +418,7 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 	must(t, err)
 
 	// Both systems have a planet b: the journal tells which. A line without a system is older than the second one.
-	other := domain.Event{Seq: told[len(told)-1].Seq + 1, Kind: domain.ArkLeft, Why: domain.ByTime, Planet: domain.PlanetB, System: domain.HD136352}
+	other := domain.Event{Seq: told[len(told)-1].Seq + 1, Kind: domain.ArkLeft, Why: domain.ByTime, Planet: "b", System: "hd136352"}
 	told = append(told, other)
 	must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told))
 	events, err := store.Events(ctx, math.MaxInt64, 100, true)
@@ -421,7 +431,7 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 	events, err = store.Events(ctx, math.MaxInt64, 100, true)
 	must(t, err)
 	for _, e := range events {
-		if want := map[bool]domain.System{true: domain.HD110067}[e.Planet != ""]; e.System != want {
+		if want := map[bool]string{true: "hd110067"}[e.Planet != ""]; e.System != want {
 			t.Errorf("%+v", e)
 		}
 	}
@@ -690,7 +700,7 @@ func TestAWorldWithoutSoftwareHasTheOneForSteel(t *testing.T) {
 		t.Fatal("the saved world must have a printer at work, a capsule away, a cube on a robot, and no software")
 	}
 	want := old
-	want.Known, want.Had, want.File = technologies("steel"), []domain.Material{sample.Lore.Material("iron_ore"), sample.Lore.Material("coal")}, sample.Lore.File
+	want.Known, want.Had, want.File, want.SystemsFile = technologies("steel"), []domain.Material{sample.Lore.Material("iron_ore"), sample.Lore.Material("coal")}, sample.Lore.File, sample.Lore.SystemsFile
 	want.Capsules = slices.Clone(old.Capsules)
 	for i := range want.Capsules {
 		if c := &want.Capsules[i]; c.Away() {
@@ -724,7 +734,7 @@ func TestAWorldWithoutSoftwareHasTheOneForSteel(t *testing.T) {
 	live(func() bool { return world.Stock[steel] > old.Stock[steel]+2 })
 
 	order := func(kind domain.OrderKind) domain.Order {
-		return domain.Order{Kind: kind, By: "p@example.com", Stop: world.Stop(), Planet: domain.PlanetD, At: world.Capsules[0].At}
+		return domain.Order{Kind: kind, By: "p@example.com", Stop: world.Stop(), Planet: planetD, At: world.Capsules[0].At}
 	}
 	live(func() bool { return world.UnderWay() }, order(domain.ChooseCourse))
 	live(func() bool { return !world.UnderWay() && world.Capsules[0].Cubes == 0 })
@@ -749,7 +759,7 @@ func TestAWorldWithoutSoftwareHasTheOneForSteel(t *testing.T) {
 		t.Error("the journal differs")
 	}
 	last := events[slices.IndexFunc(events, func(e domain.Event) bool { return e.Kind == domain.SoftwareFound })]
-	if last.Software != "plastic" || last.By != "p@example.com" || last.Planet != domain.PlanetD || last.At != old.Capsules[0].At {
+	if last.Software != "plastic" || last.By != "p@example.com" || last.Planet != "d" || last.At != old.Capsules[0].At {
 		t.Errorf("got %+v", last)
 	}
 }
@@ -934,6 +944,143 @@ func TestAFileWithoutWhatTheWorldHasIsRefused(t *testing.T) {
 	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, []domain.Event{{Seq: 1_000_000, Kind: domain.TechnologyStudied, Why: domain.ByStudy, Technology: "gone_since"}}))
 	if events, err := store.Events(ctx, math.MaxInt64, 1, true); err != nil || events[0].Technology != "gone_since" {
 		t.Errorf("got %+v, %v", events, err)
+	}
+}
+
+// sailing is a world that uses its systems in every way: another planet beside, before, to reach and chosen, a jump, and a capsule away.
+func sailing(t *testing.T) domain.World {
+	t.Helper()
+	world, _ := learning(t)
+	world.System = second
+	world.Voyage = domain.Voyage{From: planetD, To: planetB, Left: world.Tick, Arrives: world.Tick + domain.Crossing}
+	world.Before = domain.Voyage{From: planetB, To: planetD}
+	world.Next = planetD
+	world.Jump = domain.Jump{To: first, Leaves: world.Tick + 10, Arrives: world.Tick + 20}
+	world.Capsules = []domain.CapsuleAt{{At: domain.Cell{X: 1, Z: 2}}, {At: domain.Cell{X: 3, Z: 4}, To: planetB, Of: sample.Lore.Material("iron_ore"), Way: 60, Hold: 16, Turns: world.Tick + 1}}
+	return world
+}
+
+// changedSystems gives the systems of the tests, changed, with the technologies of the tests: their worlds must still be there.
+func changedSystems(t *testing.T, change func(file string) string) *domain.Lore {
+	t.Helper()
+	source := change(string(sample.Systems))
+	if source == string(sample.Systems) {
+		t.Fatal("nothing changed")
+	}
+	return sample.ReadBoth(sample.File, []byte(source))
+}
+
+// The ids of the systems and of the planets are saved, not their ranks: a system and a planet may come before them.
+func TestTheOrderOfTheSystemsMayChange(t *testing.T) {
+	store := newStore(t)
+	world := sailing(t)
+	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, nil))
+	state, err := only(store.App, "world")
+	must(t, err)
+	for _, part := range []string{`"system":"hd136352"`, `"next":"d"`, `"systemsFile":"`} {
+		if !strings.Contains(state.GetString("state"), part) {
+			t.Errorf("no %s in the world saved", part)
+		}
+	}
+	store.Lore = changedSystems(t, func(file string) string {
+		head, all, _ := strings.Cut(file, "systems:\n")
+		one, two, _ := strings.Cut(all, "  - id: hd136352\n")
+		two = strings.Replace(two, "    planets:\n", "    planets:\n      - { id: a, holds: [coal] }\n", 1)
+		return head + "systems:\n  - id: hd136352\n" + two + "\n" + one
+	})
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	got := again.World
+	if got.System != 1 || got.Jump.To != 2 || got.Voyage.From != 4 || got.Voyage.To != 2 || got.Before.From != 2 || got.Before.To != 4 || got.Next != 4 || got.Capsules[0].To != 0 || got.Capsules[1].To != 2 {
+		t.Errorf("system %d, jump %+v, voyage %+v after %+v, then %d, capsules %+v", got.System, got.Jump, got.Voyage, got.Before, got.Next, got.Capsules)
+	}
+	if got.Voyage.Left != world.Voyage.Left || got.Voyage.Arrives != world.Voyage.Arrives || !reflect.DeepEqual(got.Capsules[1].Of, store.Lore.Material("iron_ore")) {
+		t.Errorf("the voyage and the trip keep their ticks and what they are for: %+v, %+v", got.Voyage, got.Capsules[1])
+	}
+}
+
+// A file without a system or a planet that the world still uses is refused, whatever it uses it for.
+func TestSystemsWithoutWhatTheWorldUsesAreRefused(t *testing.T) {
+	store := newStore(t)
+	home := sailing(t)
+	home.System, home.Jump = first, domain.Jump{} // where no software is on b, c, e and f
+	home.Voyage.From, home.Voyage.To, home.Before.From, home.Before.To, home.Next = planetB, planetB, planetB, planetB, 0
+	home.Capsules = slices.Clone(home.Capsules)
+	home.Capsules[1].To = planetB
+	const planetE = domain.Planet(4)
+	without := func(id string) *domain.Lore {
+		return changedSystems(t, func(file string) string {
+			return strings.Replace(file, "      - id: "+id+"\n", "      - id: gone\n", 1)
+		})
+	}
+	jumps := home
+	jumps.Jump = domain.Jump{To: second, Leaves: home.Tick + 1, Arrives: home.Tick + 2}
+	// The software of the second system is in the technologies: they go with it.
+	technologies := string(sample.File)
+	for _, planet := range []string{"c", "d"} {
+		technologies = strings.Replace(technologies, "{ system: hd136352, planet: "+planet+" }", "{ system: hd110067, planet: "+map[string]string{"c": "b", "d": "c"}[planet]+" }", 1)
+	}
+	renamed := sample.ReadBoth([]byte(technologies), []byte(strings.Replace(string(sample.Systems), "id: hd136352", "id: other", 1)))
+	there := jumps
+	there.System, there.Jump = second, domain.Jump{}
+	for name, c := range map[string]struct {
+		change func(*domain.World)
+		lore   *domain.Lore
+		says   []string
+	}{
+		"beside, or on the way to": {func(w *domain.World) { w.Voyage.To = planetE }, without("e"), []string{`no planet "e"`, "at /voyage/to"}},
+		"where it comes from":      {func(w *domain.World) { w.Voyage.From = planetE }, without("e"), []string{`no planet "e"`, "at /voyage/from"}},
+		"the voyage before":        {func(w *domain.World) { w.Before.From = planetE }, without("e"), []string{`no planet "e"`, "at /before/from"}},
+		"where that one went":      {func(w *domain.World) { w.Before.To = planetE }, without("e"), []string{`no planet "e"`, "at /before/to"}},
+		"the course chosen":        {func(w *domain.World) { w.Next = planetE }, without("e"), []string{`no planet "e"`, "at /next"}},
+		"the trip of a capsule":    {func(w *domain.World) { w.Capsules[1].To = planetE }, without("e"), []string{`no planet "e"`, "at /capsules/1/to"}},
+		"the system of a jump":     {func(w *domain.World) { *w = jumps }, renamed, []string{`no system "hd136352"`, "at /jump/to"}},
+		"the system the ark is in": {func(w *domain.World) { *w = there }, renamed, []string{`no system "hd136352"`, "at /system"}},
+	} {
+		world := home
+		world.Capsules = slices.Clone(home.Capsules)
+		c.change(&world)
+		store.Lore = sample.Lore
+		must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, nil))
+		if _, _, err := store.Load(ctx); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		store.Lore = c.lore
+		_, _, err := store.Load(ctx)
+		for _, part := range append(c.says, "the file of the systems") {
+			if err == nil || !strings.Contains(err.Error(), part) {
+				t.Errorf("%s: %v, without %q", name, err, part)
+			}
+		}
+	}
+	// A planet that nothing uses may go, and the journal keeps its id.
+	store.Lore = sample.Lore
+	must(t, store.Save(ctx, domain.Saved{World: home, At: time.Now()}, []domain.Event{{Seq: 1_000_000, Kind: domain.ArkLeft, Why: domain.ByTime, Planet: "e", System: "hd110067"}, {Seq: 1_000_001, Kind: domain.SystemsChanged, Why: domain.ByFile, File: "0123456789ab"}}))
+	store.Lore = without("e")
+	if _, _, err := store.Load(ctx); err != nil {
+		t.Error(err)
+	}
+	if events, err := store.Events(ctx, math.MaxInt64, 2, true); err != nil || events[1].Planet != "e" || events[0].Kind != domain.SystemsChanged || events[0].File != "0123456789ab" {
+		t.Errorf("got %+v, %v", events, err)
+	}
+}
+
+// A world saved before the systems does not tell where it is: it was in the first one there ever was, whatever comes first in the file.
+func TestAnOldWorldIsWhereItWas(t *testing.T) {
+	store := newStore(t)
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 1)
+	record.Set("reached", time.Date(2026, 12, 28, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat1)
+	must(t, store.App.Save(record))
+	store.Lore = changedSystems(t, func(file string) string {
+		return strings.Replace(file, "systems:\n", "systems:\n  - { id: newer, planets: [{ id: x, holds: [coal] }, { id: y, holds: [coal] }] }\n", 1)
+	})
+	saved, _, err := store.Load(ctx)
+	must(t, err)
+	if w := saved.World; w.System != 2 || w.Voyage.To != planetB || w.Voyage.From != 2 || w.Lore.Systems[w.System].ID != "hd110067" {
+		t.Errorf("system %d, %+v", w.System, w.Voyage)
 	}
 }
 

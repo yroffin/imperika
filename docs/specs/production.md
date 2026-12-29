@@ -1,19 +1,21 @@
 # Spec: Production
 
-## The file
+## The files
 
-- All that the ark can make and learn is in one file, `config/technologies.yaml`: the materials, the recipes, the technologies and what each builds on, with their French names and descriptions, the colours of the cubes, the durations and the numbers of trials. This spec tells the rules, and what the file of the game gives today.
-- Another name, duration or link, one more material, recipe or technology, is only a change of the file. What each planet holds is not in it.
-- The file is in the binary. `TECHNOLOGIES_FILE` names another one to read instead. It is read once, when the server starts. The sandbox lives by the same one.
-- A file with a mistake stops the start, and tells which, with its line:
+- All that the ark can make and learn is in the file of the technologies, `config/technologies.yaml`: the materials, the recipes, the technologies and what each builds on, with their French names and descriptions, the colours of the cubes, the durations and the numbers of trials. This spec tells the rules, and what the file of the game gives today.
+- Another name, duration or link, one more material, recipe or technology, is only a change of the file.
+- What each planet holds is in the file of the systems, `config/systems.yaml` (`simulation.md`), by the ids of the materials. On which world each software was left is in the one of the technologies.
+- Both are in the binary. `TECHNOLOGIES_FILE` and `SYSTEMS_FILE` name others to read instead. They are read once, when the server starts. The sandbox lives by the same ones.
+- `version`, at the top of each, is the shape of the file, not its content: it only grows when a field changes its meaning or goes away. The server reads version 1 of both, and refuses any other, telling the one it reads.
+- A file of the technologies with a mistake stops the start, and tells which, with its line. `simulation.md` tells those of the file of the systems. Refused:
   - an unknown field, a colour that is not one, an id twice or not known, no name;
   - a loop in the graph, with the technologies in it;
   - a recipe or a trial that takes nothing, or more than four cubes; a time or a number under 1, or a way of the capsules over 60 minutes;
   - a recipe that no technology gives, or that two do;
   - a study that needs a material which can be neither gathered nor made once all that it builds on is known;
-  - a world that is not there, or with two software; a material held by a planet that is not in the file, or is not raw.
+  - a software on a world that is not in the file of the systems, or two on the same.
 - So does a file without an id that the saved world still uses, wherever it is.
-- When a server starts with another file than the one before, the journal notes it. What the ark knows and the trials made stay. What the file says is known from the start is known at once, trials that reach a number made smaller are enough at the next tick of the study, and a cube being made is ended by its recipe in the new file. A printer whose recipe is given by something the ark does not know has none any more, and a goal that is no longer to be studied is dropped.
+- When a server starts with another file of the technologies than the one before, the journal notes it. A comment changed is enough: the file is known by its digest, not by a number. What the ark knows and the trials made stay. What the file says is known from the start is known at once, trials that reach a number made smaller are enough at the next tick of the study, and a cube being made is ended by its recipe in the new file. A printer whose recipe is given by something the ark does not know has none any more, and a goal that is no longer to be studied is dropped.
 
 ## Stock
 
@@ -104,7 +106,7 @@
 
 ## Capsules
 
-- Each planet holds two materials, which never run out. They are invented, as the looks of the planets are:
+- Each planet holds one or two raw materials, which never run out. They are invented, as the looks of the planets are. The file of the game gives two to each:
 
 | Planet | HD 110067 | HD 136352 |
 |---|---|---|
@@ -118,7 +120,7 @@
 - A capsule goes alone to the planet beside the ark, with nobody in it, and brings cubes of one material back to its cradle. The ark never lands.
 - It can be used once its 16 cells are there, and as long as the target has it.
 - A trip lasts 4 hours aboard, 4 minutes of real time: 1 hour to go, 2 to load 16 cubes one after the other, 1 to come back. Technologies change its way and its cubes. Loading always takes 2 hours.
-- Of the two materials, it brings the one the ark has the least of in all when it leaves. When they are equal, it is the first in this order: iron ore, coal, copper ore, ice, lithium. The cubes it has are aboard once it is back, not before.
+- Of what the planet holds, it brings the one the ark has the least of in all when it leaves. When they are equal, it is the first in the file of the technologies: iron ore, coal, copper ore, ice, lithium. The cubes it has are aboard once it is back, not before.
 - It goes by itself as soon as it is on its cradle, empty, and beside a planet, if it is back before the ark is due to leave. It never goes during a voyage, from the order of a jump to its arrival, nor while the ark waits
   to leave at once. It goes on without players, under the Vigil, and in the ticks caught up.
 - Back, it is emptied by the robots, then goes again.
@@ -146,7 +148,7 @@
 - A printer that begins, for its first cube or trial after its recipe or what it studies has changed, or after it stopped; and that stopped, an hour aboard after its last one, with the reason: the material it lacks, its output is full, or a software is to be found first. For one that studies, with the technology. Each is told once, and not for a shorter wait. One that only waits for a goal, or for the last trials of others, is not told.
 - A goal chosen or taken back, with the technology and the player.
 - A technology studied, once known.
-- A server that starts with another file of the technologies, with the first 12 signs of its SHA-256.
+- A server that starts with another file of the technologies, or of the systems, with the first 12 signs of its SHA-256.
 - A robot that goes to carry, when it was doing something else: not each cube.
 - A capsule stopped or let go, with the capsule and the player.
 - A capsule that is back, with the planet, the material and how many cubes, none if it turned back too soon. The cause tells whether it was called back before the end. Its departure is not told.

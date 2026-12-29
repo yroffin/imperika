@@ -66,36 +66,36 @@ func TestARecipeNeedsItsSoftware(t *testing.T) {
 func TestTheForgottenWorlds(t *testing.T) {
 	want := map[System]map[Planet]string{HD110067: {PlanetD: "plastic", PlanetG: "motor"}, HD136352: {PlanetC: "battery", PlanetD: "drill"}}
 	for _, system := range Systems {
-		for _, p := range system.Planets() {
+		for _, p := range lore.Planets(system) {
 			software := want[system][p]
 			left := lore.Left(Site{system, p})
 			if lore.Technologies[left].ID != software {
-				t.Errorf("%s %s", system, p)
+				t.Errorf("%d %d", system, p)
 			}
 			// Searched from the first ask to the software, by a capsule that comes back after a trip as long as any.
 			world := besideForgotten(t, aCapsule)
 			world.System, world.Voyage.To = system, p
 			world, told := Step(world, Input{Orders: []Order{searchOrder(aCapsule)}})
 			if (len(only(told, SearchAsked)) == 1) != (software != "") {
-				t.Errorf("%s %s: %+v", system, p, told)
+				t.Errorf("%d %d: %+v", system, p, told)
 			}
 			if software == "" {
 				if world.Searching(world.Capsules[0]) != NothingToSearch || world.Capsules[0].Searches() {
-					t.Errorf("%s %s: %+v", system, p, world.Capsules)
+					t.Errorf("%d %d: %+v", system, p, world.Capsules)
 				}
 				continue
 			}
 			start := world.Tick
 			world, told = lived(t, world, 300, func(w World) bool { return w.Knows(left) })
 			found := only(told, SoftwareFound)
-			if len(found) != 1 || !reflect.DeepEqual(found[0], Event{Seq: found[0].Seq, Tick: start + firstTrip, Kind: SoftwareFound, Why: ByPlayer, By: player, At: aCapsule.At, Planet: p, System: system, Software: software}) {
-				t.Errorf("%s %s: %+v", system, p, found)
+			if len(found) != 1 || !reflect.DeepEqual(found[0], Event{Seq: found[0].Seq, Tick: start + firstTrip, Kind: SoftwareFound, Why: ByPlayer, By: player, At: aCapsule.At, Planet: planetID(system, p), System: systemID(system), Software: software}) {
+				t.Errorf("%d %d: %+v", system, p, found)
 			}
 			if searched, others := world.Searched(); !reflect.DeepEqual(searched, []ForgottenWorld{{Site{system, p}, left}}) || others != 3 {
-				t.Errorf("%s %s: %+v, %d", system, p, searched, others)
+				t.Errorf("%d %d: %+v, %d", system, p, searched, others)
 			}
 			if world.Searching(world.Capsules[0]) != SearchDone {
-				t.Errorf("%s %s: it may be searched again", system, p)
+				t.Errorf("%d %d: it may be searched again", system, p)
 			}
 		}
 	}
@@ -104,7 +104,7 @@ func TestTheForgottenWorlds(t *testing.T) {
 func TestASearch(t *testing.T) {
 	world := besideForgotten(t, aCapsule)
 	world, told := Step(world, Input{Orders: []Order{searchOrder(aCapsule), searchOrder(aCapsule)}})
-	if asked := only(told, SearchAsked); len(asked) != 1 || asked[0].By != player || asked[0].Why != ByPlayer || asked[0].Planet != PlanetD || asked[0].At != aCapsule.At {
+	if asked := only(told, SearchAsked); len(asked) != 1 || asked[0].By != player || asked[0].Why != ByPlayer || asked[0].Planet != "d" || asked[0].At != aCapsule.At {
 		t.Fatalf("got %+v", told)
 	}
 	start, states, stock := world.Capsules[0].Left, map[Gathering]int{}, slices.Clone(world.Stock)

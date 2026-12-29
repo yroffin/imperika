@@ -17,10 +17,10 @@ type Seen struct {
 	// Watched is true while a player looks.
 	Watched bool `json:"watched"`
 	// System is the one the ark is in, and Voyage where it is there. Both are null during a jump: it is in none.
-	System *domain.System `json:"system"`
-	Voyage *SeenVoyage    `json:"voyage"`
-	Course SeenCourse     `json:"course"`
-	Jump   SeenJump       `json:"jump"`
+	System *string     `json:"system"`
+	Voyage *SeenVoyage `json:"voyage"`
+	Course SeenCourse  `json:"course"`
+	Jump   SeenJump    `json:"jump"`
 	// Works is null when the deck is its target.
 	Works *SeenWorks `json:"works"`
 }
@@ -37,9 +37,9 @@ type SeenCourse struct {
 	// Stop goes back with an order: the one it is for.
 	Stop int64 `json:"stop"`
 	// Next is the planet chosen, null when none is.
-	Next *domain.Planet `json:"next"`
+	Next *string `json:"next"`
 	// Open lists the planets that may be chosen.
-	Open []domain.Planet `json:"open"`
+	Open []string `json:"open"`
 	// Held is true from the order of a jump to its arrival: nothing below may change.
 	Held bool `json:"held"`
 	// Departs is the number of ticks before the ark leaves this stop, null when a jump holds it.
@@ -60,9 +60,9 @@ type SeenJump struct {
 	// Wait is the ticks to wait, or those left of the preparation or of the jump.
 	Wait int `json:"wait"`
 	// To is the system of the jump asked for, null when none is.
-	To *domain.System `json:"to"`
+	To *string `json:"to"`
 	// Open lists the systems one may jump to.
-	Open []domain.System `json:"open"`
+	Open []string `json:"open"`
 }
 
 // SeenSpeed tells whether a speed may be chosen, or why not, with the ticks to wait.
@@ -79,34 +79,10 @@ type KnownSpeed struct {
 	Lasts int `json:"lasts"`
 }
 
-// KnownSystem is what never changes of a system.
-type KnownSystem struct {
-	System domain.System `json:"system"`
-	// LightYears is its distance to the Sun.
-	LightYears float64 `json:"lightYears"`
-	// SunSeen tells whether a naked eye sees the Sun from there.
-	SunSeen bool `json:"sunSeen"`
-	// Planets goes from the closest to the star to the farthest.
-	Planets []KnownPlanet `json:"planets"`
-}
-
-// KnownPlanet is what never changes of a planet.
-type KnownPlanet struct {
-	Planet domain.Planet `json:"planet"`
-	// Rank counts from the star: 1 is the closest.
-	Rank int `json:"rank"`
-	// Size is its width compared to the one of the Earth.
-	Size float64 `json:"size"`
-	// Holds is what the capsules can gather there.
-	Holds []string `json:"holds"`
-	// Forgotten is true where people once lived. What they left is not told before it is found, see KnownLore.
-	Forgotten bool `json:"forgotten"`
-}
-
 // SeenVoyage tells where the ark is.
 type SeenVoyage struct {
 	// Planet is the one it goes to, or the one it is beside.
-	Planet domain.Planet `json:"planet"`
+	Planet string `json:"planet"`
 	// Left is the number of ticks before it arrives, null beside a planet.
 	Left *int `json:"left"`
 }
@@ -387,9 +363,9 @@ type SeenCapsule struct {
 	Searching bool             `json:"searching"`
 	// Planet is where it goes or comes back from, Left the ticks before it is back, and Flight those that part it from its cradle, on its
 	// way out or back. All are null when it is there.
-	Planet *domain.Planet `json:"planet"`
-	Left   *int           `json:"left"`
-	Flight *int           `json:"flight"`
+	Planet *string `json:"planet"`
+	Left   *int    `json:"left"`
+	Flight *int    `json:"flight"`
 	// Material is what it brings, null for nothing, and Cubes how many it has, of the Hold that it may bring.
 	Material *string `json:"material"`
 	Cubes    int     `json:"cubes"`
@@ -409,7 +385,7 @@ func seeCapsules(w domain.World) []SeenCapsule {
 		if c.Away() {
 			left := int(c.Back() - w.Tick)
 			flight := min(int(w.Tick-c.Left), left)
-			out[i].Planet, out[i].Left, out[i].Flight = &c.To, &left, &flight
+			out[i].Planet, out[i].Left, out[i].Flight = &w.Lore.Systems[w.System].Planets[c.To].ID, &left, &flight
 		}
 	}
 	return out
@@ -484,8 +460,8 @@ func seeWorks(w domain.World) *SeenWorks {
 	return works
 }
 
-// Told is an event of the journal, with the clock of that moment. What the file of the technologies names is told by its name, or by its id
-// when it is no longer there.
+// Told is an event of the journal, with the clock of that moment. What the files name is told by its name, or by its id when it is no longer
+// there.
 type Told struct {
 	Seq  int64            `json:"seq"`
 	Time domain.ShipTime  `json:"time"`
@@ -497,9 +473,9 @@ type Told struct {
 	// Who is whose morale changed, or who goes to work or to carry. Null for the rest.
 	Who *domain.Who `json:"who"`
 	// Planet is the one left, reached, chosen or no longer chosen, to leave for, to search, or where a capsule was. Null for the rest.
-	Planet *domain.Planet `json:"planet"`
+	Planet *string `json:"planet"`
 	// System is the one of the planet, or the one to reach for a jump prepared or called off. Null for the rest.
-	System *domain.System `json:"system"`
+	System *string `json:"system"`
 	// Speed is the one chosen, null for the rest.
 	Speed *domain.Speed `json:"speed"`
 	// Cells is how many the works ordered change, null for the rest.
@@ -517,7 +493,7 @@ type Told struct {
 	// of a software, it is the goal. Null for the rest.
 	Software   *string `json:"software"`
 	Technology *string `json:"technology"`
-	// File tells the new file of the technologies, null for the rest.
+	// File tells the new file of the technologies or of the systems, null for the rest.
 	File *string `json:"file"`
 }
 
@@ -538,7 +514,7 @@ func named[Rank ~int](id string, find func(string) Rank, name func(Rank) string)
 	return &id
 }
 
-func tell(lore *domain.Lore, events []domain.Event) []Told {
+func tell(lore *domain.Lore, atlas *Atlas, events []domain.Event) []Told {
 	recipe := func(id string) *string {
 		return named(id, lore.Recipe, func(r domain.RecipeKind) string { return lore.Recipes[r].Name })
 	}
@@ -552,24 +528,25 @@ func tell(lore *domain.Lore, events []domain.Event) []Told {
 	for i, e := range events {
 		out[i] = Told{Seq: e.Seq, Time: domain.TimeAt(e.Tick), Kind: e.Kind, Why: e.Why, By: e.By,
 			Recipe: recipe(e.Recipe), Material: material(e.Material), Software: technology(e.Software), Technology: technology(e.Technology)}
+		system, planet := atlas.names(lore, e.System, e.Planet)
 		switch e.Kind {
 		case domain.RoomChosen:
 			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
 		case domain.MoraleLow, domain.MoraleBack, domain.WorkTaken, domain.CarryingTaken:
 			out[i].Who = &e.Who
 		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped, domain.DepartureAsked, domain.JumpBegan, domain.JumpEnded:
-			out[i].Planet, out[i].System = &e.Planet, &e.System
+			out[i].Planet, out[i].System = &planet, &system
 		case domain.JumpPrepared, domain.JumpCalledOff:
-			out[i].System = &e.System
+			out[i].System = &system
 		case domain.SpeedSet:
 			out[i].Speed = &e.Speed
 		case domain.RecipeSet, domain.RecipeDropped, domain.PrinterBegan, domain.PrinterStopped, domain.StudySet, domain.StudyDropped, domain.CapsuleStopped, domain.CapsuleFreed:
 			out[i].At = &e.At
 		case domain.SearchAsked, domain.SoftwareFound:
-			out[i].At, out[i].Planet, out[i].System = &e.At, &e.Planet, &e.System
+			out[i].At, out[i].Planet, out[i].System = &e.At, &planet, &system
 		case domain.CapsuleBack:
-			out[i].At, out[i].Planet, out[i].System, out[i].Cubes = &e.At, &e.Planet, &e.System, &e.Cubes
-		case domain.TechnologiesChanged:
+			out[i].At, out[i].Planet, out[i].System, out[i].Cubes = &e.At, &planet, &system, &e.Cubes
+		case domain.TechnologiesChanged, domain.SystemsChanged:
 			out[i].File = &e.File
 		case domain.WorksOrdered:
 			out[i].Cells, out[i].Added, out[i].Rubbed = &e.Cells, &e.Added, &e.Rubbed
@@ -609,27 +586,33 @@ func paces() []KnownSpeed {
 
 func seeCourse(w domain.World) SeenCourse {
 	leaving, wait := w.Leaving()
-	seen := SeenCourse{Stop: w.Stop(), Open: w.Open(), Held: w.Held(), Leaving: leaving, Wait: int(wait),
+	seen := SeenCourse{Stop: w.Stop(), Open: []string{}, Held: w.Held(), Leaving: leaving, Wait: int(wait),
 		Recall: int(w.Recall()), Speed: w.Speed, Speeds: make([]SeenSpeed, len(domain.Speeds))}
 	for i, s := range domain.Speeds {
 		throttle, wait := w.Throttle(s)
 		seen.Speeds[i] = SeenSpeed{Speed: s, Throttle: throttle, Wait: int(wait)}
 	}
+	for _, p := range w.Open() {
+		seen.Open = append(seen.Open, w.Lore.Systems[w.System].Planets[p].ID)
+	}
 	if !w.Held() {
 		departs := int(w.Leaves() - w.Tick)
 		seen.Departs = &departs
 	}
-	if next := w.Next; next != "" {
-		seen.Next = &next
+	if w.Next != 0 {
+		seen.Next = &w.Lore.Systems[w.System].Planets[w.Next].ID
 	}
 	return seen
 }
 
 func seeJump(w domain.World) SeenJump {
 	can, wait := w.Jumping()
-	seen := SeenJump{Can: can, Wait: int(wait), Open: w.Reach()}
-	if to := w.Jump.To; to != "" {
-		seen.To = &to
+	seen := SeenJump{Can: can, Wait: int(wait), Open: []string{}}
+	for _, s := range w.Reach() {
+		seen.Open = append(seen.Open, w.Lore.Systems[s].ID)
+	}
+	if w.Held() {
+		seen.To = &w.Lore.Systems[w.Jump.To].ID
 	}
 	return seen
 }
@@ -638,7 +621,8 @@ func see(w domain.World) Seen {
 	seen := Seen{Tick: w.Tick, Time: domain.TimeAt(w.Tick), Watched: w.Watched,
 		Vigil: SeenVigil{Guards: w.Vigil.Guards, Lifted: w.Vigil.Lifted}, Course: seeCourse(w), Jump: seeJump(w), Works: seeWorks(w)}
 	if !w.Between() {
-		seen.System, seen.Voyage = &w.System, &SeenVoyage{Planet: w.Voyage.To}
+		in := &w.Lore.Systems[w.System]
+		seen.System, seen.Voyage = &in.ID, &SeenVoyage{Planet: in.Planets[w.Voyage.To].ID}
 	}
 	if w.UnderWay() {
 		arrives := int(w.Voyage.Arrives - w.Tick)

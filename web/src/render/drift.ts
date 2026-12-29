@@ -1,7 +1,7 @@
-import type { Direction, SeenBody, SeenSky, System } from '../api/contract'
+import { type Direction, MOST_PLANETS, type SeenBody, type SeenSky } from '../api/contract'
 
-/** The star, then its planets: as many as the largest system has. */
-export const BODIES = 7
+/** The star, then its planets: as many as a system may have. */
+export const BODIES = 1 + MOST_PLANETS
 /** Numbers kept for each body: its direction, that of its light, its radius and its distance. */
 export const NUMBERS = 8
 
@@ -10,7 +10,7 @@ export class Drift {
   /** The angle of the bow, as it is shown. */
   bow = 0
   /** The system shown, null before the first news. */
-  system: System | null = null
+  system: string | null = null
   /** NUMBERS for each body, as they are shown. The same array for ever. */
   readonly shown = new Float32Array(BODIES * NUMBERS)
   readonly #from = new Float32Array(BODIES * NUMBERS)

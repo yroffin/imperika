@@ -1,5 +1,6 @@
 /* The look of the game: its font and all its colours (ADR 0008). The 3D view reads them too.
-   This is the only file to edit, but for the cubes: their colours come from the file of the technologies (ADR 0036). */
+   This is the only file to edit, but for the cubes, the planets and the stars they go around: their colours come from the files of the
+   technologies (ADR 0036) and of the systems (ADR 0038). */
 @import '@fontsource-variable/geist';
 
 :root {
@@ -19,28 +20,6 @@
   --color-star-blue: #8fb8ff; /* the stars, from the hottest to the coolest */
   --color-star-white: #fbf8f2;
   --color-star-orange: #ff9a52;
-  /* The ones the planets go around */
-  --color-star-hd110067: #ffdcb0;
-  --color-star-hd136352: #fff0d2;
-  /* The planets: their clouds, and the bands in them */
-  --color-planet-hd110067-b: #d98e5f;
-  --color-planet-hd110067-b-band: #7d3f33;
-  --color-planet-hd110067-c: #e3c98f;
-  --color-planet-hd110067-c-band: #a8794a;
-  --color-planet-hd110067-d: #6fa5b8;
-  --color-planet-hd110067-d-band: #d9e4e2;
-  --color-planet-hd110067-e: #a493c9;
-  --color-planet-hd110067-e-band: #5a4a86;
-  --color-planet-hd110067-f: #3f6fb5;
-  --color-planet-hd110067-f-band: #86b4e0;
-  --color-planet-hd110067-g: #7fae98;
-  --color-planet-hd110067-g-band: #39655f;
-  --color-planet-hd136352-b: #b3473c;
-  --color-planet-hd136352-b-band: #f0a765;
-  --color-planet-hd136352-c: #d9dcae;
-  --color-planet-hd136352-c-band: #6f8f3e;
-  --color-planet-hd136352-d: #2f4fa0;
-  --color-planet-hd136352-d-band: #c58ad8;
   --color-vigil: #7fe3d4;
   --color-sunlight: #fff1dc;
   --color-ambient: #8fa6d8;

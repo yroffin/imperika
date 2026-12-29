@@ -2,19 +2,21 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { SeenCapsule } from '../api/contract'
 import { lore } from '../api/lore.test.data'
+import { planetOf } from '../api/systems'
+import { systems } from '../api/systems.test.data'
 import { Capsule } from './Capsule'
 
 vi.mock('../api/client', () => ({ decide: () => { throw new Error('nothing may be sent') }, isRefused: () => false }))
 
 const page = (more: Partial<SeenCapsule> = {}) => {
   const capsule: SeenCapsule = { at: { x: 4, z: 8 }, state: 'loads', stopped: false, held: false, search: 'none', searching: false, planet: 'c', left: 100, flight: 100, material: 'coal', cubes: 5, hold: 16, ...more }
-  return renderToStaticMarkup(<Capsule capsule={capsule} lore={lore} system="hd110067" onClose={() => {}} onRefused={() => {}} />)
+  return renderToStaticMarkup(<Capsule capsule={capsule} lore={lore} planet={planetOf(systems, 'hd110067', capsule.planet)} onClose={() => {}} onRefused={() => {}} />)
 }
 const buttons = (html: string) => [...html.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)].map(([, how = '', text = '']) => [text, !how.includes('disabled')])
 
 it('shows what a capsule does, where, the time left and what it brings', () => {
   const html = page()
-  for (const text of ['Charge des cubes, retour dans 1 min 40', 'HD 110067 c', 'Charbon', '5 / 16', 'background:#30333d', '--color-planet-hd110067-c']) expect(html).toContain(text)
+  for (const text of ['Charge des cubes, retour dans 1 min 40', 'HD 110067 c', 'Charbon', '5 / 16', 'background:#30333d', 'background:#e3c98f']) expect(html).toContain(text)
   expect(buttons(html)).toEqual([['Fermer', true], ['Arrêter', true]])
   expect(page({ cubes: 24, hold: 24 })).toContain('24 / 24') // the hold is the one of its trip
 })

@@ -2,23 +2,23 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { KnownLore, KnownSystem, Seen, SeenCourse, SeenJump } from '../api/contract'
 import { lore, more } from '../api/lore.test.data'
+import { systems as sample, wider } from '../api/systems.test.data'
 import { Course } from './Course'
 
 vi.mock('../api/client', () => ({ decide: () => { throw new Error('nothing may be sent') }, isRefused: () => false }))
 
-const systems: KnownSystem[] = [
-  { system: 'hd110067', lightYears: 104.9, sunSeen: false, planets: (['b', 'c', 'd', 'e', 'f', 'g'] as const).map((planet, i) => ({ planet, rank: i + 1, size: 2, holds: planet === 'b' ? ['iron_ore'] : planet === 'c' ? ['coal'] : ['iron_ore', 'coal'], forgotten: planet === 'd' })) },
-  { system: 'hd136352', lightYears: 47.9, sunSeen: true, planets: (['b', 'c', 'd'] as const).map((planet, i) => ({ planet, rank: i + 1, size: 2, holds: planet === 'b' ? ['iron_ore'] : planet === 'c' ? ['coal'] : ['iron_ore', 'coal'], forgotten: planet === 'd' })) },
-]
-const page = (system: Seen['system'], jump: Partial<SeenJump>, course: Partial<SeenCourse> = {}, known: KnownLore = lore) => {
+/** Those of the tests, but for what they hold. */
+const holds = (planet: string) => (planet === 'b' ? ['iron_ore'] : planet === 'c' ? ['coal'] : ['iron_ore', 'coal'])
+const systems = sample.map((system) => ({ ...system, planets: system.planets.map((one) => ({ ...one, holds: holds(one.planet) })) }))
+const page = (system: Seen['system'], jump: Partial<SeenJump>, course: Partial<SeenCourse> = {}, known: KnownLore = lore, all: readonly KnownSystem[] = systems) => {
   const held = Boolean(jump.to)
   const seen: Seen = {
     tick: 1, time: { day: 1, hour: 0, minute: 0 }, vigil: { guards: true, lifted: false, left: null, strength: 1 }, watched: true,
-    system, voyage: system && { planet: 'b', left: null }, jump: { can: 'ready', wait: 0, to: null, open: held ? [] : [system === 'hd110067' ? 'hd136352' : 'hd110067'], ...jump },
+    system, voyage: system === null ? null : { planet: 'b', left: null }, jump: { can: 'ready', wait: 0, to: null, open: held ? [] : [system === 'hd110067' ? 'hd136352' : 'hd110067'], ...jump },
     course: { stop: 0, next: 'c', open: held ? [] : ['c'], held, departs: held ? null : 60, recall: 0, leaving: held ? 'jump' : 'ready', wait: 0, speed: 'cruise', speeds: [], ...course },
     works: null,
   }
-  return renderToStaticMarkup(<Course seen={seen} systems={systems} speeds={[]} lore={known} onLook={() => {}} onClose={() => {}} onRefused={() => {}} />)
+  return renderToStaticMarkup(<Course seen={seen} systems={all} speeds={[]} lore={known} onLook={() => {}} onClose={() => {}} onRefused={() => {}} />)
 }
 /** The buttons of the page, with whether each may be pressed. */
 const buttons = (html: string) => new Map([...html.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)].map(([, how = '', text = '']) => [text, !how.includes('disabled')]))
@@ -29,6 +29,15 @@ it('offers the jump with what is known of the two systems, and does not confirm 
   expect(html).toContain('Ici, HD 110067 : à 104,9 années-lumière du Soleil.')
   expect(buttons(html).get('Sauter')).toBe(true)
   expect(buttons(html).has('Confirmer le saut')).toBe(false)
+})
+it('lets one choose where to jump when the server has more than two systems, and shows any of their planets', () => {
+  const choice = (html: string) => [...html.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)].filter(([, , text]) => text === 'HD 136352' || text === 'Tertia').map(([, how = '', text]) => [text, how.includes('aria-pressed="true"')])
+  const html = page('hd110067', { open: ['hd136352', 'tertia'] }, { open: ['c', 'far_one'] }, lore, wider)
+  expect(choice(html)).toEqual([['HD 136352', true], ['Tertia', false]])
+  expect(html).toContain('<strong>Lointaine</strong>')
+  expect(html).toContain('background:#101112')
+  expect(choice(page('hd110067', {}))).toEqual([]) // with two, there is nothing to choose
+  expect(page('tertia', { open: ['hd110067', 'hd136352'] }, {}, lore, wider)).toContain('Ici, Tertia : à 65,2 années-lumière du Soleil.')
 })
 /** What a planet has, by its letter. */
 const held = (html: string, planet: string) => [...(html.split(`HD 110067 ${planet}</strong>`)[1]?.split('</li>')[0] ?? '').matchAll(/background:(#\w+)"><\/span>([^<]+)/g)].map(([, colour, name]) => [colour, name])

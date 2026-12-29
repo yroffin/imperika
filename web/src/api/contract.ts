@@ -20,6 +20,9 @@ export const THING_WIDE = 4
 /** The most cubes at each input of a printer, and at its output. */
 export const MOST_CUBES = 4
 
+/** The most planets of a system. */
+export const MOST_PLANETS = 8
+
 /** The cells of the landing pad of a capsule on each side of it. */
 export const PAD_AROUND = 4
 
@@ -57,12 +60,8 @@ export interface SeenVigil {
   readonly strength: number
 }
 
-export type System = 'hd110067' | 'hd136352'
-
-export type Planet = 'b' | 'c' | 'd' | 'e' | 'f' | 'g'
-
 export interface SeenVoyage {
-  readonly planet: Planet
+  readonly planet: string
   readonly left: number | null
 }
 
@@ -80,8 +79,8 @@ export interface SeenSpeed {
 
 export interface SeenCourse {
   readonly stop: number
-  readonly next: Planet | null
-  readonly open: readonly Planet[]
+  readonly next: string | null
+  readonly open: readonly string[]
   readonly held: boolean
   readonly departs: number | null
   readonly recall: number
@@ -96,8 +95,8 @@ export type Jumping = 'ready' | 'under_way' | 'engines_rest' | 'preparing' | 'ju
 export interface SeenJump {
   readonly can: Jumping
   readonly wait: number
-  readonly to: System | null
-  readonly open: readonly System[]
+  readonly to: string | null
+  readonly open: readonly string[]
 }
 
 export interface SeenWorks {
@@ -110,7 +109,7 @@ export interface Seen {
   readonly time: ShipTime
   readonly vigil: SeenVigil
   readonly watched: boolean
-  readonly system: System | null
+  readonly system: string | null
   readonly voyage: SeenVoyage | null
   readonly course: SeenCourse
   readonly jump: SeenJump
@@ -148,16 +147,28 @@ export interface Mark {
   readonly way: Way
 }
 
+export interface Clouds {
+  readonly color: string
+  readonly band: string
+  readonly bands: number
+  readonly waves: number
+  readonly start: number
+}
+
 export interface KnownPlanet {
-  readonly planet: Planet
+  readonly planet: string
+  readonly name: string
   readonly rank: number
   readonly size: number
   readonly holds: readonly string[]
   readonly forgotten: boolean
+  readonly clouds: Clouds
 }
 
 export interface KnownSystem {
-  readonly system: System
+  readonly system: string
+  readonly name: string
+  readonly color: string
   readonly lightYears: number
   readonly sunSeen: boolean
   readonly planets: readonly KnownPlanet[]
@@ -181,13 +192,13 @@ export interface SeenBody {
 }
 
 export interface SeenPlanet {
-  readonly planet: Planet
+  readonly planet: string
   readonly body: SeenBody
   readonly light: Direction
 }
 
 export interface SeenSky {
-  readonly system: System
+  readonly system: string
   readonly bow: number
   readonly bound: number
   readonly star: SeenBody
@@ -255,7 +266,7 @@ export interface SeenCapsule {
   readonly held: boolean
   readonly search: Searching
   readonly searching: boolean
-  readonly planet: Planet | null
+  readonly planet: string | null
   readonly left: number | null
   readonly flight: number | null
   readonly material: string | null
@@ -313,8 +324,8 @@ export interface KnownTechnology {
 }
 
 export interface SearchedWorld {
-  readonly system: System
-  readonly planet: Planet
+  readonly system: string
+  readonly planet: string
   readonly technology: number
   readonly words: string
 }
@@ -361,7 +372,7 @@ export interface Welcome {
   readonly study: SeenStudy
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken' | 'departure_asked' | 'capsule_stopped' | 'capsule_freed' | 'capsule_back' | 'search_asked' | 'software_found' | 'study_set' | 'study_dropped' | 'goal_chosen' | 'goal_dropped' | 'technology_studied' | 'technologies_changed'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken' | 'departure_asked' | 'capsule_stopped' | 'capsule_freed' | 'capsule_back' | 'search_asked' | 'software_found' | 'study_set' | 'study_dropped' | 'goal_chosen' | 'goal_dropped' | 'technology_studied' | 'technologies_changed' | 'systems_changed'
 
 export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company' | 'works' | 'printing' | 'lack' | 'full' | 'gathering' | 'recall' | 'study' | 'software' | 'file'
 
@@ -378,8 +389,8 @@ export interface Told {
   readonly by: string
   readonly choice: Choice | null
   readonly who: Who | null
-  readonly planet: Planet | null
-  readonly system: System | null
+  readonly planet: string | null
+  readonly system: string | null
   readonly speed: Speed | null
   readonly cells: number | null
   readonly added: number | null
@@ -439,10 +450,10 @@ export interface OrderRequest {
 
 export interface DecisionRequest {
   readonly kind: OrderKind
-  readonly planet: Planet | null
+  readonly planet: string | null
   readonly stop: number
   readonly speed: Speed | null
-  readonly system: System | null
+  readonly system: string | null
   readonly target: Deck | null
   readonly marks: readonly Mark[]
   readonly at: Cell | null

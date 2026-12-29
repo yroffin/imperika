@@ -130,7 +130,7 @@ func TestAChoiceOfCourseStillCountsAfterAChangeOfSpeed(t *testing.T) {
 		w := onTheWay(system, 100, Cruise)
 		choice := Order{Kind: ChooseCourse, By: player, Planet: w.Voyage.From, Stop: w.Stop()}
 		if w, _ = ordered(w, set(Fast), choice); w.Next != choice.Planet || w.Speed != Fast {
-			t.Errorf("%q, %q", w.Next, w.Speed)
+			t.Errorf("%d, %q", w.Next, w.Speed)
 		}
 	})
 }

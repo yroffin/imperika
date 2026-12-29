@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Direction, SeenSky } from '../api/contract'
+import { type Direction, MOST_PLANETS, type SeenSky } from '../api/contract'
 import { Drift, NUMBERS } from './drift'
 
 const direction = (angle: number): Direction => ({ x: Math.cos(angle), y: 0, z: Math.sin(angle) })
@@ -43,6 +43,11 @@ it('puts all in place in another system, even at the next tick', () => {
   const other = sky(1, 1, 0.5)
   drift.follow(2, { ...other, system: 'hd136352', planets: other.planets.slice(0, 3) }, false)
   expect([drift.system, drift.bow, angleOf(drift, 0)]).toEqual(['hd136352', 1, expect.closeTo(0.5)])
+})
+it('has room for as many planets as a system may have', () => {
+  const drift = new Drift()
+  drift.follow(1, { ...sky(0, 0, 0), planets: Array.from({ length: MOST_PLANETS }, (_, i) => ({ planet: `p${i}`, body: { at: direction(i / 10), radius: 0.01, far: 0.2 }, light: direction(0) })) }, false)
+  expect(angleOf(drift, MOST_PLANETS)).toBeCloseTo((MOST_PLANETS - 1) / 10)
 })
 it('turns at once with reduced motion', () => {
   const drift = new Drift()

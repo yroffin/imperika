@@ -8,19 +8,30 @@ import (
 
 	"github.com/yroffin/imperika/config"
 	"github.com/yroffin/imperika/internal/domain"
+	"github.com/yroffin/imperika/internal/infrastructure/systems"
 	"github.com/yroffin/imperika/internal/infrastructure/technologies"
 	"github.com/yroffin/imperika/internal/infrastructure/technologies/sample"
 )
 
 // The file of the game may change at will, as long as it has no mistake.
 func TestTheFileOfTheGameIsRight(t *testing.T) {
-	lore, err := technologies.Read(config.Technologies)
+	lore, err := technologies.Read(config.Technologies, places(t, config.Systems))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(lore.File) != 12 || lore.Technology("steel") < 1 {
 		t.Errorf("got %q, %+v", lore.File, lore.Technologies)
 	}
+}
+
+// places gives what the rules read of a file of the systems.
+func places(t *testing.T, source []byte) domain.WrittenSystems {
+	t.Helper()
+	file, err := systems.Read(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return file.Rules
 }
 
 // change gives the file of the tests with a part replaced, and the line of what replaces it.
@@ -41,6 +52,7 @@ func TestAMistakeIsToldWithItsLine(t *testing.T) {
 		after int
 		says  string
 	}{
+		"another version":             {"version: 1\n", "version: 2\n", 0, "it is of version 2, and this server reads version 1"},
 		"an unknown field":            {"    role: Les coques", "    rôle: Les coques", 0, "field rôle not found"},
 		"an unknown part":             {"graph:\n", "links:\n", 0, "field links not found"},
 		"a text for a number":         {"    minutes: 45", "    minutes: longtemps", 0, "cannot unmarshal"},
@@ -60,7 +72,7 @@ func TestAMistakeIsToldWithItsLine(t *testing.T) {
 		if name == "a recipe that nothing gives" {
 			line = 1 + strings.Count(file[:strings.Index(file, "  - id: motor\n    name: Moteur électrique\n    description: Des bobines")], "\n")
 		}
-		_, err := technologies.Read([]byte(file))
+		_, err := technologies.Read([]byte(file), places(t, sample.Systems))
 		if err == nil || !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), fmt.Sprintf("line %d: ", line)) {
 			t.Errorf("%s: %v, not at line %d", name, err, line)
 		}
@@ -68,8 +80,8 @@ func TestAMistakeIsToldWithItsLine(t *testing.T) {
 			t.Errorf("%s: the words of the code in %q", name, err)
 		}
 	}
-	for name, file := range map[string]string{"empty": "", "only a comment": "# rien\n", "not YAML": "materials: [", "a list": "- 1\n"} {
-		if _, err := technologies.Read([]byte(file)); err == nil {
+	for name, file := range map[string]string{"empty": "", "only a comment": "# rien\n", "not YAML": "materials: [", "a list": "- 1\n", "no version": strings.Replace(string(sample.File), "version: 1\n", "", 1)} {
+		if _, err := technologies.Read([]byte(file), places(t, sample.Systems)); err == nil {
 			t.Errorf("%s: it is read", name)
 		}
 	}

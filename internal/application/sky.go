@@ -16,7 +16,8 @@ const (
 	astronomicalUnit = 149_597_870.7
 	earthRadius      = 6_378.1
 	sunRadius        = 695_700.0
-	// dayOne is the date of tick 0, in days, counted like the passages below.
+	// julian is the date from which the days are counted here, as those of the file are: BJD. dayOne is the one of tick 0.
+	julian = 2_459_600
 	dayOne = 40.0
 
 	// moored is how far the ark stays from the centre of a planet, in radii of that one.
@@ -38,69 +39,6 @@ var beside = func() Direction {
 	return Direction{math.Cos(under) * math.Cos(around), -math.Sin(under), math.Cos(under) * math.Sin(around)}
 }()
 
-// orbit is a planet as it really is.
-type orbit struct {
-	period float64 // in days
-	far    float64 // from the star, in astronomical units
-	radius float64 // in radii of the Earth
-	// passage is when it is right between its star and the Sun: BJD - 2 459 600.
-	passage float64
-}
-
-// system is a star and its planets, as they really are.
-type system struct {
-	name domain.System
-	star float64 // the radius of the star, in kilometres
-	// parsecs is its distance to the Sun.
-	parsecs float64
-	orbits  map[domain.Planet]orbit
-}
-
-// The orbits are those of Luque et al. 2023 for the first one and of Ehrenreich et al. 2023 for the second, from the NASA
-// Exoplanet Archive (see CREDITS.md).
-var systems = map[domain.System]*system{
-	domain.HD110067: {domain.HD110067, 0.788 * sunRadius, 32.1585, map[domain.Planet]orbit{
-		domain.PlanetB: {9.113678, 0.0793, 2.200, 40.15797},
-		domain.PlanetC: {13.673694, 0.1039, 2.388, 57.45704},
-		domain.PlanetD: {20.519617, 0.1362, 2.852, 108.20282},
-		domain.PlanetE: {30.793091, 0.1785, 1.940, 46.0919},
-		domain.PlanetF: {41.05854, 0.2163, 2.601, 41.5763},
-		domain.PlanetG: {54.76992, 0.2621, 2.607, 56.0921},
-	}},
-	domain.HD136352: {domain.HD136352, 1.054 * sunRadius, 14.682, map[domain.Planet]orbit{
-		domain.PlanetB: {11.577794, 0.0963, 1.643, -655.62936},
-		domain.PlanetC: {27.592076, 0.1717, 2.857, -645.59058},
-		domain.PlanetD: {107.1363, 0.4243, 2.507, -268.81239},
-	}},
-}
-
-const (
-	lightYears = 3.261564 // in a parsec
-	// sunMagnitude is the one of the Sun at 10 parsecs. The faintest a naked eye sees is the one of assets/sky.
-	sunMagnitude = 4.85
-	faintest     = 6.5
-)
-
-// sun gives the magnitude of the Sun from there.
-func (s *system) sun() float64 { return sunMagnitude + 5*math.Log10(s.parsecs/10) }
-
-func describe(lore *domain.Lore) []KnownSystem {
-	known := make([]KnownSystem, len(domain.Systems))
-	for i, name := range domain.Systems {
-		s := systems[name]
-		known[i] = KnownSystem{System: name, LightYears: math.Round(s.parsecs*lightYears*10) / 10, SunSeen: s.sun() < faintest,
-			Planets: make([]KnownPlanet, len(name.Planets()))}
-		for j, p := range name.Planets() {
-			site := domain.Site{System: name, Planet: p}
-			known[i].Planets[j] = KnownPlanet{Planet: p, Rank: j + 1, Size: s.orbits[p].radius, Forgotten: lore.Left(site) > 0}
-			for _, m := range lore.Holds(site) {
-				known[i].Planets[j].Holds = append(known[i].Planets[j].Holds, lore.Materials[m].ID)
-			}
-		}
-	}
-	return known
-}
-
 // Direction has a length of 1, on axes that do not turn: y is up.
 type Direction struct {
 	X float64 `json:"x"`
@@ -110,7 +48,7 @@ type Direction struct {
 
 // SeenSky is what is around the ark, but for the far stars.
 type SeenSky struct {
-	System domain.System `json:"system"`
+	System string `json:"system"`
 	// Bow is the angle of the bow around y, in radians, from x towards z.
 	Bow float64 `json:"bow"`
 	// Bound is the angle it turns to, the same as Bow once there.
@@ -130,8 +68,8 @@ type SeenBody struct {
 
 // SeenPlanet is one of the planets, always in the same order.
 type SeenPlanet struct {
-	Planet domain.Planet `json:"planet"`
-	Body   SeenBody      `json:"body"`
+	Planet string   `json:"planet"`
+	Body   SeenBody `json:"body"`
 	// Light is where its star is from it.
 	Light Direction `json:"light"`
 }
@@ -183,8 +121,7 @@ func gently(done float64) float64 {
 }
 
 // bowAt gives the bow at the tick of the world, and where it turns to: after a departure, and after a change of speed.
-func bowAt(w domain.World) (now, bound float64) {
-	s := systems[w.System]
+func (s *system) bowAt(w domain.World) (now, bound float64) {
 	bound = s.heading(w.Voyage.From, w.Voyage.To, w.Voyage.Arrives)
 	from, turns := s.heading(w.Before.From, w.Before.To, w.Before.Arrives), w.Voyage.Left
 	if n := len(w.Changes); n > 0 {
@@ -231,6 +168,7 @@ func (y way) at(tick float64) place {
 // chart keeps the ways of a voyage, one more for each change of speed: they cost the most, and none ever changes. It is
 // only a memory: without it, the places are the same.
 type chart struct {
+	atlas          *Atlas
 	system         domain.System
 	voyage, before domain.Voyage
 	ways           []way
@@ -241,7 +179,7 @@ func (c *chart) follow(w domain.World) []way {
 	voyage := w.Voyage
 	voyage.Arrives = 0 // it changes on the way
 	if c.system != w.System || c.voyage != voyage || c.before != w.Before {
-		*c = chart{system: w.System, voyage: voyage, before: w.Before}
+		*c = chart{atlas: c.atlas, system: w.System, voyage: voyage, before: w.Before}
 	}
 	for i := range len(w.Changes) + 1 {
 		arrives, speed := w.Voyage.Arrives, w.Speed
@@ -257,15 +195,15 @@ func (c *chart) follow(w domain.World) []way {
 			tick = float64(w.Changes[i-1].At)
 			last = c.ways[i-1].at(tick)
 		}
-		c.ways = append(c.ways[:i], newWay(w, arrives, speed, last, tick))
+		c.ways = append(c.ways[:i], c.atlas.systems[w.System].newWay(w, arrives, speed, last, tick))
 	}
 	return c.ways[:len(w.Changes)+1]
 }
 
 // newWay looks for the way of a voyage at this speed. After a change, was is where the ark is at that tick. Only the star
 // can be in the way: the ark is always higher above the planets than 3 of their radii.
-func newWay(w domain.World, arrives int64, speed domain.Speed, was place, tick float64) way {
-	s, from, to := systems[w.System], w.Voyage.From, w.Voyage.To
+func (s *system) newWay(w domain.World, arrives int64, speed domain.Speed, was place, tick float64) way {
+	from, to := w.Voyage.From, w.Voyage.To
 	y := way{system: s, from: from, to: to, leaves: s.moor(from, s.heading(w.Before.From, w.Before.To, w.Before.Arrives)),
 		joins: s.moor(to, s.heading(from, to, arrives)), left: float64(arrives - speed.Lasts()), arrives: float64(arrives)}
 	// Where the line comes closest to the star: roughly, then between the two neighbours.
@@ -311,7 +249,7 @@ func newWay(w domain.World, arrives int64, speed domain.Speed, was place, tick f
 
 // arkAt gives where the ark is at the tick of the world.
 func (c *chart) arkAt(w domain.World) place {
-	s, tick := systems[w.System], float64(w.Tick)
+	s, tick := c.atlas.systems[w.System], float64(w.Tick)
 	if !w.UnderWay() {
 		return s.mooring(w.Voyage.To, s.heading(w.Voyage.From, w.Voyage.To, w.Voyage.Arrives), tick)
 	}
@@ -341,17 +279,19 @@ func (c *chart) see(w domain.World) *SeenSky {
 	if w.Between() {
 		return nil
 	}
-	s, ark := systems[w.System], c.arkAt(w)
+	s, ark := c.atlas.systems[w.System], c.arkAt(w)
 	body := func(at place, radius float64) SeenBody {
 		way := at.plus(ark, -1)
 		far := way.length()
 		return SeenBody{At: way.direction(), Radius: short(math.Asin(radius / far)), Far: short(far / astronomicalUnit)}
 	}
-	now, bound := bowAt(w)
-	sky := SeenSky{System: w.System, Bow: short(now), Bound: short(bound), Star: body(place{}, s.star), Planets: make([]SeenPlanet, len(s.orbits))}
-	for i, p := range w.System.Planets() {
+	now, bound := s.bowAt(w)
+	kind := w.Lore.Systems[w.System]
+	sky := SeenSky{System: kind.ID, Bow: short(now), Bound: short(bound), Star: body(place{}, s.star), Planets: make([]SeenPlanet, len(s.orbits)-1)}
+	for i := range sky.Planets {
+		p := domain.Planet(i + 1)
 		at := s.planetAt(p, float64(w.Tick))
-		sky.Planets[i] = SeenPlanet{Planet: p, Body: body(at, s.orbits[p].radius*earthRadius), Light: place{}.plus(at, -1).direction()}
+		sky.Planets[i] = SeenPlanet{Planet: kind.Planets[p].ID, Body: body(at, s.orbits[p].radius*earthRadius), Light: place{}.plus(at, -1).direction()}
 	}
 	return &sky
 }

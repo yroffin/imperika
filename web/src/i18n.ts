@@ -1,5 +1,5 @@
 import { MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
-import type { AboutTechnology, Activity, Area, Cause, EventKind, KnownChange, KnownPlanet, KnownRecipe, KnownSystem, NumberName, Paint, Place, Planet, SearchedWorld, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenProgress, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, Standing, System, Throttle, ThingKind, Told, Who } from './api/contract'
+import type { AboutTechnology, Activity, Area, Cause, EventKind, KnownChange, KnownPlanet, KnownRecipe, KnownSystem, NumberName, Paint, Place, SearchedWorld, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenProgress, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, Standing, Throttle, ThingKind, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French, but for those of the file of the technologies: the server sends them (ADR 0036). Code stays in English.
 
@@ -54,6 +54,7 @@ const events: Record<EventKind, string> = {
   goal_dropped: 'Objectif abandonné',
   technology_studied: 'Technologie étudiée',
   technologies_changed: 'Nouveau fichier des technologies',
+  systems_changed: 'Nouveau fichier des systèmes',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
@@ -118,9 +119,6 @@ const places: Record<Place, readonly [string, string]> = {
 }
 const things: Record<ThingKind, string> = { reserve: 'Réserve', printer: 'Imprimante', capsule: 'Capsule' }
 const speeds: Record<Speed, string> = { slow: 'Lente', cruise: 'Croisière', fast: 'Rapide', ultra: 'Ultra' }
-const systems: Record<System, string> = { hd110067: 'HD 110067', hd136352: 'HD 136352' }
-/** The planets have no name of ours: their star, then their letter. */
-const planetName = (system: System, planet: Planet) => `${systems[system]} ${planet}`
 const cells = (number: number) => `${count.format(number)} ${number > 1 ? 'cellules' : 'cellule'}`
 const several = (number: number, one: string, more: string) => `${count.format(number)} ${number > 1 ? more : one}`
 /** What an order changes: the cells to build, then the marks. */
@@ -152,15 +150,14 @@ export const t = {
     if (guards) return left === null ? 'La Veille protège l’arche' : `La Veille s’efface dans ${duration(left)}`
     return left === null ? 'L’arche est entre vos mains' : `La Veille revient dans ${duration(left)}`
   },
-  voyage: (system: System, { planet, left }: SeenVoyage) => (left === null ? `Près de ${planetName(system, planet)}` : `Vers ${planetName(system, planet)}, arrivée dans ${duration(left)}`),
-  next: (system: System, planet: Planet) => `Ensuite : ${planetName(system, planet)}`,
-  planet: planetName,
-  system: (system: System) => systems[system],
+  /** The names of the systems and of the planets are those of the server (ADR 0038). */
+  voyage: (planet: string, { left }: Pick<SeenVoyage, 'left'>) => (left === null ? `Près de ${planet}` : `Vers ${planet}, arrivée dans ${duration(left)}`),
+  next: (planet: string) => `Ensuite : ${planet}`,
   sun: 'Le Soleil',
-  /** The jump asked for or under way, nothing otherwise. */
-  jump: ({ can, wait, to }: SeenJump) => {
-    if (!to) return ''
-    return can === 'jumping' ? `Saut vers ${systems[to]}, arrivée dans ${duration(wait)}` : `Saut vers ${systems[to]} dans ${duration(wait)}`
+  /** The jump asked for or under way, with the name of its system, nothing otherwise. */
+  jump: ({ can, wait, to }: SeenJump, system: string | undefined) => {
+    if (!to || !system) return ''
+    return can === 'jumping' ? `Saut vers ${system}, arrivée dans ${duration(wait)}` : `Saut vers ${system} dans ${duration(wait)}`
   },
   works: (works: SeenWorks) => `Travaux : ${worksLeft(works)}`,
   course: {
@@ -205,8 +202,10 @@ export const t = {
     sunTooFaint: 'Le Soleil est trop pâle pour être vu d’ici.',
     jump: {
       title: 'Saut',
-      there: ({ system, planets, lightYears }: KnownSystem) => `${systems[system]} : ${planets.length} planètes, à ${decimal.format(lightYears)} années-lumière du Soleil.`,
-      here: ({ system, lightYears }: KnownSystem) => `Ici, ${systems[system]} : à ${decimal.format(lightYears)} années-lumière du Soleil.`,
+      /** Only when there are several. */
+      choose: 'Où sauter',
+      there: ({ name, planets, lightYears }: KnownSystem) => `${name} : ${planets.length} planètes, à ${decimal.format(lightYears)} années-lumière du Soleil.`,
+      here: ({ name, lightYears }: KnownSystem) => `Ici, ${name} : à ${decimal.format(lightYears)} années-lumière du Soleil.`,
       go: 'Sauter',
       confirm: 'Confirmer le saut',
       giveUp: 'Renoncer',
@@ -308,7 +307,7 @@ export const t = {
   },
   /** What was found on a forgotten world. */
   found: {
-    title: ({ system, planet }: Pick<SearchedWorld, 'system' | 'planet'>) => `Trouvé sur ${planetName(system, planet)}`,
+    title: (planet: string) => `Trouvé sur ${planet}`,
     makes: ({ name, recipe }: Pick<AboutTechnology, 'name' | 'recipe'>) => `Un logiciel oublié : « ${name} ».${recipe ? ' Les imprimantes ont maintenant sa recette.' : ''}`,
     left: 'Ceux qui vivaient là ont laissé ces mots :',
     words: ({ words }: Pick<SearchedWorld, 'words'>) => `« ${words} »`,
@@ -481,8 +480,9 @@ export const t = {
     told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed, recipe, cubes, material, software, technology, file }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed' | 'recipe' | 'cubes' | 'material' | 'software' | 'technology' | 'file'>>) => {
       const more = software ? ` : ${low(software)}` : kind === 'capsule_back' ? ` : ${several(cubes ?? 0, 'cube', 'cubes')}${material ? `, ${low(material)}` : ''}` : ''
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
-      if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet)) + more
-      if (system) return events[kind].replace('un système', systems[system])
+      // The names come from a file: they are put as they are, whatever is in them.
+      if (planet) return events[kind].replace('d’une planète', () => `de ${planet}`).replace('une planète', () => planet) + more
+      if (system) return events[kind].replace('un système', () => system)
       if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
       if (recipe && kind !== 'printer_stopped') return `${events[kind]} : ${low(recipe)}`
       if (technology) return `${events[kind]} : ${kind === 'printer_began' || kind === 'printer_stopped' ? 'étude, ' : ''}${low(technology)}`

@@ -1,28 +1,49 @@
-// Makes web/src/render/sky*.bin, the stars seen from the ark in each system (ADR 0022). See README.md beside.
+// Makes web/src/render/skies/, the stars seen from the ark in each system (ADR 0022, ADR 0038). See README.md beside.
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
+
+const { parse } = createRequire(new URL('../../web/package.json', import.meta.url))('yaml') // there after `make setup`
+
+const CONFIG = new URL('../../config/systems.yaml', import.meta.url)
+/** One file for each system, named by its id, and nothing else: all that is there is under the licence of the catalogue. */
+const SKIES = new URL('../../web/src/render/skies/', import.meta.url)
+/** The values that each was made with: see sky.test.ts. */
+const MADE = new URL('../../web/src/render/skies.json', import.meta.url)
 
 const CATALOGUE = 'https://raw.githubusercontent.com/astronexus/HYG-Database/c7f7f883fe678cc7680169a50ccd7dcc49b060ce/hyg/CURRENT/hygdata_v41.csv'
 const SHA_256 = 'd9f69fd86bbf90a4e4d52b4c5c53eacfa6dfc0bfdef85bfd94f095e0bebe4ebd'
 
 /** Places are in parsecs from the Sun, on the axes of the catalogue: x and y on the equator of the Earth, z to its north. */
 export const SUN = [0, 0, 0]
-const place = (hours, degrees, parsecs) => {
-  const [ascension, declination] = [(hours * Math.PI) / 12, (degrees * Math.PI) / 180]
+const place = (right, up, parsecs) => {
+  const [ascension, declination] = [right, up].map((degrees) => (degrees * Math.PI) / 180)
   return [Math.cos(declination) * Math.cos(ascension), Math.cos(declination) * Math.sin(ascension), Math.sin(declination)].map((one) => one * parsecs)
 }
 
-/** The systems the ark may be in (ADR 0027): the file of each, the place of its star, by its right ascension, declination and distance,
- * and what the catalogue has there.
+/** The systems the ark may be in, as config/systems.yaml has them (ADR 0038): their id, the place of their star, and `made`, all the values that
+ * their sky is made with, kept beside the skies.
  * - The Sun is in the plane of the orbits, which is the one of the deck. How that plane is turned around it is not known: `turned`, in degrees,
  *   is ours to choose. The view of the opening looks down, so the best of the sky is under the ship: by eye for the first, the most light for the second.
  * - `hip` is the number of its star in the catalogue, null when it is not there. Its distance differs a little: it would be a dazzling false star.
  * - `sun` tells whether the Sun must be seen from there. */
-export const SYSTEMS = [
-  { name: 'hd110067', file: 'sky.bin', ark: place(12 + 39 / 60 + 21.504 / 3600, 20 + 1 / 60 + 40.04 / 3600, 32.1585), turned: 300, hip: null, sun: false },
-  { name: 'hd136352', file: 'sky-hd136352.bin', ark: place(15 + 21 / 60 + 45.63 / 3600, -(48 + 19 / 60 + 7.74 / 3600), 14.682), turned: 320, hip: '75181', sun: true },
-]
+export function systemsOf(file) {
+  return parse(file).systems.map(({ id, star: { parsecs }, sky: { ascension, declination, turned, hip, sun } }) => ({
+    id, ark: place(ascension, declination, parsecs), turned, hip: hip === null ? null : String(hip), sun, made: { parsecs, ascension, declination, turned, hip, sun },
+  }))
+}
+
+/** What is wrong with the skies there are: one for each system, made with the values that its file has now, and no other. */
+export function wrongIn(systems, made, files) {
+  const again = 'run `node assets/sky/make.mjs`'
+  return [
+    ...systems.filter(({ id }) => !files.includes(`${id}.bin`)).map(({ id }) => `${id} has no sky: ${again}`),
+    ...systems.filter((system) => files.includes(`${system.id}.bin`) && !isDeepStrictEqual(made[system.id], system.made)).map(({ id }) => `the sky of ${id} was made with other values: ${again}`),
+    ...files.filter((file) => !systems.some(({ id }) => file === `${id}.bin`)).map((file) => `${file} is the sky of no system: ${again}`),
+  ]
+}
 
 /** What a naked eye sees. Magnitudes go down as stars get brighter. */
 export const FAINTEST = 6.5
@@ -67,10 +88,10 @@ export function seenFrom(place, stars) {
 }
 
 /** The same from a system, without its own star. */
-export function skyOf({ name, ark, hip, sun }, stars) {
-  if (hip !== null && !stars.some((star) => star.hip === hip)) throw new Error(`The star of ${name} is not in the catalogue: HIP ${hip}`)
+export function skyOf({ id, ark, hip, sun }, stars) {
+  if (hip !== null && !stars.some((star) => star.hip === hip)) throw new Error(`The star of ${id} is not in the catalogue: HIP ${hip}`)
   const seen = seenFrom(ark, stars.filter((star) => hip === null || star.hip !== hip))
-  if (seen.some((star) => star.name === 'Sol') !== sun) throw new Error(`From ${name}, the Sun ${sun ? 'cannot' : 'can'} be seen`)
+  if (seen.some((star) => star.name === 'Sol') !== sun) throw new Error(`From ${id}, the Sun ${sun ? 'cannot' : 'can'} be seen`)
   return seen
 }
 
@@ -123,10 +144,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const stars = readCatalogue(catalogue.toString('utf8'))
   const [brightest] = seenFrom(SUN, stars)
   if (brightest?.name !== 'Sirius') throw new Error(`From the Sun, the brightest star is ${brightest?.name}, and not Sirius`)
-  for (const system of SYSTEMS) {
+  const systems = systemsOf(readFileSync(CONFIG, 'utf8'))
+  // All of them before the first is written: a mistake leaves the skies as they were.
+  const skies = systems.map((system) => {
     const seen = skyOf(system, stars)
-    const file = pack(seen, system)
-    writeFileSync(new URL(`../../web/src/render/${system.file}`, import.meta.url), file)
-    console.log(`${system.name}: ${seen.length} stars, ${file.length} bytes`)
+    return { ...system, count: seen.length, file: pack(seen, system) }
+  })
+  mkdirSync(SKIES, { recursive: true })
+  for (const { id, count, file } of skies) {
+    writeFileSync(new URL(`${id}.bin`, SKIES), file)
+    console.log(`${id}: ${count} stars, ${file.length} bytes`)
   }
+  for (const old of readdirSync(SKIES).filter((name) => name.endsWith('.bin') && !skies.some(({ id }) => name === `${id}.bin`))) {
+    unlinkSync(new URL(old, SKIES))
+    console.log(`${old} is gone: no system has this id any more`)
+  }
+  writeFileSync(MADE, `${JSON.stringify(Object.fromEntries(systems.map(({ id, made }) => [id, made])), null, 2)}\n`)
 }

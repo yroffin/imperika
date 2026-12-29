@@ -9,13 +9,17 @@ import (
 	"github.com/yroffin/imperika/internal/domain"
 )
 
-// The world is saved with the ids of its materials, recipes and technologies: their ranks follow the file, which may change (ADR 0036).
+// The world is saved with the ids of its materials, recipes, technologies, system and planets: their ranks follow the files, which may
+// change (ADR 0036, ADR 0038).
 
 // oldStock is the materials in the order that the stock had, until format 13.
 var oldStock = []string{"iron_ore", "coal", "steel", "copper_ore", "ice", "lithium", "plastic", "battery", "motor", "drill"}
 
+// oldSystem is the only one there was, until format 8: a world saved then does not tell it, nor does its journal.
+const oldSystem = "hd110067"
+
 func encode(w domain.World) ([]byte, error) {
-	lore := w.Lore
+	lore, planets := w.Lore, w.Lore.Systems[w.System].Planets // all the planets of a world are those of its system
 	return jsonv2.Marshal(w, json.DefaultOptionsV1(), jsonv2.WithMarshalers(jsonv2.JoinMarshalers(
 		jsonv2.MarshalToFunc(func(to *jsontext.Encoder, m domain.Material) error {
 			return to.WriteToken(jsontext.String(lore.Materials[m].ID))
@@ -25,6 +29,12 @@ func encode(w domain.World) ([]byte, error) {
 		}),
 		jsonv2.MarshalToFunc(func(to *jsontext.Encoder, t domain.Technology) error {
 			return to.WriteToken(jsontext.String(lore.Technologies[t].ID))
+		}),
+		jsonv2.MarshalToFunc(func(to *jsontext.Encoder, s domain.System) error {
+			return to.WriteToken(jsontext.String(lore.Systems[s].ID))
+		}),
+		jsonv2.MarshalToFunc(func(to *jsontext.Encoder, p domain.Planet) error {
+			return to.WriteToken(jsontext.String(planets[p].ID))
 		}),
 		jsonv2.MarshalToFunc(func(to *jsontext.Encoder, stock domain.Stock) error {
 			kept := map[string]int{}
@@ -40,6 +50,20 @@ func encode(w domain.World) ([]byte, error) {
 
 // decode reads what encode, or json.Marshal until format 13, wrote. An id that is not in the file is an error that says where it is.
 func decode(raw []byte, lore *domain.Lore, into any) error {
+	// Before the rest: two systems may have the same planets.
+	in := struct {
+		System string `json:"system"`
+	}{}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return err
+	}
+	if in.System == "" {
+		in.System = oldSystem
+	}
+	system := lore.System(in.System)
+	if system < 1 {
+		return missing(ofSystems, "system", in.System, "/system")
+	}
 	return jsonv2.Unmarshal(raw, into, json.DefaultOptionsV1(), jsonv2.WithUnmarshalers(jsonv2.JoinUnmarshalers(
 		jsonv2.UnmarshalFromFunc(func(from *jsontext.Decoder, m *domain.Material) error {
 			return ranked(from, "material", m, lore.Material)
@@ -49,6 +73,12 @@ func decode(raw []byte, lore *domain.Lore, into any) error {
 		}),
 		jsonv2.UnmarshalFromFunc(func(from *jsontext.Decoder, t *domain.Technology) error {
 			return ranked(from, "technology", t, lore.Technology)
+		}),
+		jsonv2.UnmarshalFromFunc(func(from *jsontext.Decoder, s *domain.System) error {
+			return ranked(from, "system", s, lore.System)
+		}),
+		jsonv2.UnmarshalFromFunc(func(from *jsontext.Decoder, p *domain.Planet) error {
+			return ranked(from, "planet", p, func(id string) domain.Planet { return lore.Planet(system, id) })
 		}),
 		jsonv2.UnmarshalFromFunc(func(from *jsontext.Decoder, stock *domain.Stock) error {
 			kept := map[string]int{}
@@ -67,7 +97,7 @@ func decode(raw []byte, lore *domain.Lore, into any) error {
 			for id, n := range kept {
 				m := lore.Material(id)
 				if m < 1 && n != 0 {
-					return missing("material", id, from)
+					return missing(ofTechnologies, "material", id, from.StackPointer())
 				}
 				(*stock)[max(m, 0)] = n
 			}
@@ -82,11 +112,17 @@ func ranked[Rank ~int](from *jsontext.Decoder, what string, into *Rank, find fun
 		return err
 	}
 	if *into = find(id); *into < 0 {
-		return missing(what, id, from)
+		file := ofTechnologies
+		if what == "system" || what == "planet" {
+			file = ofSystems
+		}
+		return missing(file, what, id, from.StackPointer())
 	}
 	return nil
 }
 
-func missing(what, id string, from *jsontext.Decoder) error {
-	return fmt.Errorf("the file of the technologies has no %s %q any more, and the world still has it, at %s", what, id, from.StackPointer())
+const ofTechnologies, ofSystems = "technologies", "systems"
+
+func missing(file, what, id string, at jsontext.Pointer) error {
+	return fmt.Errorf("the file of the %s has no %s %q any more, and the world still has it, at %s", file, what, id, at)
 }

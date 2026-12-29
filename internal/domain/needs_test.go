@@ -9,7 +9,7 @@ import (
 
 // quiet is a first deck with only those given, who stay on their cell in a long free stay.
 func quiet(crew ...Person) World {
-	w := World{Lore: lore, Deck: FirstDeck(), Target: FirstDeck(), Crew: crew}
+	w := World{Lore: lore, System: HD110067, Deck: FirstDeck(), Target: FirstDeck(), Crew: crew}
 	for i := range w.Crew {
 		p := &w.Crew[i]
 		p.At, p.Left = w.Deck.cells(p.Room)[i], 1_000_000
@@ -209,7 +209,7 @@ func TestALowMoraleLooksForCompanyUntilItIsBack(t *testing.T) {
 
 func TestANeedWaitsAtAHundred(t *testing.T) {
 	for _, vigil := range []Vigil{{Guards: true}, {Lifted: true}} {
-		world := World{Lore: lore, Deck: tiled("EE"), Target: tiled("EE"), Vigil: vigil, Crew: []Person{human("A", Engines, 0, 0, 1)}}
+		world := World{Lore: lore, System: HD110067, Deck: tiled("EE"), Target: tiled("EE"), Vigil: vigil, Crew: []Person{human("A", Engines, 0, 0, 1)}}
 		world.Crew[0].Left = 1
 		world, _ = live(world, 5*TicksPerDay, alone)
 		if h, f, m := world.Crew[0].Needs.Points(); h != 100 || f != 100 || m != 0 || len(world.Crew) != 1 {

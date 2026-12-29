@@ -33,7 +33,7 @@ type CapsuleAt struct {
 	// searches.
 	Of    Material `json:"of"`
 	Cubes int      `json:"cubes"`
-	// To is the planet of the trip under way, empty on its cradle.
+	// To is the planet of the trip under way, 0 on its cradle.
 	To Planet `json:"to"`
 	// Left and Turns are the ticks when it left, and when it turns back.
 	Left  int64 `json:"left"`
@@ -45,7 +45,7 @@ type CapsuleAt struct {
 }
 
 // Away tells whether it is not on its cradle.
-func (c CapsuleAt) Away() bool { return c.To != "" }
+func (c CapsuleAt) Away() bool { return c.To != 0 }
 
 // Back is the tick when it is on its cradle again: the way back is as long as the one it made.
 func (c CapsuleAt) Back() int64 { return c.Turns + min(c.Way, c.Turns-c.Left) }
@@ -197,15 +197,15 @@ func (t *turn) land() {
 			t.learn(c)
 			c.Search = Search{}
 		case c.whole():
-			t.record(Event{Kind: CapsuleBack, Why: ByTime, At: c.At, Planet: c.To, Material: t.Lore.Materials[c.Of].ID, Cubes: cubes})
+			t.record(Event{Kind: CapsuleBack, Why: ByTime, At: c.At, Planet: t.planetID(c.To), Material: t.Lore.Materials[c.Of].ID, Cubes: cubes})
 		default:
-			t.record(Event{Kind: CapsuleBack, Why: ByRecall, At: c.At, Planet: c.To, Material: t.Lore.Materials[c.Of].ID, Cubes: cubes})
+			t.record(Event{Kind: CapsuleBack, Why: ByRecall, At: c.At, Planet: t.planetID(c.To), Material: t.Lore.Materials[c.Of].ID, Cubes: cubes})
 		}
 		if cubes > 0 && !slices.Contains(t.Had, c.Of) {
 			t.Had = append(slices.Clone(t.Had), c.Of)
 		}
 		t.Capsules = slices.Clone(t.Capsules)
-		c.To, c.Cubes, c.Left, c.Turns, c.Way = "", cubes, 0, 0, 0
+		c.To, c.Cubes, c.Left, c.Turns, c.Way = 0, cubes, 0, 0, 0
 		if cubes == 0 {
 			c.Of, c.Hold = 0, 0
 		}

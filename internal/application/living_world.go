@@ -37,6 +37,7 @@ var (
 // LivingWorld is the one world of the server. It goes on whether someone watches or not.
 type LivingWorld struct {
 	store  domain.Store
+	atlas  *Atlas
 	saving sync.Mutex // one save at a time, taken before mu
 
 	mu       sync.Mutex
@@ -49,9 +50,10 @@ type LivingWorld struct {
 	pages    map[chan News]struct{}
 }
 
-// Wake takes the world back where it was saved, or starts a new one with this seed. The store reads it with the same lore.
-func Wake(ctx context.Context, store domain.Store, lore *domain.Lore, seed uint64, now time.Time) (*LivingWorld, error) {
-	l := &LivingWorld{store: store, at: now, pages: map[chan News]struct{}{}}
+// Wake takes the world back where it was saved, or starts a new one with this seed. The store reads it with the same lore, and
+// the atlas is the one of the same file.
+func Wake(ctx context.Context, store domain.Store, lore *domain.Lore, atlas *Atlas, seed uint64, now time.Time) (*LivingWorld, error) {
+	l := &LivingWorld{store: store, atlas: atlas, chart: chart{atlas: atlas}, at: now, pages: map[chan News]struct{}{}}
 	saved, found, err := store.Load(ctx)
 	switch {
 	case err != nil:
@@ -94,7 +96,7 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	marks, painted := repainted(before, l.world)
 	printers, gone := printed(before, l.world)
 	capsules, dismantled := gathered(before, l.world)
-	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(l.world.Lore, events), Crew: changed(before, l.world, lived), Printers: printers, Gone: gone, Capsules: capsules, Dismantled: dismantled, Stock: restocked(before, l.world), Lore: learned(before, l.world), Study: studied(before, l.world),
+	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(l.world.Lore, l.atlas, events), Crew: changed(before, l.world, lived), Printers: printers, Gone: gone, Capsules: capsules, Dismantled: dismantled, Stock: restocked(before, l.world), Lore: learned(before, l.world), Study: studied(before, l.world),
 		Built: built, Things: things, Target: target, Marks: marks, Painted: painted})
 	return lived, due > lived
 }
@@ -118,7 +120,7 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	defer l.mu.Unlock()
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
-	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Marks: listed(l.world.Marks), Painted: listed(l.world.Painted()), Systems: describe(l.world.Lore), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world),
+	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Marks: listed(l.world.Marks), Painted: listed(l.world.Painted()), Systems: l.atlas.describe(l.world.Lore), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world),
 		Printers: seePrinters(l.world), Capsules: seeCapsules(l.world), Stock: seeStock(l.world), Lore: seeLore(l.world), Study: seeStudy(l.world)}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
@@ -186,7 +188,7 @@ func (l *LivingWorld) Journal(ctx context.Context, before int64, limit int, choi
 		}
 	}
 	if len(events) == limit {
-		return tell(lore, events), nil
+		return tell(lore, l.atlas, events), nil
 	}
 	if len(events) > 0 {
 		before = events[len(events)-1].Seq
@@ -195,7 +197,7 @@ func (l *LivingWorld) Journal(ctx context.Context, before int64, limit int, choi
 	if err != nil {
 		return nil, fmt.Errorf("read the journal: %w", err)
 	}
-	return tell(lore, append(events, kept...)), nil
+	return tell(lore, l.atlas, append(events, kept...)), nil
 }
 
 // Lore gives all that the ark can make and learn: it never changes while the server runs.

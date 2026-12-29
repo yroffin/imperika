@@ -19,49 +19,77 @@ func dot(a, b Direction) float64 { return a.X*b.X + a.Y*b.Y + a.Z*b.Z }
 func apart(a, b place) float64 { return a.plus(b, -1).length() }
 
 // planet gives one of the planets seen.
-func planet(sky SeenSky, p domain.Planet) SeenPlanet {
-	for _, seen := range sky.Planets {
-		if seen.Planet == p {
-			return seen
-		}
-	}
-	panic(p)
-}
+func planet(sky SeenSky, p domain.Planet) SeenPlanet { return sky.Planets[p-1] }
 
 // Without a memory, for a world seen once.
-func arkAt(w domain.World) place                    { return new(chart).arkAt(w) }
-func seeSky(w domain.World) SeenSky                 { return *new(chart).see(w) }
-func firstWay(w domain.World) way                   { return new(chart).follow(w)[0] }
+func arkAt(w domain.World) place                    { return fresh(w).arkAt(w) }
+func seeSky(w domain.World) SeenSky                 { return *fresh(w).see(w) }
+func firstWay(w domain.World) way                   { return fresh(w).follow(w)[0] }
 func bowOf(w domain.World, v domain.Voyage) float64 { return of(w).heading(v.From, v.To, v.Arrives) }
 
-func of(w domain.World) *system { return systems[w.System] }
+func atlasOf(lore *domain.Lore) *Atlas {
+	if lore == gameLore {
+		return gameAtlas
+	}
+	return atlas
+}
 
-func eachSystem(t *testing.T, test func(*testing.T, domain.System)) {
+func fresh(w domain.World) *chart         { return &chart{atlas: atlasOf(w.Lore)} }
+func of(w domain.World) *system           { return atlasOf(w.Lore).systems[w.System] }
+func bowAt(w domain.World) (_, _ float64) { return of(w).bowAt(w) }
+
+// there is a system of a file.
+type there struct {
+	*system
+	lore *domain.Lore
+	rank domain.System
+}
+
+func (s there) planets() []domain.Planet { return s.lore.Planets(s.rank) }
+
+// eachSystem goes through those of the file of the game: one that is added there is tried as the others.
+func eachSystem(t *testing.T, test func(*testing.T, there)) { t.Helper(); each(t, gameLore, test) }
+
+// eachSample goes through those of the tests, for what is only true of them.
+func eachSample(t *testing.T, test func(*testing.T, there)) { t.Helper(); each(t, sample.Lore, test) }
+
+func each(t *testing.T, lore *domain.Lore, test func(*testing.T, there)) {
 	t.Helper()
-	for _, name := range domain.Systems {
-		t.Run(string(name), func(t *testing.T) { t.Parallel(); test(t, name) })
+	for i, s := range atlasOf(lore).systems[1:] {
+		rank := domain.System(i + 1)
+		t.Run(lore.Systems[rank].ID, func(t *testing.T) { t.Parallel(); test(t, there{s, lore, rank}) })
 	}
 }
 
 // longestStep is how far the ark goes in a tick at most, in kilometres: when ultra, 8 times as fast as at cruise, and near the
 // star after a change of speed. The planets of the second system are farther from each other.
-func longestStep(name domain.System) float64 {
-	if name == domain.HD136352 {
-		return 8 * 100_000
+func longestStep(s there) float64 {
+	if s.star < sunRadius {
+		return 8 * 97_500 * s.wider()
 	}
-	return 8 * 97_500
+	return 8 * 100_000 * max(s.wider(), s.star/(1.054*sunRadius))
+}
+
+// tried is true for the systems that the tests know: only there may they tell how many voyages pass near the star.
+func (s there) tried() bool { return sample.Lore.System(s.lore.Systems[s.rank].ID) > 0 }
+
+// wider is how much longer the longest voyage of a system is than those of the two first ones, never under 1: it lasts as long, so the ark
+// goes that much faster.
+func (s there) wider() float64 {
+	last := len(s.orbits) - 1
+	return max(1, (s.orbits[last].far+s.orbits[last-1].far)/0.596)
 }
 
 // between is a world on its way, that came to its first planet from another one.
-func between(name domain.System, before, from, to domain.Planet, left int64) domain.World {
-	return domain.World{Lore: sample.Lore, System: name, Tick: left, Speed: domain.Cruise,
+func between(s there, before, from, to domain.Planet, left int64) domain.World {
+	return domain.World{Lore: s.lore, System: s.rank, Tick: left, Speed: domain.Cruise,
 		Before: domain.Voyage{From: before, To: from, Left: left - domain.Mooring - domain.Crossing, Arrives: left - domain.Mooring},
 		Voyage: domain.Voyage{From: from, To: to, Left: left, Arrives: left + domain.Crossing}}
 }
 
 // everyVoyage gives 300 voyages of a system, spread over years: each pair of planets, at many dates.
-func everyVoyage(name domain.System, each func(domain.World)) {
-	planets := name.Planets()
+func everyVoyage(s there, each func(domain.World)) {
+	planets := s.planets()
 	count := len(planets)
 	for i, from := range planets {
 		for j, to := range planets {
@@ -69,47 +97,45 @@ func everyVoyage(name domain.System, each func(domain.World)) {
 				continue
 			}
 			for n := range int64(300 / (count * (count - 1))) {
-				each(between(name, planets[(i+1+int(n)%(count-1))%count], from, to, 7200+n*13_577+int64(i*count+j)*911))
+				each(between(s, planets[(i+1+int(n)%(count-1))%count], from, to, 7200+n*13_577+int64(i*count+j)*911))
 			}
 		}
 	}
 }
 
 func TestThePlanetsAreWhereTheyReallyAre(t *testing.T) {
-	eachSystem(t, func(t *testing.T, name domain.System) {
+	eachSystem(t, func(t *testing.T, s there) {
 		// Each passes between its star and the Sun at the dates of the archive, and again after each turn.
-		for p, o := range systems[name].orbits {
+		for i, o := range s.orbits[1:] {
+			p := domain.Planet(i + 1)
 			for _, turns := range []float64{0, 1, 40} {
-				at := systems[name].planetAt(p, (o.passage+turns*o.period-dayOne)*domain.TicksPerDay)
+				at := s.planetAt(p, (o.passage+turns*o.period-dayOne)*domain.TicksPerDay)
 				if math.Abs(at.x/(o.far*astronomicalUnit)-1) > 1e-9 || at.y != 0 || math.Abs(at.z) > 1 {
-					t.Errorf("%s after %v turns: %+v", p, turns, at)
+					t.Errorf("%d after %v turns: %+v", p, turns, at)
 				}
 			}
 		}
-		// Planet b of the first system passes on day 1, at 03:47.
-		if minutes := (systems[domain.HD110067].orbits[domain.PlanetB].passage - dayOne) * domain.TicksPerDay; math.Round(minutes) != 227 {
-			t.Errorf("planet b passes at tick %v", minutes)
-		}
-		first := systems[name].orbits[domain.PlanetB]
+		first := s.orbits[1]
 		// Kepler: the same star holds them all, so the cube of the distance follows the square of the period.
-		for p, o := range systems[name].orbits {
+		for i, o := range s.orbits[1:] {
+			p := domain.Planet(i + 1)
 			if ratio := math.Pow(o.far, 3) / math.Pow(o.period, 2) / (math.Pow(first.far, 3) / math.Pow(first.period, 2)); math.Abs(ratio-1) > 0.02 {
-				t.Errorf("%s does not fit: %v", p, ratio)
+				t.Errorf("%d does not fit: %v", p, ratio)
 			}
 		}
 	})
 }
 
 func TestBesideAPlanet(t *testing.T) {
-	eachSystem(t, func(t *testing.T, name domain.System) {
-		everyVoyage(name, func(w domain.World) {
+	eachSystem(t, func(t *testing.T, s there) {
+		everyVoyage(s, func(w domain.World) {
 			w.Tick = w.Voyage.Arrives + 1234
 			sky := seeSky(w)
 			seen := planet(sky, w.Voyage.To).Body
 			if wide := 2 * seen.Radius / degree; wide < 9 || wide > 10 {
 				t.Fatalf("a disc of %v degrees", wide)
 			}
-			if far := apart(arkAt(w), systems[name].planetAt(w.Voyage.To, float64(w.Tick))) / earthRadius / of(w).orbits[w.Voyage.To].radius; math.Abs(far-12) > 1e-6 {
+			if far := apart(arkAt(w), s.planetAt(w.Voyage.To, float64(w.Tick))) / earthRadius / of(w).orbits[w.Voyage.To].radius; math.Abs(far-12) > 1e-6 {
 				t.Fatalf("%v radii away", far)
 			}
 			// Always on the same side of the ship, under the horizon: 40 degrees below, behind on the left of the bow.
@@ -125,9 +151,9 @@ func TestBesideAPlanet(t *testing.T) {
 }
 
 func TestAVoyageIsGentleAndClearOfEverything(t *testing.T) {
-	eachSystem(t, func(t *testing.T, name domain.System) {
+	eachSystem(t, func(t *testing.T, s there) {
 		bends, count := 0, 0
-		everyVoyage(name, func(w domain.World) {
+		everyVoyage(s, func(w domain.World) {
 			count++
 			v := w.Voyage
 			closest := math.Inf(1)
@@ -139,21 +165,22 @@ func TestAVoyageIsGentleAndClearOfEverything(t *testing.T) {
 				w.Tick = tick
 				at := arkAt(w)
 				closest = min(closest, at.length()/of(w).star)
-				for p, o := range systems[name].orbits {
-					if far := apart(at, systems[name].planetAt(p, float64(tick))) / earthRadius / o.radius; far < 3 {
-						t.Fatalf("%+v: %v radii from %s", v, far, p)
+				for i, o := range s.orbits[1:] {
+					p := domain.Planet(i + 1)
+					if far := apart(at, s.planetAt(p, float64(tick))) / earthRadius / o.radius; far < 3 {
+						t.Fatalf("%+v: %v radii from %d", v, far, p)
 					}
 				}
 				// Seen from the planet it leaves, then from the one it reaches, it hardly moves at first and at last.
-				fromNow, toNow := at.plus(systems[name].planetAt(v.From, float64(tick)), -1), at.plus(systems[name].planetAt(v.To, float64(tick)), -1)
-				if tick > v.Left && tick <= v.Left+40 && apart(fromNow, from) > earthRadius {
+				fromNow, toNow := at.plus(s.planetAt(v.From, float64(tick)), -1), at.plus(s.planetAt(v.To, float64(tick)), -1)
+				if tick > v.Left && tick <= v.Left+40 && apart(fromNow, from) > earthRadius*s.wider() {
 					t.Fatalf("it leaves %+v with a jolt at %d", v, tick-v.Left)
 				}
-				if tick > v.Arrives-40 && apart(toNow, to) > earthRadius {
+				if tick > v.Arrives-40 && apart(toNow, to) > earthRadius*s.wider() {
 					t.Fatalf("it arrives %+v with a jolt", v)
 				}
 				// Nothing jumps: a little more than the fastest of the longest way, in 16 minutes.
-				if tick > v.Left && apart(at, was) > 0.007*astronomicalUnit {
+				if tick > v.Left && apart(at, was) > 0.007*astronomicalUnit*s.wider() {
 					t.Fatalf("%+v: a jump at %d", v, tick-v.Left)
 				}
 				from, to, was = fromNow, toNow, at
@@ -172,35 +199,36 @@ func TestAVoyageIsGentleAndClearOfEverything(t *testing.T) {
 				t.Fatalf("%+v: a jump at the arrival", v)
 			}
 		})
-		if bends == 0 || bends > count/8 {
+		if s.tried() && (bends == 0 || bends > count/8) {
 			t.Errorf("%d voyages out of %d go around the star", bends, count)
 		}
 	})
 }
 
 func TestWithNothingInTheWayTheLineIsStraight(t *testing.T) {
-	eachSystem(t, func(t *testing.T, name domain.System) {
-		straight := 0
-		everyVoyage(name, func(w domain.World) {
+	eachSystem(t, func(t *testing.T, s there) {
+		straight, count := 0, 0
+		everyVoyage(s, func(w domain.World) {
+			count += 3
 			for _, since := range []int64{300, 1440, 2500} {
 				w.Tick = w.Voyage.Left + since
 				tick := float64(w.Tick)
-				from, to := systems[name].mooring(w.Voyage.From, bowOf(w, w.Before), tick), systems[name].mooring(w.Voyage.To, bowOf(w, w.Voyage), tick)
+				from, to := s.mooring(w.Voyage.From, bowOf(w, w.Before), tick), s.mooring(w.Voyage.To, bowOf(w, w.Voyage), tick)
 				at := arkAt(w)
 				if apart(from, at)+apart(at, to)-apart(from, to) < 1 { // a kilometre
 					straight++
 				}
 			}
 		})
-		if straight < 300*3*85/100 {
-			t.Errorf("%d straight out of %d", straight, 300*3)
+		if s.tried() && straight < count*85/100 {
+			t.Errorf("%d straight out of %d", straight, count)
 		}
 	})
 }
 
 func TestTheBowTurnsTowardsThePlanetToReach(t *testing.T) {
-	eachSystem(t, func(t *testing.T, name domain.System) {
-		everyVoyage(name, func(w domain.World) {
+	eachSystem(t, func(t *testing.T, s there) {
+		everyVoyage(s, func(w domain.World) {
 			first, bound := bowAt(w)
 			if first != bowOf(w, w.Before) || bound != bowOf(w, w.Voyage) {
 				t.Fatal("it starts from the bow of the voyage before")
@@ -227,17 +255,17 @@ func TestTheBowTurnsTowardsThePlanetToReach(t *testing.T) {
 }
 
 func TestAPlanetGrowsAndShrinksAndItsLitSideFacesTheStar(t *testing.T) {
-	eachSystem(t, func(t *testing.T, name domain.System) {
-		to, day := domain.PlanetE, int64(5)
-		if name == domain.HD136352 {
-			to, day = domain.PlanetD, 25 // the ark does not pass by planet b when it leaves
+	eachSample(t, func(t *testing.T, s there) {
+		to, day := planetE, int64(5)
+		if s.rank == second {
+			to, day = planetD, 25 // the ark does not pass by planet b when it leaves
 		}
-		w := between(name, domain.PlanetC, domain.PlanetB, to, day*domain.TicksPerDay)
+		w := between(s, planetC, planetB, to, day*domain.TicksPerDay)
 		left, reached := math.Inf(1), 0.0
 		for tick := w.Voyage.Left; tick <= w.Voyage.Arrives; tick += 60 {
 			w.Tick = tick
 			sky := seeSky(w)
-			if now := planet(sky, domain.PlanetB).Body.Radius; tick < w.Voyage.Left+1000 && now > left {
+			if now := planet(sky, planetB).Body.Radius; tick < w.Voyage.Left+1000 && now > left {
 				t.Errorf("tick %d: the planet left grows", tick)
 			} else {
 				left = now
@@ -247,13 +275,13 @@ func TestAPlanetGrowsAndShrinksAndItsLitSideFacesTheStar(t *testing.T) {
 			} else {
 				reached = now
 			}
-			for _, p := range sky.Planets {
-				at := systems[name].planetAt(p.Planet, float64(tick))
+			for i, p := range sky.Planets {
+				at := s.planetAt(domain.Planet(i+1), float64(tick))
 				if math.Abs(dot(p.Light, at.direction())+1) > 1e-5 {
 					t.Errorf("%s is lit from elsewhere", p.Planet)
 				}
 			}
-			if sky.System != name || len(sky.Planets) != len(name.Planets()) || sky.Star.Radius <= 0 || math.Abs(dot(sky.Star.At, sky.Star.At)-1) > 1e-5 {
+			if sky.System != s.lore.Systems[s.rank].ID || len(sky.Planets) != len(s.planets()) || sky.Star.Radius <= 0 || math.Abs(dot(sky.Star.At, sky.Star.At)-1) > 1e-5 {
 				t.Errorf("tick %d: %+v", tick, sky.Star)
 			}
 		}
@@ -264,13 +292,13 @@ func TestThePagesKnowWhereTheArkIs(t *testing.T) {
 	l := wake(t, &memory{}, start)
 	welcome, news, stop := l.Follow()
 	defer stop()
-	if v := welcome.Seen.Voyage; v.Planet != domain.PlanetB || v.Left != nil || len(welcome.Sky.Planets) != 6 {
+	if v := welcome.Seen.Voyage; v.Planet != "b" || v.Left != nil || len(welcome.Sky.Planets) != 6 {
 		t.Errorf("welcome: %+v", v)
 	}
 	l.world.Tick = domain.Mooring - 1
 	l.Advance(after(1))
 	got := <-news
-	if v := got.Seen.Voyage; v.Left == nil || *v.Left != domain.Crossing || v.Planet == domain.PlanetB || len(got.Sky.Planets) != 6 {
+	if v := got.Seen.Voyage; v.Left == nil || *v.Left != domain.Crossing || v.Planet == "b" || len(got.Sky.Planets) != 6 {
 		t.Errorf("news: %+v", v)
 	}
 	told := false
@@ -278,7 +306,7 @@ func TestThePagesKnowWhereTheArkIs(t *testing.T) {
 		if (e.Planet != nil) != (e.Kind == domain.ArkLeft) {
 			t.Errorf("%+v", e)
 		}
-		told = told || e.Planet != nil && *e.Planet == domain.PlanetB
+		told = told || e.Planet != nil && *e.Planet == "HD 110067 b"
 	}
 	if !told {
 		t.Error("leaving tells which planet")
@@ -304,16 +332,16 @@ func restless(w domain.World, chance *rand.Rand, often float64, each func(domain
 }
 
 func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
-	eachSystem(t, func(t *testing.T, name domain.System) {
+	eachSystem(t, func(t *testing.T, s there) {
 		chance := rand.New(rand.NewPCG(1, 2))
 		voyages, changes, near, turned := 0, 0, 0, 0
-		everyVoyage(name, func(w domain.World) {
+		everyVoyage(s, func(w domain.World) {
 			// Those that pass near the star are the ones to fear: all of them, and some of the others.
 			if voyages++; firstWay(w).closest == (place{}) && voyages%12 != 0 {
 				return
 			}
 			near++
-			var known chart
+			known := chart{atlas: atlasOf(s.lore)}
 			was, bow := known.arkAt(w), bowOf(w, w.Before)
 			skipped, jumped := 0, false
 			restless(w, chance, 0.05, func(w domain.World) {
@@ -337,15 +365,16 @@ func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
 					was, jumped = known.arkAt(before), false
 					bow, _ = bowAt(before)
 				}
-				if step := apart(at, was); step > longestStep(name) {
+				if step := apart(at, was); step > longestStep(s) {
 					t.Fatalf("%+v %+v: %.0f km at tick %d", w.Voyage, w.Changes, step, w.Tick)
 				}
 				if far := at.length() / of(w).star; far < 3 {
 					t.Fatalf("%+v %+v: %v radii from the star", w.Voyage, w.Changes, far)
 				}
-				for p, o := range systems[name].orbits {
-					if far := apart(at, systems[name].planetAt(p, tick)) / earthRadius / o.radius; far < 3 {
-						t.Fatalf("%+v: %v radii from %s", w.Voyage, far, p)
+				for i, o := range s.orbits[1:] {
+					p := domain.Planet(i + 1)
+					if far := apart(at, s.planetAt(p, tick)) / earthRadius / o.radius; far < 3 {
+						t.Fatalf("%+v: %v radii from %d", w.Voyage, far, p)
 					}
 				}
 				now, bound := bowAt(w)
@@ -363,7 +392,7 @@ func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
 				was, bow = at, now
 			})
 		})
-		if near < 30 || changes < 200 || turned < changes*9/10 {
+		if s.tried() && (near < 30 || changes < 200) || turned < changes*9/10 {
 			t.Errorf("%d voyages, %d changes, %d turns: too few to know", near, changes, turned)
 		}
 	})
@@ -371,14 +400,14 @@ func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
 
 // The worst moment: right beside the star, from any speed to any other.
 func TestAChangeOfSpeedBesideTheStarIsSafe(t *testing.T) {
-	eachSystem(t, func(t *testing.T, name domain.System) {
+	eachSystem(t, func(t *testing.T, s there) {
 		chance := rand.New(rand.NewPCG(9, 9))
 		changes := 0
-		planets := name.Planets()
+		planets := s.planets()
 		count := len(planets)
 		for range 6000 {
 			i, j, k := chance.IntN(count), 1+chance.IntN(count-1), 1+chance.IntN(count-1)
-			w := between(name, planets[(i+k)%count], planets[i], planets[(i+j)%count], int64(7200+chance.IntN(500_000)))
+			w := between(s, planets[(i+k)%count], planets[i], planets[(i+j)%count], int64(7200+chance.IntN(500_000)))
 			w.Speed = domain.Speeds[chance.IntN(len(domain.Speeds))]
 			w.Voyage.Arrives = w.Voyage.Left + w.Speed.Lasts()
 			first := firstWay(w)
@@ -398,17 +427,17 @@ func TestAChangeOfSpeedBesideTheStarIsSafe(t *testing.T) {
 					continue
 				}
 				changes++
-				var known chart
+				known := chart{atlas: atlasOf(s.lore)}
 				for was := known.arkAt(w); changed.Tick < w.Tick+60 && changed.UnderWay(); changed.Tick++ {
 					at := known.arkAt(changed)
-					if at.length() < 3*of(w).star || apart(at, was) > longestStep(name) {
+					if at.length() < 3*of(w).star || apart(at, was) > longestStep(s) {
 						t.Fatalf("%s to %s, %+v: %v radii from the star, %.0f km at once", w.Speed, speed, changed.Voyage, at.length()/of(w).star, apart(at, was))
 					}
 					was = at
 				}
 			}
 		}
-		if changes < 300 {
+		if s.tried() && changes < 300 {
 			t.Errorf("%d changes: too few to know", changes)
 		}
 	})
@@ -416,11 +445,11 @@ func TestAChangeOfSpeedBesideTheStarIsSafe(t *testing.T) {
 
 // What the server remembers changes nothing to what it shows, also when it starts again in the middle.
 func TestTheSkyIsTheSameWithoutMemory(t *testing.T) {
-	eachSystem(t, func(t *testing.T, name domain.System) {
+	eachSystem(t, func(t *testing.T, s there) {
 		chance := rand.New(rand.NewPCG(5, 6))
-		var known chart
+		known := chart{atlas: atlasOf(s.lore)}
 		seen, most := 0, 0
-		everyVoyage(name, func(w domain.World) {
+		everyVoyage(s, func(w domain.World) {
 			if firstWay(w).closest == (place{}) {
 				return
 			}
@@ -434,7 +463,7 @@ func TestTheSkyIsTheSameWithoutMemory(t *testing.T) {
 				}
 			})
 		})
-		if seen < 300 || most < 10 {
+		if s.tried() && (seen < 300 || most < 10) {
 			t.Errorf("%d moments, %d changes: too few to know", seen, most)
 		}
 	})
@@ -467,16 +496,16 @@ func TestThePagesKnowTheSpeeds(t *testing.T) {
 }
 
 func BenchmarkSkyAfterEveryChange(b *testing.B) {
-	const name = domain.HD110067
+	s := there{atlas.systems[first], sample.Lore, first}
 	// The costliest: near the star, right after a change, with as many as there may be.
 	chance := rand.New(rand.NewPCG(3, 4))
 	var worst domain.World
 	most := 0
-	everyVoyage(name, func(w domain.World) {
+	everyVoyage(s, func(w domain.World) {
 		if firstWay(w).closest == (place{}) {
 			return
 		}
-		var known chart
+		known := chart{atlas: atlasOf(s.lore)}
 		restless(w, chance, 1, func(w domain.World) {
 			if n := len(w.Changes); n > 0 && w.Tick == w.Changes[n-1].At+1 && known.arkAt(w).length() < 2*bent*of(w).star && n > most {
 				worst, most = w, n
@@ -485,7 +514,7 @@ func BenchmarkSkyAfterEveryChange(b *testing.B) {
 	})
 	b.ReportMetric(float64(most), "changes")
 	// The tick of a change: all the ways are known but the last.
-	var known chart
+	known := chart{atlas: atlasOf(s.lore)}
 	known.see(worst)
 	for b.Loop() {
 		known.ways = known.ways[:most]
@@ -497,10 +526,10 @@ func TestThePagesKnowTheCourse(t *testing.T) {
 	l := wake(t, &memory{}, start)
 	welcome, news, stop := l.Follow()
 	defer stop()
-	if p := welcome.Systems[0].Planets; len(p) != 6 || !reflect.DeepEqual(p[0], KnownPlanet{domain.PlanetB, 1, 2.2, []string{"iron_ore", "copper_ore"}, false}) || len(p[5].Holds) != 2 || p[5].Rank != 6 {
+	if p := welcome.Systems[0].Planets; len(p) != 6 || !reflect.DeepEqual(p[0], KnownPlanet{"b", "HD 110067 b", 1, 2.2, []string{"iron_ore", "copper_ore"}, false, Clouds{"#d98e5f", "#7d3f33", 9, 0.5, 1.3}}) || len(p[5].Holds) != 2 || p[5].Rank != 6 {
 		t.Errorf("%+v", p)
 	}
-	if c := welcome.Seen.Course; c.Next != nil || c.Leaving != domain.NoCourse || *c.Departs != domain.Mooring || slices.Contains(c.Open, domain.PlanetB) {
+	if c := welcome.Seen.Course; c.Next != nil || c.Leaving != domain.NoCourse || *c.Departs != domain.Mooring || slices.Contains(c.Open, "b") {
 		t.Errorf("%+v", c)
 	}
 	if err := l.Decide(domain.Order{Kind: domain.LiftVigil}); !errors.Is(err, ErrUnknownOrder) {
@@ -509,11 +538,11 @@ func TestThePagesKnowTheCourse(t *testing.T) {
 	if err := l.Intervene(domain.Order{Kind: domain.LeaveNow}); !errors.Is(err, ErrUnknownOrder) {
 		t.Errorf("an admin sets the course from the game: %v", err)
 	}
-	if err := l.Decide(domain.Order{Kind: domain.ChooseCourse, Planet: domain.PlanetD, Stop: -domain.Crossing}); err != nil {
+	if err := l.Decide(domain.Order{Kind: domain.ChooseCourse, Planet: planetD, Stop: -domain.Crossing}); err != nil {
 		t.Fatal(err)
 	}
 	l.Advance(after(1))
-	if c := (<-news).Seen.Course; c.Next == nil || *c.Next != domain.PlanetD || c.Leaving != domain.TooSoon || c.Wait != domain.Shortest-1 {
+	if c := (<-news).Seen.Course; c.Next == nil || *c.Next != "d" || c.Leaving != domain.TooSoon || c.Wait != domain.Shortest-1 {
 		t.Errorf("%+v", c)
 	}
 	l.world.Tick = domain.Shortest - 1
@@ -522,18 +551,18 @@ func TestThePagesKnowTheCourse(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 	copied := l.Copy()
-	if copied.Next != domain.PlanetD {
+	if copied.Next != planetD {
 		t.Error("the sandbox keeps the choice")
 	}
 	l.world.Tick = domain.Mooring - 1
 	l.Advance(after(3))
-	if c := (<-news).Seen.Course; c.Next != nil || c.Leaving != domain.StillUnderWay || *c.Departs != domain.Crossing+domain.Mooring || slices.Contains(c.Open, domain.PlanetD) {
+	if c := (<-news).Seen.Course; c.Next != nil || c.Leaving != domain.StillUnderWay || *c.Departs != domain.Crossing+domain.Mooring || slices.Contains(c.Open, "d") {
 		t.Errorf("%+v", c)
 	}
 }
 
 func BenchmarkSky(b *testing.B) {
-	w := between(domain.HD110067, domain.PlanetC, domain.PlanetB, domain.PlanetE, 7200)
+	w := between(there{atlas.systems[first], sample.Lore, first}, planetC, planetB, planetE, 7200)
 	w.Tick += 1000
 	for b.Loop() {
 		seeSky(w)
@@ -545,31 +574,30 @@ func TestThePagesKnowTheSystems(t *testing.T) {
 	welcome, _, stop := l.Follow()
 	defer stop()
 	want := []KnownSystem{
-		{domain.HD110067, 104.9, false, welcome.Systems[0].Planets},
-		{domain.HD136352, 47.9, true, []KnownPlanet{{domain.PlanetB, 1, 1.643, []string{"iron_ore", "copper_ore"}, false}, {domain.PlanetC, 2, 2.857, []string{"coal", "lithium"}, true},
-			{domain.PlanetD, 3, 2.507, []string{"coal", "ice"}, true}}},
+		{"hd110067", "HD 110067", "#ffdcb0", 104.9, false, welcome.Systems[0].Planets},
+		{"hd136352", "HD 136352", "#fff0d2", 47.9, true, []KnownPlanet{
+			{"b", "HD 136352 b", 1, 1.643, []string{"iron_ore", "copper_ore"}, false, Clouds{"#b3473c", "#f0a765", 6, 1.8, 3.3}},
+			{"c", "HD 136352 c", 2, 2.857, []string{"coal", "lithium"}, true, Clouds{"#d9dcae", "#6f8f3e", 17, 0.6, 6.1}},
+			{"d", "HD 136352 d", 3, 2.507, []string{"coal", "ice"}, true, Clouds{"#2f4fa0", "#c58ad8", 3, 1.1, 8.2}}}},
 	}
-	if !reflect.DeepEqual(welcome.Systems, want) || *welcome.Seen.System != domain.HD110067 || welcome.Sky.System != domain.HD110067 {
+	if !reflect.DeepEqual(welcome.Systems, want) || *welcome.Seen.System != "hd110067" || welcome.Sky.System != "hd110067" {
 		t.Errorf("%+v", welcome.Systems)
 	}
-	if first, second := systems[domain.HD110067].sun(), systems[domain.HD136352].sun(); math.Abs(first-7.4) > 0.05 || math.Abs(second-5.7) > 0.05 {
-		t.Errorf("the Sun has magnitudes %v and %v", first, second)
-	}
-	w := domain.World{Lore: sample.Lore, Tick: 7300, System: domain.HD136352, Voyage: domain.Voyage{From: domain.PlanetC, To: domain.PlanetB, Arrives: 1}}
-	if seen := see(w); *seen.System != domain.HD136352 || len(seen.Course.Open) != 2 {
+	w := domain.World{Lore: sample.Lore, Tick: 7300, System: second, Voyage: domain.Voyage{From: planetC, To: planetB, Arrives: 1}}
+	if seen := see(w); *seen.System != "hd136352" || !slices.Equal(seen.Course.Open, []string{"c", "d"}) || !slices.Equal(seen.Jump.Open, []string{"hd110067"}) {
 		t.Errorf("%+v", seen)
 	}
-	told := tell(sample.Lore, []domain.Event{{Kind: domain.ArkLeft, Planet: domain.PlanetB, System: domain.HD136352}, {Kind: domain.DayBegan}})
-	if *told[0].System != domain.HD136352 || told[1].System != nil {
-		t.Errorf("%+v", told)
+	// Planet b of the first system passes between its star and the Sun on day 1, at 03:47.
+	if minutes := (atlas.systems[first].orbits[planetB].passage - dayOne) * domain.TicksPerDay; math.Round(minutes) != 227 {
+		t.Errorf("planet b passes at tick %v", minutes)
 	}
 	// The memory of the ways is the one of a system.
-	var known chart
-	for _, name := range domain.Systems {
-		w := between(name, domain.PlanetC, domain.PlanetB, domain.PlanetD, 7200)
+	known := chart{atlas: atlas}
+	for _, rank := range []domain.System{first, second} {
+		w := between(there{atlas.systems[rank], sample.Lore, rank}, planetC, planetB, planetD, 7200)
 		w.Tick += 700
 		if known.arkAt(w) != arkAt(w) {
-			t.Errorf("%s: the ways of the other system", name)
+			t.Errorf("%d: the ways of the other system", rank)
 		}
 	}
 }

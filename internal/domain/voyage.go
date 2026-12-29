@@ -2,22 +2,6 @@ package domain
 
 import "slices"
 
-// Planet is one of those of a system (ADR 0023), by its letter: two systems may have the same.
-type Planet string
-
-// Planets, from the closest to their star to the farthest.
-const (
-	PlanetB Planet = "b"
-	PlanetC Planet = "c"
-	PlanetD Planet = "d"
-	PlanetE Planet = "e"
-	PlanetF Planet = "f"
-	PlanetG Planet = "g"
-)
-
-// Planets lists all the letters. See System.Planets for those of a system.
-var Planets = []Planet{PlanetB, PlanetC, PlanetD, PlanetE, PlanetF, PlanetG}
-
 const (
 	// Mooring is the ticks spent beside a planet.
 	Mooring = 5 * TicksPerDay
@@ -36,11 +20,10 @@ type Voyage struct {
 	Arrives int64 `json:"arrives"`
 }
 
-// Moor puts a world without voyage beside the first planet of the first system, at cruise, as if the ark had just come there
-// from the next one.
-func Moor(w World) World {
-	w.System, w.Speed = Systems[0], Cruise
-	w.Voyage = Voyage{From: PlanetC, To: PlanetB, Left: w.Tick - Crossing, Arrives: w.Tick}
+// Moor puts a world without voyage beside a planet, at cruise, as if the ark had just come there from another one of its system.
+func Moor(w World, at Site, from Planet) World {
+	w.System, w.Speed = at.System, Cruise
+	w.Voyage = Voyage{From: from, To: at.Planet, Left: w.Tick - Crossing, Arrives: w.Tick}
 	return w
 }
 
@@ -76,7 +59,7 @@ func (w World) Open() []Planet {
 	if w.Held() {
 		return []Planet{}
 	}
-	return slices.DeleteFunc(slices.Clone(w.System.Planets()), func(p Planet) bool { return p == w.Voyage.To })
+	return slices.DeleteFunc(w.Lore.Planets(w.System), func(p Planet) bool { return p == w.Voyage.To })
 }
 
 // Leaving tells whether a player may leave at once, or why not.
@@ -105,7 +88,7 @@ func (w World) Leaving() (Leaving, int64) {
 		return StillUnderWay, 0
 	case w.Parting.Asked:
 		return Recalling, w.Leaves() - w.Tick
-	case w.Next == "":
+	case w.Next == 0:
 		return NoCourse, 0
 	case wait > 0:
 		return TooSoon, wait
@@ -122,12 +105,12 @@ func (t *turn) steer(order Order) {
 	case ChooseCourse:
 		if order.Planet != t.Next && slices.Contains(t.Open(), order.Planet) {
 			t.Next, t.Parting = order.Planet, Parting{} // one leaves at once for a planet, and it is another one
-			t.record(Event{Kind: CourseChosen, Why: ByPlayer, By: order.By, Planet: t.Next})
+			t.record(Event{Kind: CourseChosen, Why: ByPlayer, By: order.By, Planet: t.planetID(t.Next)})
 		}
 	case DropCourse:
-		if t.Next != "" {
-			t.record(Event{Kind: CourseDropped, Why: ByPlayer, By: order.By, Planet: t.Next})
-			t.Next, t.Parting = "", Parting{}
+		if t.Next != 0 {
+			t.record(Event{Kind: CourseDropped, Why: ByPlayer, By: order.By, Planet: t.planetID(t.Next)})
+			t.Next, t.Parting = 0, Parting{}
 		}
 	case LeaveNow:
 		if can, _ := t.Leaving(); can != Ready || order.Planet != t.Next {
@@ -139,30 +122,30 @@ func (t *turn) steer(order Order) {
 		}
 		t.recall(true)
 		t.Parting = Parting{Asked: true, By: order.By}
-		t.record(Event{Kind: DepartureAsked, Why: ByPlayer, By: order.By, Planet: t.Next})
+		t.record(Event{Kind: DepartureAsked, Why: ByPlayer, By: order.By, Planet: t.planetID(t.Next)})
 	}
 }
 
 // leave goes to the planet chosen, or to one drawn by chance.
 func (t *turn) leave(why Cause, by string) {
 	from, to := t.Voyage.To, t.Next
-	if to == "" {
+	if to == 0 {
 		open := t.Open()
 		var lot float64
 		lot, t.Random = Draw(t.Random)
 		to = open[int(lot*float64(len(open)))]
 	}
-	t.Before, t.Next, t.Changes, t.Parting = t.Voyage, "", nil, Parting{}
+	t.Before, t.Next, t.Changes, t.Parting = t.Voyage, 0, nil, Parting{}
 	t.Voyage = Voyage{From: from, To: to, Left: t.Tick, Arrives: t.Tick + t.Speed.Lasts()}
 	t.dropSearches()
-	t.record(Event{Kind: ArkLeft, Why: why, By: by, Planet: from})
+	t.record(Event{Kind: ArkLeft, Why: why, By: by, Planet: t.planetID(from)})
 }
 
 // sail arrives and leaves when it is time. A departure waits for a jump: called off, the ark leaves at once if it was due. No
 // departure leaves a capsule behind.
 func (t *turn) sail() {
 	if t.Tick == t.Voyage.Arrives {
-		t.record(Event{Kind: ArkArrived, Why: ByTime, Planet: t.Voyage.To})
+		t.record(Event{Kind: ArkArrived, Why: ByTime, Planet: t.planetID(t.Voyage.To)})
 	}
 	_, some := t.away()
 	switch {

@@ -8,36 +8,67 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// written gives the file of the tests, to be changed at will. It is a copy of the first one: the game may go on without the tests.
-func written() (from Written) {
-	source, err := os.ReadFile("../infrastructure/technologies/sample/technologies.yaml")
+func read(file string, into any) {
+	source, err := os.ReadFile("../infrastructure/technologies/sample/" + file)
 	if err == nil {
-		err = yaml.Unmarshal(source, &from)
+		err = yaml.Unmarshal(source, into)
 	}
 	if err != nil {
 		panic(err)
 	}
+}
+
+// written gives the file of the tests, to be changed at will. It is a copy of the first one: the game may go on without the tests.
+func written() (from Written) {
+	read("technologies.yaml", &from)
+	return from
+}
+
+// writtenSystems is the same for the systems.
+func writtenSystems() (from WrittenSystems) {
+	read("systems.yaml", &from)
+	from.File = "test systems"
 	return from
 }
 
 func readLore() *Lore {
-	lore, err := NewLore(written(), "tests")
+	lore, err := NewLore(written(), "tests", writtenSystems())
 	if err != nil {
 		panic(err)
 	}
 	return lore
 }
 
-// otherLore is the one of the same file, but for the trials of the tools: 12 are enough.
+// otherLore is the one of the same files, but for the trials of the tools: 12 are enough, and for a material that a planet no longer holds.
 var otherLore = func() *Lore {
 	from := written()
 	from.Technologies[Tools-1].Study.Trials = 12
-	lore, err := NewLore(from, "others")
+	systems := writtenSystems()
+	systems.File, systems.Systems[1].Planets[2].Holds = "other systems", []string{"coal"}
+	lore, err := NewLore(from, "others", systems)
 	if err != nil {
 		panic(err)
 	}
 	return lore
 }()
+
+// The systems of the files of the tests, and their planets.
+const (
+	HD110067 System = 1
+	HD136352 System = 2
+
+	PlanetB Planet = 1
+	PlanetC Planet = 2
+	PlanetD Planet = 3
+	PlanetE Planet = 4
+	PlanetF Planet = 5
+	PlanetG Planet = 6
+)
+
+var (
+	Planets = lore.Planets(HD110067)
+	Systems = []System{HD110067, HD136352}
+)
 
 // What the file of the tests has.
 var (
@@ -79,6 +110,10 @@ func learned(w World, more ...Technology) World {
 	w.Known = slices.Concat(w.Known, more)
 	return w
 }
+
+// planetID gives the id of a planet, and systemID the one of a system, as the journal tells them.
+func planetID(s System, p Planet) string { return lore.Systems[s].Planets[p].ID }
+func systemID(s System) string           { return lore.Systems[s].ID }
 
 func newWorld(seed uint64) (World, []Event) { return NewWorld(lore, seed) }
 

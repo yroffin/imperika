@@ -1,15 +1,17 @@
-import { readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { Color, Points } from 'three'
 import { expect, it, vi } from 'vitest'
+import { SAMPLE } from '../api/systems.test.data'
 import { bringSky, readSky, starry } from './sky'
 
 type Three = [number, number, number]
 interface Star { name: string; hip: string; place: Three; absolute: number; colour: number | null }
 interface Seen { name: string; direction: Three; magnitude: number; colour: number | null }
-interface SkySystem { name: string; file: string; ark: Three; turned: number; hip: string | null; sun: boolean }
+interface SkySystem { id: string; ark: Three; turned: number; hip: string | null; sun: boolean; made: unknown }
 interface Script {
   SUN: Three
-  SYSTEMS: SkySystem[]
+  systemsOf(file: string): SkySystem[]
+  wrongIn(systems: SkySystem[], made: Record<string, unknown>, files: string[]): string[]
   skyOf(system: SkySystem, stars: Star[]): Seen[]
   FAINTEST: number
   readCatalogue(csv: string): Star[]
@@ -47,12 +49,15 @@ const cross = (a: Three, b: Three): Three => [a[1] * b[2] - a[2] * b[1], a[2] * 
 const degrees = (a: Three, b: Three) => (Math.acos(Math.min(1, dot(a, b))) * 180) / Math.PI
 const belt = ['Alnitak', 'Alnilam', 'Mintaka'] as const
 
-const [first, second] = script.SYSTEMS as [SkySystem, SkySystem]
+// The two of the tests, whose place and light are known, and all those of the game, which may change.
+const samples = script.systemsOf(SAMPLE)
+const [first, second] = samples as [SkySystem, SkySystem]
+const systems = script.systemsOf(readFileSync(new URL('../../../config/systems.yaml', import.meta.url), 'utf8'))
 const open = (name: string) => {
   const read = readFileSync(new URL(name, import.meta.url))
   return read.buffer.slice(read.byteOffset, read.byteOffset + read.byteLength) as ArrayBuffer
 }
-const file = open(first.file)
+const file = open(`skies/${systems[0]?.id}.bin`)
 
 it('sees Sirius as the brightest star from the Sun, and the belt of Orion almost in line', () => {
   const seen = script.seenFrom(script.SUN, stars)
@@ -64,7 +69,7 @@ it('sees Sirius as the brightest star from the Sun, and the belt of Orion almost
 })
 // As the NASA Exoplanet Archive gives them, in degrees and parsecs.
 it.each([['hd110067', 189.8396, 20.0278, 32.1585], ['hd136352', 230.4401, -48.3188, 14.682]])('puts the ark at %s', (name, ascension, declination, parsecs) => {
-  const [x, y, z] = script.SYSTEMS.find((system) => system.name === name)?.ark ?? [0, 0, 0]
+  const [x, y, z] = samples.find(({ id }) => id === name)?.ark ?? [0, 0, 0]
   expect(Math.hypot(x, y, z)).toBeCloseTo(parsecs, 6)
   expect((Math.atan2(y, x) * 180) / Math.PI + 360).toBeCloseTo(ascension, 3)
   expect((Math.asin(z / parsecs) * 180) / Math.PI).toBeCloseTo(declination, 3)
@@ -90,27 +95,46 @@ it('leaves out a star without a known distance', () => {
 it('refuses another catalogue', () => {
   expect(() => script.verify(new TextEncoder().encode(EXCERPT))).toThrow('not the catalogue')
 })
-it.each(script.SYSTEMS)('turns the sky of $name with the ark, without a mirror', (system) => {
-  const [a, b, c] = ['Rigel', 'Betelgeuse', 'Canopus'].map((name) => named(script.skyOf(system, stars), name).direction) as [Three, Three, Three]
+it.each(systems)('turns the sky of $id with the ark, without a mirror', (system) => {
+  const [a, b, c] = ['Rigel', 'Betelgeuse', 'Canopus'].map((name) => named(script.seenFrom(system.ark, stars.map((star) => ({ ...star, absolute: -20 }))), name).direction) as [Three, Three, Three]
   const [d, e, f] = [a, b, c].map((way) => script.aboard(way, system)) as [Three, Three, Three]
   expect(degrees(d, e)).toBeCloseTo(degrees(a, b), 5)
   expect(dot(cross(d, e), f)).toBeCloseTo(dot(cross(a, b), c), 5)
 })
-it.each(script.SYSTEMS)('has the Sun in the plane of the orbits of $name, along x', (system) => {
+it.each(systems)('has the Sun in the plane of the orbits of $id, along x', (system) => {
   const sun = script.aboard(system.ark.map((one) => -one / Math.hypot(...system.ark)) as Three, system)
   expect(sun[0]).toBeCloseTo(1, 9)
   expect(sun[1]).toBeCloseTo(0, 9)
+})
+it('has a sky for each system of the game, made with the values of its file', () => {
+  const made = JSON.parse(readFileSync(new URL('skies.json', import.meta.url), 'utf8')) as Record<string, unknown>
+  expect(script.wrongIn(systems, made, readdirSync(new URL('skies/', import.meta.url)))).toEqual([])
+  expect(Object.keys(made)).toEqual(systems.map(({ id }) => id))
+})
+it('says to run the script for a sky that is missing, made with other values, or of no system', () => {
+  const made = Object.fromEntries(samples.map((system) => [system.id, system.made]))
+  const files = ['hd110067.bin', 'hd136352.bin']
+  expect(script.wrongIn(samples, made, files)).toEqual([])
+  const third = script.systemsOf(`${SAMPLE.trimEnd()}\n  - { id: tertia, star: { parsecs: 20 }, sky: { ascension: 10, declination: 20, turned: 30, hip: null, sun: true } }\n`)
+  expect(script.wrongIn(third, made, files)).toEqual(['tertia has no sky: run `node assets/sky/make.mjs`'])
+  for (const [was, now] of [['turned: 300', 'turned: 301'], ['declination: 20.0', 'declination: 21.0'], ['ascension: 189', 'ascension: 188'], ['parsecs: 32.1585', 'parsecs: 32.2'], ['hip: null, sun: false', 'hip: 5, sun: false']] as const) {
+    const changed = SAMPLE.replace(was, now)
+    expect(changed).not.toBe(SAMPLE)
+    expect(script.wrongIn(script.systemsOf(changed), made, files)).toEqual(['the sky of hd110067 was made with other values: run `node assets/sky/make.mjs`'])
+  }
+  expect(script.wrongIn(script.systemsOf(SAMPLE.replace('color: "#ffdcb0"', 'color: "#000000"')), made, files)).toEqual([]) // the sky has nothing to do with it
+  expect(script.wrongIn(samples.slice(0, 1), made, files)).toEqual(['hd136352.bin is the sky of no system: run `node assets/sky/make.mjs`'])
 })
 it('goes from blue to orange, white when the tint is unknown', () => {
   expect([-0.4, 0.4, 2.5, null].map(script.tintOf)).toEqual([0, 0.5, 1, 0.5])
   expect(script.tintOf(1)).toBeGreaterThan(script.tintOf(0.6))
 })
-it.each(script.SYSTEMS)('holds in $file the stars a naked eye sees, in less than 150 KB', (system) => {
-  expect(statSync(new URL(system.file, import.meta.url)).size).toBeLessThan(150_000)
-  const sky = readSky(open(system.file))
+it.each(systems)('holds in the file of $id the stars a naked eye sees, in less than 150 KB', (system) => {
+  expect(statSync(new URL(`skies/${system.id}.bin`, import.meta.url)).size).toBeLessThan(150_000)
+  const sky = readSky(open(`skies/${system.id}.bin`))
   const [position, light, tint] = ['position', 'light', 'tint'].map((name) => sky.getAttribute(name)) as [ReturnType<typeof sky.getAttribute>, ReturnType<typeof sky.getAttribute>, ReturnType<typeof sky.getAttribute>]
-  expect(position.count).toBeGreaterThan(8000)
-  const seen = script.skyOf(system, stars)
+  expect(position.count).toBeGreaterThan(samples.some(({ id }) => id === system.id) ? 8000 : 0)
+  const seen = script.seenFrom(system.ark, stars.filter(({ hip }) => system.hip === null || hip !== system.hip))
   const packed = readSky(new Uint8Array(script.pack(seen, system)).buffer)
   // The known stars are in it, as the script makes them today: the file is not an old one.
   seen.forEach((_, i) => {
@@ -140,6 +164,6 @@ it('refuses a file that is missing, cut or something else', async () => {
   vi.stubGlobal('fetch', async () => new Response('', { status: 503 }))
   await expect(bringSky('/sky.bin', () => new Color(), new AbortController().signal)).rejects.toThrow('503')
   vi.stubGlobal('fetch', async () => new Response(file))
-  expect((await bringSky('/sky.bin', () => new Color(), new AbortController().signal)).geometry.getAttribute('position').count).toBeGreaterThan(8000)
+  expect((await bringSky('/sky.bin', () => new Color(), new AbortController().signal)).geometry.getAttribute('position').count).toBe(readSky(file).getAttribute('position').count)
   vi.unstubAllGlobals()
 })

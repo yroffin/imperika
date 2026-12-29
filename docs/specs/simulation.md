@@ -10,7 +10,7 @@
 - When the clock of the machine is set back, the world waits for it.
 - A saved world that cannot be read stops the start: it is never replaced by a new one. So does another server
   already running on the same world.
-- The same seed, presences, orders and files of the technologies (`production.md`) give the same world. The journal holds them all, but for the files, which it tells apart.
+- The same seed, presences, orders and files, the one of the technologies (`production.md`) and the one of the systems, give the same world. The journal holds them all, but for the files, which it tells apart.
 
 ## Works
 
@@ -24,10 +24,26 @@
 - The order is an event, with the player, the target, the number of cells by which it differs from the one before, the marks, and how many were painted and rubbed out. So is the end of the works, at the tick when the deck becomes the target.
 - What is taken away can be made again, and nobody can be hurt: the works do not ask the Vigil.
 
+## The systems
+
+- Where the ark can go is in one file, `config/systems.yaml`: each star, with its size, its distance to the Sun and its colour; its place in the sky; and its planets, from the closest to the farthest, with their orbits, their sizes, what is gathered there and how they look. Their names are in it too. This spec
+  tells the rules, and what the file of the game gives today.
+- Another value or one more planet is only a change of the file. One more system also needs its sky (`display.md`). The file is read, replaced and noted in the journal as the one of the technologies (`production.md`), with `SYSTEMS_FILE`.
+- A file with a mistake stops the start, and tells which, with its line. Refused:
+  - an unknown field, a colour that is not one, no name, an id twice in its list or not made of a to z, 0 to 9 and _;
+  - no system; one with fewer than 2 planets or more than 8, with planets that are not from the closest to the farthest, or without a place in the sky;
+  - a size, a distance, a period or a date that is not above 0; a period under 9 days, which the ark could not follow; a planet closer to its star than 15 of its radii;
+  - a planet whose distance and period do not fit those of the first one of its star, by the law of Kepler within 2 %: it finds a wrong digit;
+  - no material held by a planet, more than two, twice the same, or one that is not a raw one of the file of the technologies.
+- So does a file without a system or a planet that the saved world still uses: it tells which, and where. It may be where the ark is, comes from or goes to, the voyage before, the course chosen, the jump prepared, or the trip of a capsule.
+- So does, when the server has pages, a system whose sky they do not have.
+- A saved world goes on with a changed file. Its voyage keeps its ticks. A capsule away brings what it left for, and the next one follows the new file. An orbit that changed only moves what is seen.
+- A new world starts in the first system of the file, beside its first planet, as if it came from the second one.
+
 ## Voyage
 
-- The ark is in a real system. There are two: the star HD 110067, 105 light-years from the Sun, and its six planets, named b to g from
-  the closest to the farthest; the star HD 136352, 48 light-years from the Sun, and its three planets, b to d. The rules are the same in both. A world starts at HD 110067.
+- The ark is in a real system. The file of the game has two: the star HD 110067, 105 light-years from the Sun, and its six planets, named b to g from
+  the closest to the farthest; the star HD 136352, 48 light-years from the Sun, and its three planets, b to d. The rules are the same in all. A world starts at HD 110067.
   The ark never lands nor enters an atmosphere.
 - It stays 5 days beside a planet, then takes 2 days to reach another at cruise: 2 hours and 48 minutes of real time in all. Watched
   or not, it goes on alone: nothing aboard depends on where the ark is.
@@ -57,12 +73,12 @@
 
 ### Jump
 
-- Players may take the ark to the other system, back and forth. It never goes there alone. A jump is asked for beside a planet, at any time of the stay. The first one is possible
+- Players may take the ark to another system of the file, and back. It never goes there alone. A jump is asked for beside a planet, at any time of the stay. The first one is possible
   at once; then the engines need 12 hours aboard after each arrival, 12 minutes of real time, or less with a technology (`production.md`). A rest that began ends as it was to.
 - It is prepared for 30 minutes aboard, 30 seconds of real time, or as long as the capsules away need to come back, 1 hour at most. Any player may call it off meanwhile, and prepare another at once. Then it lasts 30 minutes more, and nothing stops it.
 - From the order to the arrival, the course, the speed and the departure cannot be changed. A departure that was due waits: called off, the ark leaves at once, or as soon as its capsules are back. If the jump begins, that departure is dropped, and so are
   the planet chosen and a search asked for and not begun.
-- The ark arrives beside the farthest planet of the other system, at the speed it had, without a planet chosen. It stays there 5 days, as anywhere.
+- The ark arrives beside the farthest planet of the system it goes to, at the speed it had, without a planet chosen. It stays there 5 days, as anywhere.
 - Life aboard, needs and the Vigil go on as if nothing happened.
 - Preparing, calling off, beginning and arriving are events. The first two have the system to reach and the player; the others were due, with the planet and the system left or reached.
 - An order about a jump tells for which stop it is, like those about the course.

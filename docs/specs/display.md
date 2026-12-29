@@ -30,7 +30,8 @@
   HD 110067, and a faint star from HD 136352. The brighter a star, the larger and brighter it is drawn, from blue to orange, white when its
   tint is unknown. The sky turns with the camera, and when the bow of the ark turns. The deck shows without waiting for it: until it is
   there, the background is plain. If it cannot be loaded, the page tries again as it does for the link, without a message.
-- **Jump**: when it begins, the stars, the star and the planets fade in 1.5 seconds, and only the dust goes by. Those of the other system appear as gently at the arrival. Nothing of a system is ever
+  Each system has its own file of stars, made beforehand from a catalogue for its place in the sky (`simulation.md`), and the page only loads the one it needs.
+- **Jump**: when it begins, the stars, the star and the planets fade in 1.5 seconds, and only the dust goes by. Those of the system reached appear as gently at the arrival. Nothing of a system is ever
   shown with the other. The new stars are loaded during the preparation; late, they come when they are there. It is the same with reduced motion, without the dust. When the page opens, comes back or misses ticks, there
   is no fading.
 - **Star and planets**: seen from where the ark is, in front of the stars, at their true sizes, but never smaller than a bright
@@ -39,7 +40,7 @@
   grows as the ark comes, and shrinks as it leaves.
 - The star and the far planets are at the horizon: one sees them by tilting the view close to the floor, and the planet to reach
   by looking towards the bow.
-- The planets of all the systems look different, and always the same. How the real ones look is not known. Each has a lit side, towards
+- The planets of all the systems look different, and always the same: the colour of each star, and for each planet the colours of its clouds and of its bands, how many bands, how much they wave and where they begin, are in the file of the systems (`simulation.md`). How the real ones look is not known. Each has a lit side, towards
   its star, and a dark one, which can still be told from the sky. The light on the deck does not change.
 - The star, the planets and the sky slide from one tick to the next. With reduced motion, they go there at once, and the bow turns at
   once at the departure. When the page opens, comes back or misses ticks, they are put where they are.
@@ -114,7 +115,7 @@
   small screen, the panel open closes first. The turn is animated, or at once with reduced motion; moving the camera stops it.
 - **Looking at the Sun**: a button of the course turns the view to it in the same way, and writes "Le Soleil" under it. From HD 110067, the button says that it is too faint to be seen.
 - During a jump, there is nothing to look at: V does nothing.
-- Then the name of the planet is written under it, and follows it on the screen. It goes as soon as the player moves the camera, or
+- Then the name of the planet, from the file of the systems, is written under it, and follows it on the screen. It goes as soon as the player moves the camera, or
   when the planet is no longer in sight. The view does not follow the planet: V finds it again.
 - **Vigil**: a pale glow of facets surrounds the deck while it guards, and fades as it goes.
 - **Panels**: name and version on the left; day, hour and Vigil on the right, with the time left before it comes
@@ -127,7 +128,7 @@
 - Under a planet that is a forgotten world, the course says so, and whether it is searched. If it is, a button opens and closes the message found there.
 - The course also shows the four speeds: the present one, how long a whole voyage takes with each, in real time, and why a speed cannot be
   chosen for now, with the time to wait.
-- The course has a part for the jump: the other system, its number of planets, its distance to the Sun and the one of the present system. "Jump" asks to confirm, and says why when it is not possible, with the time to
+- The course has a part for the jump: the system to go to, which one chooses among the others when there are several, its number of planets, its distance to the Sun and the one of the present system. "Jump" asks to confirm, and says why when it is not possible, with the time to
   wait. "Call off" is there during the preparation. During the jump, no planet is listed.
 - When the course is too high for the window, only the list of the planets scrolls: the speeds and the buttons stay in sight. In a window less than
   560 pixels high or 640 wide, such as a phone, there is no room for both: all of it scrolls.

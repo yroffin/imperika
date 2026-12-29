@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
 import { signOut } from '../api/auth'
 import { fetchForecast, fetchJournal, sendOrder } from '../api/client'
-import type { Forecast, KnownLore, Seen, SeenPerson, Told } from '../api/contract'
+import type { Forecast, KnownLore, KnownSystem, Seen, SeenPerson, Told } from '../api/contract'
 import { keyOf } from '../api/crew'
 import { useLive } from '../api/live'
 import { materialOf } from '../api/lore'
+import { planetOf, systemOf } from '../api/systems'
 import { t } from '../i18n'
 import { join, latest, shown } from './journal'
 import { StockTable } from './Stock'
@@ -36,7 +37,7 @@ export function Admin({ onRefused }: { onRefused: () => void }) {
     setMore(true)
     void load()
   }
-  const { seen, crew, stock, lore, study, connected } = useLive({
+  const { seen, systems, crew, stock, lore, study, connected } = useLive({
     as: 'observer',
     onRefused,
     onWelcome: () => void load(), // also after a cut: the news missed are in the journal
@@ -59,7 +60,7 @@ export function Admin({ onRefused }: { onRefused: () => void }) {
         </nav>
       </header>
       <div className="aside">
-        {seen && <Now seen={seen} />}
+        {seen && <Now seen={seen} systems={systems} />}
         {seen && <section><h2>{t.stock.title}</h2><StockTable stock={stock} lore={lore} /></section>}
         {seen && <Act seen={seen} />}
         <Sandbox />
@@ -92,7 +93,9 @@ export function Admin({ onRefused }: { onRefused: () => void }) {
   )
 }
 
-function Now({ seen }: { seen: Seen }) {
+function Now({ seen, systems }: { seen: Seen; systems: readonly KnownSystem[] }) {
+  const system = systemOf(systems, seen.system)
+  const [beside, next] = [seen.voyage?.planet, seen.course.next].map((planet) => planetOf(systems, seen.system, planet))
   return (
     <section>
       <h2>{t.admin.now}</h2>
@@ -101,14 +104,14 @@ function Now({ seen }: { seen: Seen }) {
         <dt>{t.admin.tick}</dt><dd className="figures">{t.admin.tickValue(seen.tick)}</dd>
         <dt>{t.admin.players}</dt><dd>{t.admin.watched(seen.watched)}</dd>
         <dt>{t.admin.vigil}</dt><dd className={seen.vigil.guards ? 'figures guarded' : 'figures exposed'}>{t.vigil(seen.vigil)}</dd>
-        <dt>{t.admin.system}</dt><dd>{seen.system ? t.system(seen.system) : t.admin.between}</dd>
-        {seen.system && seen.voyage && (
+        <dt>{t.admin.system}</dt><dd>{system ? system.name : t.admin.between}</dd>
+        {beside && seen.voyage && (
           <>
-            <dt>{t.admin.voyage}</dt><dd className="figures">{t.voyage(seen.system, seen.voyage)}</dd>
-            <dt>{t.admin.next}</dt><dd>{seen.course.next ? t.planet(seen.system, seen.course.next) : t.admin.noNext}</dd>
+            <dt>{t.admin.voyage}</dt><dd className="figures">{t.voyage(beside.name, seen.voyage)}</dd>
+            <dt>{t.admin.next}</dt><dd>{next ? next.name : t.admin.noNext}</dd>
           </>
         )}
-        {seen.jump.to && <><dt>{t.admin.jump}</dt><dd className="figures">{t.jump(seen.jump)}</dd></>}
+        {seen.jump.to && <><dt>{t.admin.jump}</dt><dd className="figures">{t.jump(seen.jump, systemOf(systems, seen.jump.to)?.name)}</dd></>}
         <dt>{t.course.speed}</dt><dd>{t.course.speeds[seen.course.speed]}</dd>
         <dt>{t.admin.works}</dt><dd className="figures">{seen.works ? t.admin.worksLeft(seen.works) : t.admin.noWorks}</dd>
       </dl>

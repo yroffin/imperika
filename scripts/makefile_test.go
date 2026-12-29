@@ -29,6 +29,13 @@ func TestOnlyDevHasAKnownSuperuser(t *testing.T) {
 			t.Errorf("%s makes none:\n%s", target, out)
 		}
 	}
+	// With the pages of an old build, the server could refuse to start for a sky that they do not have (ADR 0038).
+	cmd := exec.Command("make", "--no-print-directory", "-n", "dev-server")
+	cmd.Dir = ".."
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.HasPrefix(string(out), "rm -f web/dist/index.html\n") {
+		t.Errorf("the server of `make dev` keeps the pages of an old build: %v\n%s", err, out)
+	}
 	air, err := os.ReadFile("../.air.toml")
 	if err != nil || !strings.Contains(string(air), `"--dir", "dev_data", "--http", "127.0.0.1:8090"]`) {
 		t.Errorf("the server of `make dev` is not where its superuser is, or listens to others: %v", err)

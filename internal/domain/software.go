@@ -12,13 +12,15 @@ type ForgottenWorld struct {
 
 // Searched lists the forgotten worlds whose software the ark has, and counts the others.
 func (w World) Searched() (searched []ForgottenWorld, left int) {
-	for i, t := range w.Lore.software {
-		switch {
-		case t == 0:
-		case w.Knows(t):
-			searched = append(searched, ForgottenWorld{sites[i].Site, t})
-		default:
-			left++
+	for i, s := range w.Lore.Systems {
+		for j, p := range s.Planets {
+			switch {
+			case p.Left == 0:
+			case w.Knows(p.Left):
+				searched = append(searched, ForgottenWorld{Site{System(i), Planet(j)}, p.Left})
+			default:
+				left++
+			}
 		}
 	}
 	return searched, left
@@ -103,17 +105,17 @@ func (t *turn) search(o Order) {
 	}
 	t.Capsules = slices.Clone(t.Capsules)
 	t.capsule(o.At).Search = Search{Asked: true, By: o.By}
-	t.record(Event{Kind: SearchAsked, Why: ByPlayer, By: o.By, At: o.At, Planet: t.Voyage.To})
+	t.record(Event{Kind: SearchAsked, Why: ByPlayer, By: o.By, At: o.At, Planet: t.planetID(t.Voyage.To)})
 }
 
 // learn takes the software that a capsule brings back.
 func (t *turn) learn(c CapsuleAt) {
 	left := t.Lore.Left(Site{t.System, c.To})
 	if left == 0 || t.Knows(left) {
-		return // the file has changed since it left
+		return // one of the files has changed since it left
 	}
 	t.know(left)
-	t.record(Event{Kind: SoftwareFound, Why: ByPlayer, By: c.Search.By, At: c.At, Planet: c.To, Software: t.Lore.Technologies[left].ID})
+	t.record(Event{Kind: SoftwareFound, Why: ByPlayer, By: c.Search.By, At: c.At, Planet: t.planetID(c.To), Software: t.Lore.Technologies[left].ID})
 }
 
 // dropSearches forgets those that did not begin before the ark leaves.

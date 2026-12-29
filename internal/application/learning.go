@@ -75,8 +75,8 @@ type KnownChange struct {
 
 // SearchedWorld is a forgotten world whose software is aboard.
 type SearchedWorld struct {
-	System domain.System `json:"system"`
-	Planet domain.Planet `json:"planet"`
+	System string `json:"system"`
+	Planet string `json:"planet"`
 	// Technology is the one that it gave, by its place, and Words what was left there with it.
 	Technology int    `json:"technology"`
 	Words      string `json:"words"`
@@ -168,7 +168,8 @@ func seeLore(w domain.World) KnownLore {
 		seen.Technologies[i].About = &about
 	}
 	for i, world := range searched {
-		seen.Searched[i] = SearchedWorld{System: world.System, Planet: world.Planet, Technology: int(world.Left) - 1, Words: w.Lore.Technologies[world.Left].Words}
+		system := &w.Lore.Systems[world.System]
+		seen.Searched[i] = SearchedWorld{System: system.ID, Planet: system.Planets[world.Planet].ID, Technology: int(world.Left) - 1, Words: w.Lore.Technologies[world.Left].Words}
 	}
 	return seen
 }

@@ -1,11 +1,12 @@
-import type { AboutTechnology } from '../api/contract'
+import type { AboutTechnology, KnownSystem } from '../api/contract'
 import type { Learned } from '../api/found'
+import { planetOf } from '../api/systems'
 import { t } from '../i18n'
 
 /** What the ark just learned, for all those who play: found on a forgotten world by a capsule (ADR 0035), or studied aboard (ADR 0036). It never
  * takes the keyboard from what they do. */
-export function Found({ learned: { about, world }, onClose }: { learned: Learned; onClose: () => void }) {
-  const title = world ? t.found.title(world) : t.technologies.learned(about.name)
+export function Found({ learned: { about, world }, systems, onClose }: { learned: Learned; systems: readonly KnownSystem[]; onClose: () => void }) {
+  const title = world ? t.found.title(planetOf(systems, world.system, world.planet)?.name ?? world.planet) : t.technologies.learned(about.name)
   return (
     <section className="panel found" role="status" aria-label={title}>
       <header>

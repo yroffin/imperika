@@ -17,9 +17,11 @@ type World struct {
 	Target Deck `json:"target"`
 	// Marks are painted on the floor of the target, the last one on top. Those that show are Painted. Never write in it, see Step.
 	Marks []Mark `json:"marks"`
-	// Lore is all that the ark can make and learn, given by the server, and File tells the one that this world last lived by.
-	Lore *Lore  `json:"-"`
-	File string `json:"file"`
+	// Lore is all that the ark can make and learn, and where it can go, given by the server. File and SystemsFile tell the files that this
+	// world last lived by.
+	Lore        *Lore  `json:"-"`
+	File        string `json:"file"`
+	SystemsFile string `json:"systemsFile"`
 	// Stock is the cubes kept: whatever goes in a reserve can be taken from another. Never write in it.
 	Stock Stock `json:"stock"`
 	// Known is the technologies of the ark, in the order they came. None is ever lost. Never write in it.
@@ -41,7 +43,7 @@ type World struct {
 	// tells on which side of its planet the ark was when it left.
 	Voyage Voyage `json:"voyage"`
 	Before Voyage `json:"before"`
-	// Next is the planet chosen by a player for the next departure, empty when none is.
+	// Next is the planet chosen by a player for the next departure, 0 when none is.
 	Next Planet `json:"next"`
 	// Parting is the departure asked for, which waits for the capsules.
 	Parting Parting `json:"parting"`
@@ -114,10 +116,11 @@ type Input struct {
 	Orders  []Order
 }
 
-// NewWorld starts a world. The Vigil guards it: the first look finds it safe.
+// NewWorld starts a world, beside the first planet of the first system, as if it came from the next one. The Vigil guards it: the first look finds it safe.
 func NewWorld(lore *Lore, seed uint64) (World, []Event) {
 	deck := FirstDeck()
-	t := turn{World: Moor(Board(Equip(World{Lore: lore, Random: seed, Vigil: Vigil{Guards: true}, Deck: deck, Target: deck, Stock: lore.FirstStock()})))}
+	first := Site{System: 1, Planet: 1} // only for a new world: a saved one knows where it is
+	t := turn{World: Moor(Board(Equip(World{Lore: lore, Random: seed, Vigil: Vigil{Guards: true}, Deck: deck, Target: deck, Stock: lore.FirstStock()})), first, 2)}
 	t.tell(WorldBorn, ByTime, "")
 	return t.World, t.events
 }
@@ -164,7 +167,7 @@ func (t *turn) record(e Event) {
 	t.LastSeq++
 	e.Seq, e.Tick = t.LastSeq, t.Tick
 	if e.Planet != "" {
-		e.System = t.System
+		e.System = t.Lore.Systems[t.System].ID
 	}
 	t.events = append(t.events, e)
 }

@@ -7,10 +7,12 @@ import { Drafting } from '../api/draft'
 import { type Learned, learnedSince, type Lore } from '../api/found'
 import { useLive } from '../api/live'
 import { materialOf } from '../api/lore'
+import { planetOf, systemOf } from '../api/systems'
 import { berths, gestureOf, shapeOf, type Tool, turned, turns } from '../api/tools'
 import { t } from '../i18n'
+import { type Target, TO_THE_SUN } from '../render/look'
 import type { Plan } from '../render/plan-mesh'
-import { type Target, View } from '../render/view'
+import { View } from '../render/view'
 import { Builder } from './Builder'
 import { Capsule } from './Capsule'
 import { Course } from './Course'
@@ -160,7 +162,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     let before = performance.now()
     let request = requestAnimationFrame(function image(now) {
-      const { live: { seen, sky, deck, printers, capsules, painted, crew, lore, study, connected }, chosen, plan, inTree, labels, picked, flat } = last.current
+      const { live: { seen, systems, sky, deck, printers, capsules, painted, crew, lore, study, connected }, chosen, plan, inTree, labels, picked, flat } = last.current
       const seconds = Math.max(0, now - before) / 1000
       if (inTree && lore && study) {
         try {
@@ -171,12 +173,13 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
         }
       } else {
         if (deck) view.build(deck, printers, capsules, painted, plan, lore?.materials ?? null)
+        view.know(systems)
         if (seen) {
           view.show(seen, sky, crew, chosen, portrait.current, name.current, connected, seconds)
           if (looks.current === 'deck') {
             const tools = document.querySelector('.builder')
             if (tools) view.above(tools.getBoundingClientRect())
-          } else if (looks.current && sky && seen.voyage) view.look(looks.current === 'sun' ? 'sun' : seen.voyage.planet, sky, Array.from(document.querySelectorAll('.panel, .help'), (panel) => panel.getBoundingClientRect()))
+          } else if (looks.current && sky && seen.voyage) view.look(looks.current === 'sun' ? TO_THE_SUN : seen.voyage.planet, sky, Array.from(document.querySelectorAll('.panel, .help'), (panel) => panel.getBoundingClientRect()))
           looks.current = null
         }
       }
@@ -189,12 +192,13 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
   }, [deck === null]) // the view follows the deck by itself: neither a cell built nor a new welcome may make it again
 
+  const [beside, next] = [seen?.voyage?.planet, seen?.course.next].map((planet) => planetOf(live.systems, seen?.system, planet))
   const person = live.crew.find(({ who }) => keyOf(who) === chosen)
   return (
     <>
       {/* A click takes the focus: the panel it opens then has no ring around, as from a button. */}
       <canvas ref={canvas} className="view" tabIndex={-1} />
-      <div ref={name} className={inTree ? 'planet-name away' : 'planet-name'}>{named === 'sun' ? t.sun : named && seen?.system && t.planet(seen.system, named)}</div>
+      <div ref={name} className={inTree ? 'planet-name away' : 'planet-name'}>{named === TO_THE_SUN ? t.sun : named && planetOf(live.systems, seen?.system, named)?.name}</div>
       <div className="hud">
         <div className="panel">
           <h1>{t.title}</h1>
@@ -207,9 +211,9 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {seen && connected && (
             <button ref={voyage} type="button" className="voyage figures" aria-expanded={panel === 'course'} title={t.course.open}
               onClick={() => open('course')}>
-              {seen.system && seen.voyage && <span>{t.voyage(seen.system, seen.voyage)}</span>}
-              {seen.system && seen.course.next && <span>{t.next(seen.system, seen.course.next)}</span>}
-              {seen.jump.to && <span>{t.jump(seen.jump)}</span>}
+              {seen.voyage && beside && <span>{t.voyage(beside.name, seen.voyage)}</span>}
+              {next && <span>{t.next(next.name)}</span>}
+              {seen.jump.to && <span>{t.jump(seen.jump, systemOf(live.systems, seen.jump.to)?.name)}</span>}
             </button>
           )}
           {seen && connected && !finger && <button ref={build} type="button" aria-expanded={building} onClick={() => open('builder')}>{t.builder.open}</button>}
@@ -222,11 +226,11 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
         {panel === 'stock' && seen && <Stock stock={live.stock} lore={lore} onClose={close} />}
         {panel === 'technologies' && lore && study && <Technologies lore={lore} study={study} onClose={close} onRefused={onRefused} />}
         {printer && lore && <Printer key={`${printer.at.x} ${printer.at.z}`} printer={printer} lore={lore} study={study} onClose={close} onRefused={onRefused} />}
-        {capsule && <Capsule key={`${capsule.at.x} ${capsule.at.z}`} capsule={capsule} lore={lore} system={seen?.system ?? null} onClose={close} onRefused={onRefused} />}
+        {capsule && <Capsule key={`${capsule.at.x} ${capsule.at.z}`} capsule={capsule} lore={lore} planet={planetOf(live.systems, seen?.system, capsule.planet)} onClose={close} onRefused={onRefused} />}
         {person && <Person person={person} load={materialOf(lore, person.load)?.name ?? null} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {building && <Builder drafted={drafted} tool={tool} connected={connected} onTool={setTool} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={close} />}
         {inTree && <TreeOfLight lore={lore} study={study} picked={picked} flat={flat} side={side} onFlat={() => setFlat(!flat)} onList={() => show({ panel: 'technologies', tree: false })} onBack={toShip} onRefused={onRefused} />}
-        {message && <Found key={message.about.id} learned={message} onClose={read} />}
+        {message && <Found key={message.about.id} learned={message} systems={live.systems} onClose={read} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{inTree ? (flat ? t.technologies.tree.helpFlat : t.technologies.tree.help) : building ? t.builder.help : t.help(!finger)}</p>}
       </div>
     </>

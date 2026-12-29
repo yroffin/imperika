@@ -201,7 +201,7 @@ func Equip(w World) World {
 			w.Had = append(slices.Clone(w.Had), Material(m))
 		}
 	}
-	w.File = w.Lore.File
+	w.File, w.SystemsFile = w.Lore.File, w.Lore.SystemsFile
 	return withStart(w)
 }
 
@@ -215,12 +215,24 @@ func withStart(w World) World {
 	return w
 }
 
-// Reopen has a saved world live by the file that the server started with, and tells when it is another one.
+// Reopen has a saved world live by the files that the server started with, and tells which are not those of before.
 func Reopen(w World) (World, []Event) {
-	if w.File == w.Lore.File {
-		return w, nil
+	t := turn{World: w}
+	if t.File != t.Lore.File {
+		t.relearn()
 	}
-	t := turn{World: withStart(w)}
+	if t.SystemsFile != t.Lore.SystemsFile {
+		if t.SystemsFile != "" { // as below
+			t.record(Event{Kind: SystemsChanged, Why: ByFile, File: t.Lore.SystemsFile})
+		}
+		t.SystemsFile = t.Lore.SystemsFile
+	}
+	return t.World, t.events
+}
+
+// relearn has a world live by another file of the technologies.
+func (t *turn) relearn() {
+	t.World = withStart(t.World)
 	if t.File != "" { // it is empty for a world saved before there was a file
 		t.record(Event{Kind: TechnologiesChanged, Why: ByFile, File: t.Lore.File})
 	}
@@ -235,5 +247,4 @@ func Reopen(w World) (World, []Event) {
 			p.Recipe, p.Still, p.Began, p.Stopped = 0, t.Tick, false, false // what gives it is no longer known
 		}
 	}
-	return t.World, t.events
 }

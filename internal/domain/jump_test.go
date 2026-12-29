@@ -21,14 +21,14 @@ func callOff(w World) Order {
 	return Order{Kind: CallOffJump, By: "other@example.com", Stop: w.Stop()}
 }
 
-func farthest(s System) Planet { return s.Planets()[len(s.Planets())-1] }
+func farthest(s System) Planet { return lore.Planets(s)[len(lore.Planets(s))-1] }
 
 func TestAJumpFromOneSystemToTheOther(t *testing.T) {
 	eachSystem(t, func(t *testing.T, system System) {
 		w, _ := ordered(sailingIn(system, 1), set(Fast), Order{Kind: ChooseCourse, By: player, Planet: PlanetC, Stop: first})
 		w, told := ordered(w, jump(w))
 		asked, to := w.Tick, other(system)
-		if want := []Event{{Seq: 3, Tick: asked, Kind: JumpPrepared, Why: ByPlayer, By: player, System: to}}; !reflect.DeepEqual(told, want) || w.Jump != (Jump{to, asked + 30, asked + 60}) {
+		if want := []Event{{Seq: 3, Tick: asked, Kind: JumpPrepared, Why: ByPlayer, By: player, System: systemID(to)}}; !reflect.DeepEqual(told, want) || w.Jump != (Jump{to, asked + 30, asked + 60}) {
 			t.Fatalf("the first one is possible at once: %+v, %+v", w.Jump, told)
 		}
 		for w.Tick < asked+60 {
@@ -40,23 +40,23 @@ func TestAJumpFromOneSystemToTheOther(t *testing.T) {
 			var want []Event
 			switch w.Tick - asked {
 			case 30:
-				want = []Event{{Seq: 4, Tick: w.Tick, Kind: JumpBegan, Why: ByTime, Planet: PlanetB, System: system}}
+				want = []Event{{Seq: 4, Tick: w.Tick, Kind: JumpBegan, Why: ByTime, Planet: "b", System: systemID(system)}}
 			case 60:
-				want = []Event{{Seq: 5, Tick: w.Tick, Kind: JumpEnded, Why: ByTime, Planet: farthest(to), System: to}}
+				want = []Event{{Seq: 5, Tick: w.Tick, Kind: JumpEnded, Why: ByTime, Planet: planetID(to, farthest(to)), System: systemID(to)}}
 			}
 			if len(told) != len(want) || len(want) > 0 && !reflect.DeepEqual(told, want) {
 				t.Fatalf("at %d: %+v", w.Tick-asked, told)
 			}
 		}
-		if w.System != to || w.Voyage.To != farthest(to) || w.Speed != Fast || w.Next != "" || w.Stop() != asked+30 || len(w.Changes) != 0 {
+		if w.System != to || w.Voyage.To != farthest(to) || w.Speed != Fast || w.Next != 0 || w.Stop() != asked+30 || len(w.Changes) != 0 {
 			t.Errorf("%+v", w)
 		}
-		if !slices.Contains(to.Planets(), w.Voyage.From) || w.Before != w.Voyage {
+		if !slices.Contains(lore.Planets(to), w.Voyage.From) || w.Before != w.Voyage {
 			t.Errorf("nothing is left of the other system: %+v, %+v", w.Before, w.Voyage)
 		}
 		// It stays 5 days, then goes on as anywhere.
 		w, told = live(w, Mooring, alone)
-		if got := voyages(told); len(got) != 1 || got[0].Tick != asked+60+Mooring || got[0].System != to || w.Voyage.Arrives-w.Tick != Fast.Lasts() || !slices.Contains(to.Planets(), w.Voyage.To) {
+		if got := voyages(told); len(got) != 1 || got[0].Tick != asked+60+Mooring || got[0].System != systemID(to) || w.Voyage.Arrives-w.Tick != Fast.Lasts() || !slices.Contains(lore.Planets(to), w.Voyage.To) {
 			t.Errorf("%+v, %+v", got, w.Voyage)
 		}
 	})
@@ -77,7 +77,7 @@ func TestBackAndForthWithTheEnginesAtRest(t *testing.T) {
 		t.Fatal("12 hours after the arrival, the engines are ready")
 	}
 	if w, _ = live(w, 60, alone); w.System != HD110067 || w.Voyage.To != PlanetG {
-		t.Errorf("back: %q, %+v", w.System, w.Voyage)
+		t.Errorf("back: %d, %+v", w.System, w.Voyage)
 	}
 }
 
@@ -85,7 +85,7 @@ func TestAJumpIsCalledOffUntilItBegins(t *testing.T) {
 	asked, _ := ordered(sailing(1), Order{Kind: ChooseCourse, By: player, Planet: PlanetE, Stop: first}, jump(sailing(1)))
 	last, _ := live(asked, Preparing-2, alone)
 	w, told := ordered(last, callOff(last), callOff(last))
-	if want := []Event{{Seq: 3, Tick: asked.Tick + 29, Kind: JumpCalledOff, Why: ByPlayer, By: "other@example.com", System: HD136352}}; w.Held() || w.Next != PlanetE || !reflect.DeepEqual(told, want) {
+	if want := []Event{{Seq: 3, Tick: asked.Tick + 29, Kind: JumpCalledOff, Why: ByPlayer, By: "other@example.com", System: "hd136352"}}; w.Held() || w.Next != PlanetE || !reflect.DeepEqual(told, want) {
 		t.Errorf("by anyone, and the planet chosen is found again: %+v, %+v", w.Jump, told)
 	}
 	if w, _ = ordered(w, jump(w)); !w.Held() {
@@ -135,7 +135,7 @@ func TestWhenAJumpIsNotPossible(t *testing.T) {
 	want, _ := ordered(w)
 	for name, order := range map[string]Order{
 		"the same system":   {Kind: PrepareJump, By: player, System: w.System, Stop: first},
-		"an unknown system": {Kind: PrepareJump, By: player, System: "z", Stop: first},
+		"an unknown system": {Kind: PrepareJump, By: player, System: 99, Stop: first},
 		"no system":         {Kind: PrepareJump, By: player, Stop: first},
 		"another stop":      {Kind: PrepareJump, By: player, System: HD136352, Stop: 5},
 		"nothing asked":     {Kind: CallOffJump, By: player, Stop: first},
@@ -210,7 +210,7 @@ func TestTheArkNeverJumpsAlone(t *testing.T) {
 	for _, system := range Systems {
 		w, told := live(sailingIn(system, 5), 365*TicksPerDay, alone)
 		if w.System != system || slices.ContainsFunc(told, func(e Event) bool { return e.Kind == JumpPrepared || e.Kind == JumpBegan }) {
-			t.Errorf("%s: it jumped", system)
+			t.Errorf("%d: it jumped", system)
 		}
 	}
 }

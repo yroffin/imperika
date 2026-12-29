@@ -92,8 +92,8 @@ func TestAFileWithAMistake(t *testing.T) {
 		"a colour too short":           {func(f *Written) { f.Materials[2].Color = "#abc" }, "not a colour", path{"materials", 2, "color"}},
 		"a colour of other letters":    {func(f *Written) { f.Materials[2].Color = "#abcdeg" }, "not a colour", path{"materials", 2, "color"}},
 		"fewer than none at the start": {func(f *Written) { f.Materials[2].Start = -1 }, "under 0", path{"materials", 2, "start"}},
-		"what a planet holds is gone":  {func(f *Written) { f.Materials[4].ID = "snow" }, `a planet holds "ice"`, path{"materials", -2}},
-		"what a planet holds is made":  {func(f *Written) { f.Materials[4].Raw = false }, `a planet holds "ice"`, path{"materials", 4}},
+		"what a planet holds is gone":  {func(f *Written) { f.Materials[4].ID = "snow" }, `"c" holds "ice", which is not a material`, path{"systems", 0, "planets", 1, "holds", 1}},
+		"what a planet holds is made":  {func(f *Written) { f.Materials[4].Raw = false }, `"c" holds "ice", which is not raw`, path{"systems", 0, "planets", 1, "holds", 1}},
 		"a recipe twice":               {func(f *Written) { f.Recipes[1].ID = "steel" }, "is there twice", path{"recipes", 1, "id"}},
 		"a recipe from nothing":        {func(f *Written) { f.Recipes[1].Takes = nil }, "from 1 to 4", path{"recipes", 1, "takes"}},
 		"a recipe from five":           {func(f *Written) { f.Recipes[1].Takes = slices.Repeat([]string{"coal"}, 5) }, "from 1 to 4", path{"recipes", 1, "takes"}},
@@ -106,12 +106,12 @@ func TestAFileWithAMistake(t *testing.T) {
 		"a technology twice":           {func(f *Written) { f.Technologies[5].ID = "steel" }, "is there twice", path{"technologies", 5, "id"}},
 		"from elsewhere":               {func(f *Written) { f.Technologies[5].From = "bought" }, `from is "bought"`, path{"technologies", 5, "from"}},
 		"found nowhere":                {func(f *Written) { f.Technologies[1].World = nil }, "has its world", path{"technologies", 1, "world"}},
-		"studied on a world":           {func(f *Written) { f.Technologies[5].World = &Site{HD110067, PlanetB} }, "has its world", path{"technologies", 5, "world"}},
+		"studied on a world":           {func(f *Written) { f.Technologies[5].World = &WrittenSite{"hd110067", "b"} }, "has its world", path{"technologies", 5, "world"}},
 		"studied without trials":       {func(f *Written) { f.Technologies[5].Study = nil }, "tells its trials", path{"technologies", 5, "study"}},
 		"found and studied":            {func(f *Written) { f.Technologies[1].Study = f.Technologies[5].Study }, "tells its trials", path{"technologies", 1, "study"}},
 		"words of nobody":              {func(f *Written) { f.Technologies[5].Words = "Bonjour" }, "words", path{"technologies", 5, "words"}},
 		"a system that is not":         {func(f *Written) { f.Technologies[1].World.System = "sol" }, `no planet "d" in "sol"`, path{"technologies", 1, "world"}},
-		"a planet of the other system": {func(f *Written) { f.Technologies[4].World.Planet = PlanetG }, `no planet "g" in "hd136352"`, path{"technologies", 4, "world"}},
+		"a planet of the other system": {func(f *Written) { f.Technologies[4].World.Planet = "g" }, `no planet "g" in "hd136352"`, path{"technologies", 4, "world"}},
 		"a world with two software":    {func(f *Written) { *f.Technologies[3].World = *f.Technologies[1].World }, "already has a software", path{"technologies", 3, "world"}},
 		"a trial of nothing":           {func(f *Written) { f.Technologies[5].Study.Takes = nil }, "from 1 to 4", path{"technologies", 5, "study", "takes"}},
 		"a trial of what is not":       {func(f *Written) { f.Technologies[5].Study.Takes[1] = "water" }, `no material "water"`, path{"technologies", 5, "study", "takes", 1}},
@@ -134,7 +134,7 @@ func TestAFileWithAMistake(t *testing.T) {
 	} {
 		from := written()
 		c.change(&from)
-		_, err := NewLore(from, "")
+		_, err := NewLore(from, "", writtenSystems())
 		var mistake Mistake
 		if !errors.As(err, &mistake) || !strings.Contains(mistake.What, c.what) || !reflect.DeepEqual(mistake.Where, c.where) {
 			t.Errorf("%s: %v, at %v", name, err, mistake.Where)
@@ -148,7 +148,7 @@ func TestAFileWithAMistake(t *testing.T) {
 	}) bool {
 		return link.To == "tools"
 	})
-	if _, err := NewLore(from, ""); err != nil {
+	if _, err := NewLore(from, "", writtenSystems()); err != nil {
 		t.Error(err)
 	}
 }
@@ -177,7 +177,7 @@ func TestTheNumbersOfWhatIsKnown(t *testing.T) {
 	}
 	from := written()
 	from.Technologies[FastPrinting-1].Changes["recipe_speed_percent"] = 70
-	fast.Lore, _ = NewLore(from, "")
+	fast.Lore, _ = NewLore(from, "", writtenSystems())
 	mustBe(t, "30 min at 70 %", fast.Lasts(SteelRecipe), 43)
 }
 
@@ -548,7 +548,7 @@ func TestAWorldIsReopenedWithAnotherFile(t *testing.T) {
 	}
 	world.Lore = otherLore // 12 trials are enough
 	world, told = Reopen(world)
-	if len(told) != 1 || told[0].Kind != TechnologiesChanged || told[0].Why != ByFile || told[0].File != "others" || told[0].Seq != world.LastSeq || world.File != "others" {
+	if len(told) != 2 || told[0].Kind != TechnologiesChanged || told[0].Why != ByFile || told[0].File != "others" || told[1].Seq != world.LastSeq || world.File != "others" {
 		t.Fatalf("got %+v", told)
 	}
 	if _, again := Reopen(world); len(again) != 0 {
@@ -572,7 +572,7 @@ func TestAWorldIsReopenedWithAnotherFile(t *testing.T) {
 		Takes  []string
 		Trials int
 	}{[]string{"coal"}, 5}
-	changed, err := NewLore(from, "changed")
+	changed, err := NewLore(from, "changed", writtenSystems())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -586,13 +586,13 @@ func TestAWorldIsReopenedWithAnotherFile(t *testing.T) {
 	// A cube being made is ended by the recipe of the new file.
 	from = written()
 	from.Recipes[0].Gives = "plastic"
-	changed, err = NewLore(from, "changed")
+	changed, err = NewLore(from, "changed", writtenSystems())
 	if err == nil {
 		t.Fatal("the tools could no longer be studied")
 	}
 	from.Technologies[Tools-1].Study.Takes[0], from.Technologies[Hold-1].Study.Takes[0], from.Technologies[PowerWorks-1].Study.Takes[1] = "coal", "coal", "coal"
 	from.Technologies[ElectricCapsules-1].Study.Takes[1], from.Recipes[2].Takes[0] = "coal", "coal"
-	if changed, err = NewLore(from, "changed"); err != nil {
+	if changed, err = NewLore(from, "changed", writtenSystems()); err != nil {
 		t.Fatal(err)
 	}
 	world = school(t, 0, aPrinter)

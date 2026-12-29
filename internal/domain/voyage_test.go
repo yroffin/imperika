@@ -8,7 +8,7 @@ import (
 
 // sailing is a world without anyone aboard: only the ark moves, and a year goes by at once.
 func sailing(seed uint64) World {
-	return Moor(World{Lore: lore, Random: seed, Vigil: Vigil{Guards: true}, Deck: FirstDeck(), Target: FirstDeck()})
+	return Moor(World{Lore: lore, Random: seed, Vigil: Vigil{Guards: true}, Deck: FirstDeck(), Target: FirstDeck()}, Site{HD110067, PlanetB}, PlanetC)
 }
 
 // sailingIn is the same in a system: the rules are those of both.
@@ -21,7 +21,7 @@ func sailingIn(system System, seed uint64) World {
 func eachSystem(t *testing.T, test func(*testing.T, System)) {
 	t.Helper()
 	for _, system := range Systems {
-		t.Run(string(system), func(t *testing.T) { test(t, system) })
+		t.Run(systemID(system), func(t *testing.T) { test(t, system) })
 	}
 }
 
@@ -46,7 +46,7 @@ func TestTheArkStaysFiveDaysAndTravelsTwo(t *testing.T) {
 				t.Errorf("event %d: %+v", i, got[i])
 			}
 		}
-		if got[0].Planet != PlanetB || got[1].Planet == PlanetB || got[2].Planet != got[1].Planet || got[3].Planet != world.Voyage.To {
+		if got[0].Planet != "b" || got[1].Planet == "b" || got[2].Planet != got[1].Planet || got[3].Planet != planetID(system, world.Voyage.To) {
 			t.Errorf("one leaves the planet one was beside: %+v", got)
 		}
 		if world.Before.To != world.Voyage.From || world.UnderWay() {
@@ -64,8 +64,8 @@ func TestAYearOfVoyages(t *testing.T) {
 			if !reflect.DeepEqual(world, again) || !reflect.DeepEqual(told, toldAgain) {
 				t.Fatal("the same seed must give the same voyages")
 			}
-			reached, arrivals := map[Planet]bool{}, 0
-			var last Planet
+			reached, arrivals := map[string]bool{}, 0
+			last := ""
 			for _, e := range voyages(told) {
 				if e.Kind == ArkArrived {
 					if e.Planet == last {
@@ -75,7 +75,7 @@ func TestAYearOfVoyages(t *testing.T) {
 					arrivals++
 				}
 			}
-			if arrivals < 51 || arrivals > 53 || len(reached) != len(system.Planets()) {
+			if arrivals < 51 || arrivals > 53 || len(reached) != len(lore.Planets(system)) {
 				t.Errorf("seed %d: %d arrivals, %d planets", seed, arrivals, len(reached))
 			}
 		}
@@ -91,9 +91,9 @@ func TestEveryOtherPlanetIsAsLikely(t *testing.T) {
 			w, _ = Step(w, Input{})
 			counts[w.Voyage.To]++
 		}
-		for _, p := range system.Planets() {
-			if want := 5000 / (len(system.Planets()) - 1); p == PlanetB && counts[p] != 0 || p != PlanetB && (counts[p] < want*85/100 || counts[p] > want*115/100) {
-				t.Errorf("%s drawn %d times", p, counts[p])
+		for _, p := range lore.Planets(system) {
+			if want := 5000 / (len(lore.Planets(system)) - 1); p == PlanetB && counts[p] != 0 || p != PlanetB && (counts[p] < want*85/100 || counts[p] > want*115/100) {
+				t.Errorf("%d drawn %d times", p, counts[p])
 			}
 		}
 	})
@@ -114,13 +114,13 @@ func ordered(w World, orders ...Order) (World, []Event) {
 func TestAPlayerChoosesTheNextPlanet(t *testing.T) {
 	eachSystem(t, func(t *testing.T, system System) {
 		w, told := ordered(sailingIn(system, 1), Order{Kind: ChooseCourse, By: player, Planet: PlanetD, Stop: first})
-		if want := []Event{{Seq: 1, Tick: 1, Kind: CourseChosen, Why: ByPlayer, By: player, Planet: PlanetD, System: system}}; w.Next != PlanetD || !reflect.DeepEqual(told, want) {
-			t.Fatalf("%q, %+v", w.Next, told)
+		if want := []Event{{Seq: 1, Tick: 1, Kind: CourseChosen, Why: ByPlayer, By: player, Planet: "d", System: systemID(system)}}; w.Next != PlanetD || !reflect.DeepEqual(told, want) {
+			t.Fatalf("%d, %+v", w.Next, told)
 		}
 		// Changed by another player: the last one wins, in a same tick too.
-		w, told = ordered(w, Order{Kind: ChooseCourse, By: "other@example.com", Planet: "z", Stop: first}, Order{Kind: ChooseCourse, By: "other@example.com", Planet: PlanetC, Stop: first}, Order{Kind: ChooseCourse, By: "other@example.com", Planet: PlanetD, Stop: first}, Order{Kind: ChooseCourse, By: player, Planet: PlanetC, Stop: first})
+		w, told = ordered(w, Order{Kind: ChooseCourse, By: "other@example.com", Planet: 99, Stop: first}, Order{Kind: ChooseCourse, By: "other@example.com", Planet: PlanetC, Stop: first}, Order{Kind: ChooseCourse, By: "other@example.com", Planet: PlanetD, Stop: first}, Order{Kind: ChooseCourse, By: player, Planet: PlanetC, Stop: first})
 		if w.Next != PlanetC || len(told) != 3 || told[0].By != "other@example.com" {
-			t.Errorf("%q, %+v", w.Next, told)
+			t.Errorf("%d, %+v", w.Next, told)
 		}
 		lot := w.Random
 		w, told = live(w, Mooring-3, alone)
@@ -128,7 +128,7 @@ func TestAPlayerChoosesTheNextPlanet(t *testing.T) {
 			t.Fatalf("a choice waits for the departure: %+v", w.Voyage)
 		}
 		w, told = ordered(w)
-		if w.Voyage.To != PlanetC || w.Next != "" || w.Random != lot || len(told) != 1 || told[0].Why != ByTime || told[0].By != "" {
+		if w.Voyage.To != PlanetC || w.Next != 0 || w.Random != lot || len(told) != 1 || told[0].Why != ByTime || told[0].By != "" {
 			t.Errorf("due, it goes to the planet chosen, by no lot: %+v, %+v", w, told)
 		}
 	})
@@ -138,8 +138,8 @@ func TestAChoiceIsTakenBack(t *testing.T) {
 	eachSystem(t, func(t *testing.T, system System) {
 		w, _ := ordered(sailingIn(system, 1), Order{Kind: ChooseCourse, By: player, Planet: PlanetD, Stop: first})
 		w, told := ordered(w, Order{Kind: DropCourse, By: player, Stop: first}, Order{Kind: DropCourse, By: player, Stop: first})
-		if w.Next != "" || len(told) != 1 || told[0].Kind != CourseDropped || told[0].Planet != PlanetD || told[0].By != player || told[0].Why != ByPlayer {
-			t.Errorf("%q, %+v", w.Next, told)
+		if w.Next != 0 || len(told) != 1 || told[0].Kind != CourseDropped || told[0].Planet != "d" || told[0].By != player || told[0].Why != ByPlayer {
+			t.Errorf("%d, %+v", w.Next, told)
 		}
 		free, _ := live(sailingIn(system, 1), Mooring, alone)
 		if w, _ = live(w, Mooring-2, alone); w.Voyage != free.Voyage {
@@ -154,7 +154,7 @@ func TestDuringAVoyageTheChoiceIsForTheStopAfter(t *testing.T) {
 		under := w.Voyage
 		w, _ = ordered(w, Order{Kind: ChooseCourse, By: player, Planet: under.From, Stop: w.Stop()})
 		if w.Voyage != under || w.Next != under.From {
-			t.Fatalf("%+v, %q", w.Voyage, w.Next)
+			t.Fatalf("%+v, %d", w.Voyage, w.Next)
 		}
 		if w, _ = live(w, int(under.Arrives-w.Tick)+Mooring, alone); w.Voyage.From != under.To || w.Voyage.To != under.From {
 			t.Errorf("%+v", w.Voyage)
@@ -173,8 +173,8 @@ func TestWhatCannotBeChosenChangesNothing(t *testing.T) {
 			"the same again":           {chosen, Order{Kind: ChooseCourse, By: player, Planet: PlanetD, Stop: first}},
 			"where it is":              {chosen, Order{Kind: ChooseCourse, By: player, Planet: PlanetB, Stop: first}},
 			"where it goes":            {travels, Order{Kind: ChooseCourse, By: player, Planet: travels.Voyage.To, Stop: travels.Stop()}},
-			"no planet":                {chosen, Order{Kind: ChooseCourse, By: player, Planet: "", Stop: first}},
-			"an unknown planet":        {chosen, Order{Kind: ChooseCourse, By: player, Planet: "z", Stop: first}},
+			"no planet":                {chosen, Order{Kind: ChooseCourse, By: player, Planet: 0, Stop: first}},
+			"an unknown planet":        {chosen, Order{Kind: ChooseCourse, By: player, Planet: 99, Stop: first}},
 			"too late, already gone":   {travels, Order{Kind: ChooseCourse, By: player, Planet: PlanetB, Stop: first}},
 			"taken back too late":      {travels, Order{Kind: DropCourse, By: player, Stop: first}},
 			"leaving during a voyage":  {travels, Order{Kind: LeaveNow, By: player, Stop: travels.Stop()}},
@@ -204,8 +204,8 @@ func TestAPlayerLeavesAfterHalfAnHour(t *testing.T) {
 			t.Error("the choice had changed: it must not leave for another planet")
 		}
 		w, told := ordered(w, leave, leave)
-		want := []Event{{Seq: 2, Tick: Shortest, Kind: ArkLeft, Why: ByPlayer, By: player, Planet: PlanetB, System: system}}
-		if w.Voyage != (Voyage{PlanetB, PlanetD, Shortest, Shortest + Crossing}) || w.Next != "" || !reflect.DeepEqual(told, want) {
+		want := []Event{{Seq: 2, Tick: Shortest, Kind: ArkLeft, Why: ByPlayer, By: player, Planet: "b", System: systemID(system)}}
+		if w.Voyage != (Voyage{PlanetB, PlanetD, Shortest, Shortest + Crossing}) || w.Next != 0 || !reflect.DeepEqual(told, want) {
 			t.Errorf("%+v, %+v", w.Voyage, told)
 		}
 		w, told = live(w, Crossing+Mooring, alone)
@@ -226,18 +226,18 @@ func TestAPlayerLeavesWhateverTheVigil(t *testing.T) {
 }
 
 func TestASystemHasItsPlanets(t *testing.T) {
-	if got := HD110067.Planets(); !slices.Equal(got, Planets) || len(got) != 6 {
+	if got := lore.Planets(HD110067); !slices.Equal(got, Planets) || len(got) != 6 {
 		t.Errorf("%v", got)
 	}
 	if got := sailingIn(HD136352, 1).Open(); !slices.Equal(got, []Planet{PlanetC, PlanetD}) {
 		t.Errorf("the two others may be chosen: %v", got)
 	}
 	w := sailingIn(HD136352, 1)
-	if after, told := ordered(w, Order{Kind: ChooseCourse, By: player, Planet: PlanetE, Stop: first}); after.Next != "" || len(told) != 0 {
+	if after, told := ordered(w, Order{Kind: ChooseCourse, By: player, Planet: PlanetE, Stop: first}); after.Next != 0 || len(told) != 0 {
 		t.Errorf("e is in the other system: %+v", told)
 	}
 	if world, _ := newWorld(1); world.System != HD110067 {
-		t.Errorf("a new world is at %q", world.System)
+		t.Errorf("a new world is at %d", world.System)
 	}
 }
 
@@ -247,7 +247,7 @@ func TestTheVoyagesAreThoseOfBefore(t *testing.T) {
 	planets := ""
 	for _, e := range voyages(told) {
 		if e.Kind == ArkArrived {
-			planets += string(e.Planet)
+			planets += e.Planet
 		}
 	}
 	if want := "cfebdfbgdgefdcfecbcegfebfgcbfgefbgdcefcdbefgcegbebfe"; planets != want || world.Random != 2541360246100669511 {

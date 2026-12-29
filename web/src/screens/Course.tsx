@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
 import type { DecisionRequest, KnownLore, KnownPlanet, KnownSpeed, KnownSystem, Seen } from '../api/contract'
+import { systemOf, targetOf } from '../api/systems'
 import { t } from '../i18n'
 import { Matter } from './Matter'
 
@@ -19,7 +20,7 @@ export function Course({ seen, systems, speeds, lore, onLook, onClose, onRefused
 }) {
   const { course, voyage } = seen
   /** The one the ark is in: none during a jump. */
-  const system = systems.find((known) => known.system === seen.system)
+  const system = systemOf(systems, seen.system)
   const [failed, setFailed] = useState(false)
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
@@ -45,13 +46,13 @@ export function Course({ seen, systems, speeds, lore, onLook, onClose, onRefused
       {system && voyage && (
         <ul>
           {system.planets.map((known) => {
-            const { planet } = known
+            const { planet, name, clouds } = known
             const [here, chosen] = [voyage.planet === planet, course.next === planet]
             return (
               <li key={planet}>
                 <button type="button" aria-pressed={chosen} disabled={!course.open.includes(planet)} onClick={() => send('choose_course', { planet })}>
-                  <span className="ball" style={{ background: `var(--color-planet-${system.system}-${planet})` }} />
-                  <span className="known"><strong>{t.planet(system.system, planet)}</strong><span className="quiet">{t.course.size(known)}, {t.course.rank(known)}</span>
+                  <span className="ball" style={{ background: clouds.color }} />
+                  <span className="known"><strong>{name}</strong><span className="quiet">{t.course.size(known)}, {t.course.rank(known)}</span>
                     <span className="holds quiet">{known.holds.map((of) => <Matter key={of} lore={lore} of={of} />)}</span>
                   </span>
                   <span className="state">{here ? (voyage.left === null ? t.course.here : t.course.towards) : chosen ? t.course.chosen : ''}</span>
@@ -102,14 +103,22 @@ function Jump({ seen: { jump, system, course }, systems, send }: { seen: Seen; s
   const [asked, setAsked] = useState(false)
   const ready = jump.can === 'ready'
   useEffect(() => { if (!ready) setAsked(false) }, [ready])
-  const target = jump.to ?? jump.open[0]
-  const [there, here] = [target, system].map((name) => systems.find((known) => known.system === name))
+  const [picked, setPicked] = useState<string | null>(null)
+  const target = targetOf(jump, picked)
+  const [there, here] = [target, system].map((id) => systemOf(systems, id))
   if (!there) return null
   return (
     <div className="jump" role="group" aria-label={t.course.jump.title}>
       <h2>{t.course.jump.title}</h2>
+      {jump.open.length > 1 && (
+        <div className="actions" role="group" aria-label={t.course.jump.choose}>
+          {jump.open.map((id) => (
+            <button key={id} type="button" aria-pressed={id === target} onClick={() => { setPicked(id); setAsked(false) }}>{systemOf(systems, id)?.name}</button>
+          ))}
+        </div>
+      )}
       <p className="quiet">{t.course.jump.there(there)} {here && t.course.jump.here(here)}</p>
-      <p className="figures">{t.jump(jump)}</p>
+      <p className="figures">{t.jump(jump, there.name)}</p>
       <p className="quiet figures">{t.course.jump.why(jump)}</p>
       <p className="figures">{t.course.jump.recall(course, jump)}</p>
       <div className="actions">

@@ -36,27 +36,29 @@ it('tells who goes where', () => {
   expect(t.crew.place('corridor')).toBe('Couloir')
 })
 it('tells where the ark is, and where it goes', () => {
-  expect(t.voyage('hd110067', { planet: 'b', left: null })).toBe('Près de HD 110067 b')
-  expect(t.voyage('hd110067', { planet: 'c', left: 2832 })).toBe('Vers HD 110067 c, arrivée dans 47 min 12')
-  expect(t.admin.told({ kind: 'ark_left', choice: null, who: null, planet: 'b', system: 'hd110067', speed: null, cells: null })).toBe('L’arche quitte HD 110067 b')
-  expect(t.admin.told({ kind: 'ark_arrived', choice: null, who: null, planet: 'g', system: 'hd110067', speed: null, cells: null })).toBe('L’arche atteint HD 110067 g')
-  expect(t.voyage('hd136352', { planet: 'b', left: null })).toBe('Près de HD 136352 b')
-  expect(t.next('hd136352', 'd')).toBe('Ensuite : HD 136352 d')
-  expect(t.admin.told({ kind: 'ark_left', choice: null, who: null, planet: 'b', system: 'hd136352', speed: null, cells: null })).toBe('L’arche quitte HD 136352 b')
+  expect(t.voyage('HD 110067 b', { left: null })).toBe('Près de HD 110067 b')
+  expect(t.voyage('HD 110067 c', { left: 2832 })).toBe('Vers HD 110067 c, arrivée dans 47 min 12')
+  expect(t.admin.told({ kind: 'ark_left', choice: null, who: null, planet: 'HD 110067 b', system: 'HD 110067', speed: null, cells: null })).toBe('L’arche quitte HD 110067 b')
+  expect(t.admin.told({ kind: 'ark_arrived', choice: null, who: null, planet: 'HD 110067 g', system: 'HD 110067', speed: null, cells: null })).toBe('L’arche atteint HD 110067 g')
+  expect(t.voyage('HD 136352 b', { left: null })).toBe('Près de HD 136352 b')
+  expect(t.next('HD 136352 d')).toBe('Ensuite : HD 136352 d')
+  expect(t.admin.told({ kind: 'ark_left', choice: null, who: null, planet: 'HD 136352 b', system: 'HD 136352', speed: null, cells: null })).toBe('L’arche quitte HD 136352 b')
   expect(t.admin.kind('ark_left')).toBe('L’arche quitte une planète')
+  // A name of the file is told as it is written there.
+  expect(t.admin.told({ kind: 'ark_left', choice: null, who: null, planet: '$& Prime', system: 'x', speed: null, cells: null })).toBe('L’arche quitte $& Prime')
 })
 it('tells the course', () => {
   const course = { stop: 0, next: null, open: [], held: false, departs: 7200, recall: 0, leaving: 'no_course', wait: 0, speed: 'cruise', speeds: [] } as const
   const beside = { planet: 'b', left: null } as const
-  expect(t.next('hd110067', 'e')).toBe('Ensuite : HD 110067 e')
+  expect(t.next('HD 110067 e')).toBe('Ensuite : HD 110067 e')
   expect(t.course.departs(course, beside)).toBe('Départ dans 2 h 00, vers une planète tirée au sort.')
   expect(t.course.departs({ ...course, next: 'e', departs: 7265 }, { planet: 'b', left: 65 })).toBe('Départ, après la prochaine escale, dans 2 h 01.')
   expect(t.course.leaving({ ...course, leaving: 'ready' })).toBe('')
   expect(t.course.leaving({ ...course, leaving: 'under_way' })).toContain('pendant un voyage')
   expect(t.course.leaving(course)).toContain('choisissez d’abord une planète')
   expect(t.course.leaving({ ...course, leaving: 'too_soon', wait: 724 })).toBe('Partir maintenant : possible dans 12 min 04.')
-  expect([t.course.size, t.course.rank].map((tell) => tell({ planet: 'c', rank: 2, size: 2.388, holds: ['coal'], forgotten: false }))).toEqual(['2,4 fois la Terre', '2e depuis l’étoile'])
-  const event = { choice: null, who: null, planet: 'e', system: 'hd110067', speed: null, cells: null } as const
+  expect([t.course.size, t.course.rank].map((tell) => tell({ planet: 'c', name: 'HD 110067 c', rank: 2, size: 2.388, holds: ['coal'], forgotten: false, clouds: { color: '#e3c98f', band: '#a8794a', bands: 14, waves: 0.25, start: 4.1 } }))).toEqual(['2,4 fois la Terre', '2e depuis l’étoile'])
+  const event = { choice: null, who: null, planet: 'HD 110067 e', system: 'HD 110067', speed: null, cells: null } as const
   expect(t.admin.told({ ...event, kind: 'course_chosen' })).toBe('Cap choisi : HD 110067 e')
   expect(t.admin.told({ ...event, kind: 'course_dropped' })).toBe('Cap abandonné : HD 110067 e')
   expect(t.admin.cause({ why: 'player', by: 'a@example.com' })).toBe('décision de a@example.com')
@@ -64,17 +66,17 @@ it('tells the course', () => {
 })
 it('tells the jump, and why it is not possible', () => {
   const jump = (can: SeenJump['can'], wait = 0, to: SeenJump['to'] = null): SeenJump => ({ can, wait, to, open: [] })
-  expect(t.jump(jump('ready'))).toBe('')
-  expect(t.jump(jump('preparing', 28, 'hd136352'))).toBe('Saut vers HD 136352 dans 28 s')
-  expect(t.jump(jump('jumping', 28, 'hd136352'))).toBe('Saut vers HD 136352, arrivée dans 28 s')
+  expect(t.jump(jump('ready'), undefined)).toBe('')
+  expect(t.jump(jump('preparing', 28, 'hd136352'), 'HD 136352')).toBe('Saut vers HD 136352 dans 28 s')
+  expect(t.jump(jump('jumping', 28, 'hd136352'), 'HD 136352')).toBe('Saut vers HD 136352, arrivée dans 28 s')
   expect((['ready', 'preparing', 'jumping'] as const).map((can) => t.course.jump.why(jump(can)))).toEqual(['', '', ''])
   expect(t.course.jump.why(jump('under_way', 125))).toBe('Sauter : impossible pendant un voyage, arrivée dans 2 min 05.')
   expect(t.course.jump.why(jump('engines_rest', 720))).toBe('Sauter : les moteurs seront prêts dans 12 min 00.')
-  const event = { choice: null, who: null, planet: null, system: 'hd136352', speed: null, cells: null } as const
+  const event = { choice: null, who: null, planet: null, system: 'HD 136352', speed: null, cells: null } as const
   expect(t.admin.told({ ...event, kind: 'jump_prepared' })).toBe('Saut préparé vers HD 136352')
   expect(t.admin.told({ ...event, kind: 'jump_called_off' })).toBe('Saut annulé vers HD 136352')
-  expect(t.admin.told({ ...event, kind: 'jump_began', planet: 'c', system: 'hd110067' })).toBe('L’arche saute depuis HD 110067 c')
-  expect(t.admin.told({ ...event, kind: 'jump_ended', planet: 'd' })).toBe('L’arche arrive d’un saut près de HD 136352 d')
+  expect(t.admin.told({ ...event, kind: 'jump_began', planet: 'HD 110067 c', system: 'HD 110067' })).toBe('L’arche saute depuis HD 110067 c')
+  expect(t.admin.told({ ...event, kind: 'jump_ended', planet: 'HD 136352 d' })).toBe('L’arche arrive d’un saut près de HD 136352 d')
 })
 it('tells the speeds, and why they cannot change', () => {
   const course = (slow: SeenSpeed['throttle'], fast: SeenSpeed['throttle'], wait = 0, other = wait): SeenCourse => ({
@@ -131,16 +133,16 @@ it('tells what a capsule does, or why it waits', () => {
 })
 it('tells the capsules in the journal', () => {
   const event = { choice: null, who: null, planet: null, system: null, speed: null, cells: null } as const
-  const back = { ...event, kind: 'capsule_back', planet: 'c', system: 'hd110067' } as const
+  const back = { ...event, kind: 'capsule_back', planet: 'HD 110067 c', system: 'HD 110067' } as const
   expect(t.admin.told({ ...back, material: 'Charbon', cubes: 16 })).toBe('Une capsule revient de HD 110067 c : 16 cubes, charbon')
   expect(t.admin.told({ ...back, material: null, cubes: 0 })).toBe('Une capsule revient de HD 110067 c : 0 cube')
-  expect(t.admin.told({ ...event, kind: 'departure_asked', planet: 'c', system: 'hd110067' })).toBe('Départ demandé vers HD 110067 c')
+  expect(t.admin.told({ ...event, kind: 'departure_asked', planet: 'HD 110067 c', system: 'HD 110067' })).toBe('Départ demandé vers HD 110067 c')
   expect((['capsule_stopped', 'capsule_freed'] as const).map((kind) => t.admin.told({ ...event, kind }))).toEqual(['Une capsule est arrêtée', 'Une capsule peut repartir'])
   expect(t.admin.cause({ why: 'recall', by: '', material: 'Charbon' })).toBe('rappel avant la fin') // the material is not a lack
   expect(t.admin.cause({ why: 'gathering', by: '' })).toBe('la récolte')
 })
 it('tells the searches in the journal', () => {
-  const event = { choice: null, who: null, planet: 'd', system: 'hd110067', speed: null, cells: null } as const
+  const event = { choice: null, who: null, planet: 'HD 110067 d', system: 'HD 110067', speed: null, cells: null } as const
   expect(t.admin.told({ ...event, kind: 'search_asked' })).toBe('Fouille demandée sur HD 110067 d')
   expect(t.admin.told({ ...event, kind: 'software_found', software: 'Batterie au lithium' })).toBe('Logiciel trouvé sur HD 110067 d : batterie au lithium')
 })
@@ -175,6 +177,7 @@ it('tells the study in the journal', () => {
   ])
   expect((['study_set', 'study_dropped'] as const).map((kind) => t.admin.told({ ...event, technology: null, kind }))).toEqual(['Une imprimante va étudier', 'Une imprimante n’étudie plus'])
   expect(t.admin.told({ ...event, technology: null, kind: 'technologies_changed', file: '0123456789ab' })).toBe('Nouveau fichier des technologies : 0123456789ab')
+  expect(t.admin.told({ ...event, technology: null, kind: 'systems_changed', file: '0123456789ab' })).toBe('Nouveau fichier des systèmes : 0123456789ab')
   expect((['study', 'software', 'file'] as const).map((why) => t.admin.cause({ why, by: '' }))).toEqual(['l’étude', 'il manque un logiciel, à trouver sur un monde oublié', 'le serveur a démarré avec un autre fichier'])
 })
 it('tells the six numbers that technologies change, before and after, in real time', () => {

@@ -26,7 +26,7 @@ type Written struct {
 	Technologies []struct {
 		ID, Name, Description string
 		From                  Origin
-		World                 *Site
+		World                 *WrittenSite
 		Words, Recipe         string
 		Study                 *struct {
 			Takes  []string
@@ -40,15 +40,20 @@ type Written struct {
 	}
 }
 
+// WrittenSite is a planet as the file names it.
+type WrittenSite struct{ System, Planet string }
+
 // Mistake is what is wrong in a file, and where: the names and the places in lists, from 0, that lead to it.
 type Mistake struct {
 	Where []any
 	What  string
+	// InSystems is true when it is in the file of the systems, and not in the one of the technologies.
+	InSystems bool
 }
 
 func (m Mistake) Error() string { return m.What }
 
-func wrong(what string, where ...any) error { return Mistake{where, what} }
+func wrong(what string, where ...any) error { return Mistake{Where: where, What: what} }
 
 // Origin is how the ark comes to know a technology.
 type Origin string
@@ -119,22 +124,23 @@ var ChangedNumbers = [numbers]ChangedNumber{
 	{"jump_rest_hours", 12, 0},
 }
 
-// Lore is all that the ark can make and learn. It never changes while the server runs. The first line of each list is the one of none.
+// Lore is all that the ark can make and learn, and where it can go. It never changes while the server runs. The first line of each list is the
+// one of none.
 type Lore struct {
-	// File tells the file from another one.
+	// File tells the file of the technologies from another one, and SystemsFile the one of the systems.
 	File         string
+	SystemsFile  string
 	Materials    []MaterialKind
 	Recipes      []Recipe
 	Technologies []TechnologyKind
+	Systems      []SystemKind
 
 	materials    map[string]Material
 	recipes      map[string]RecipeKind
 	technologies map[string]Technology
+	systems      map[string]System
 	// changing has the technologies that change each number, the last one first.
 	changing [numbers][]Technology
-	// holds and software are, for each of sites, what is gathered there and what was left there.
-	holds    [][]Material
-	software []Technology
 }
 
 // Material finds one by its id: 0 without id, and -1 for one that is not in the file.
@@ -165,27 +171,16 @@ func (l *Lore) FirstStock() Stock {
 	return stock
 }
 
-// Holds lists what can be gathered on a planet, the first one coming first when the ark has as much of both. Never write in it.
-func (l *Lore) Holds(s Site) []Material {
-	if i := s.rank(); i >= 0 {
-		return l.holds[i]
-	}
-	return nil
-}
-
-// Left gives the technology whose software was left on a planet, 0 for none.
-func (l *Lore) Left(s Site) Technology {
-	if i := s.rank(); i >= 0 {
-		return l.software[i]
-	}
-	return 0
-}
-
-// NewLore reads what is written. The first mistake stops it.
-func NewLore(from Written, file string) (*Lore, error) {
+// NewLore reads what is written in the file of the technologies, told from another one by file, and in the one of the systems. The first
+// mistake stops it.
+func NewLore(from Written, file string, systems WrittenSystems) (*Lore, error) {
 	l := &Lore{File: file, Materials: make([]MaterialKind, 1), Recipes: make([]Recipe, 1), Technologies: make([]TechnologyKind, 1),
-		materials: map[string]Material{}, recipes: map[string]RecipeKind{}, technologies: map[string]Technology{}}
-	for _, read := range []func(Written) error{l.readMaterials, l.readRecipes, l.readTechnologies, l.readGraph, l.checkStudies} {
+		materials: map[string]Material{}, recipes: map[string]RecipeKind{}, technologies: map[string]Technology{}, systems: map[string]System{}}
+	if err := l.readSystems(systems); err != nil {
+		return nil, err
+	}
+	readHolds := func(Written) error { return l.readHolds(systems) }
+	for _, read := range []func(Written) error{l.readMaterials, readHolds, l.readRecipes, l.readTechnologies, l.readGraph, l.checkStudies} {
 		if err := read(from); err != nil {
 			return nil, err
 		}
@@ -212,7 +207,7 @@ func (l *Lore) readMaterials(from Written) error {
 		if err := name(l.materials, m.ID, m.Name, "materials", i); err != nil {
 			return err
 		}
-		if !isColour(m.Color) {
+		if !IsColour(m.Color) {
 			return wrong(fmt.Sprintf("%q is not a colour: write it as \"#a63a2c\"", m.Color), "materials", i, "color")
 		}
 		if m.Start < 0 {
@@ -220,21 +215,11 @@ func (l *Lore) readMaterials(from Written) error {
 		}
 		l.Materials = append(l.Materials, MaterialKind{m.ID, m.Name, strings.ToLower(m.Color), m.Raw, m.Start})
 	}
-	for _, s := range sites {
-		var holds []Material
-		for _, id := range s.holds {
-			m := l.Material(id)
-			if m < 1 || !l.Materials[m].Raw {
-				return wrong(fmt.Sprintf("a planet holds %q: it must be there, and raw", id), "materials", int(m)-1)
-			}
-			holds = append(holds, m)
-		}
-		l.holds = append(l.holds, holds)
-	}
 	return nil
 }
 
-func isColour(written string) bool {
+// IsColour tells whether it is written as #0a1b2c, the only way that the files know.
+func IsColour(written string) bool {
 	return len(written) == 7 && written[0] == '#' && strings.Trim(written[1:], "0123456789abcdefABCDEF") == ""
 }
 
@@ -274,7 +259,6 @@ func (l *Lore) readRecipes(from Written) (err error) {
 }
 
 func (l *Lore) readTechnologies(from Written) (err error) {
-	l.software = make([]Technology, len(sites))
 	for i, t := range from.Technologies {
 		if err := name(l.technologies, t.ID, t.Name, "technologies", i); err != nil {
 			return err
@@ -296,15 +280,16 @@ func (l *Lore) readTechnologies(from Written) (err error) {
 			return wrong(fmt.Sprintf("the recipe %q is given twice", t.Recipe), "technologies", i, "recipe")
 		}
 		if t.World != nil {
-			read.Site = *t.World
-			site := read.Site.rank()
-			if site < 0 {
+			system := l.System(t.World.System)
+			read.Site = Site{system, l.Planet(system, t.World.Planet)}
+			if read.Site.System < 1 || read.Site.Planet < 1 {
 				return wrong(fmt.Sprintf("there is no planet %q in %q", t.World.Planet, t.World.System), "technologies", i, "world")
 			}
-			if l.software[site] > 0 {
+			site := l.site(read.Site)
+			if site.Left > 0 {
 				return wrong("this world already has a software", "technologies", i, "world")
 			}
-			l.software[site] = here
+			site.Left = here
 		}
 		if t.Study != nil {
 			if read.Takes, err = l.taken(t.Study.Takes, "technologies", i, "study", "takes"); err != nil {
@@ -406,9 +391,11 @@ func (l *Lore) loop(placed []bool) (ids []string) {
 func (l *Lore) checkStudies(Written) error {
 	for t, kind := range l.Technologies {
 		there := make([]bool, len(l.Materials))
-		for _, holds := range l.holds {
-			for _, m := range holds {
-				there[m] = true
+		for _, s := range l.Systems {
+			for _, p := range s.Planets {
+				for _, m := range p.Holds {
+					there[m] = true
+				}
 			}
 		}
 		for more := true; more; {

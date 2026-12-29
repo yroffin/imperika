@@ -28,7 +28,8 @@ demo: build ## http://localhost:8090, a password login, no provider
 dev: ## http://localhost:5173, page and server reloaded on each change (demo without .env)
 	$(MAKE) --no-print-directory -j2 dev-server dev-front
 
-dev-server: # part of `make dev`: the world is in dev_data/, delete it to start a new one
+dev-server: # part of `make dev`: the world is in dev_data/, delete it to start a new one. The pages are those of Vite, not of an old build
+	rm -f web/dist/index.html
 	-go build -o bin/imperika . && ./bin/imperika superuser upsert $(DEV_SUPERUSER) --dir dev_data
 	$(WITH_SETTINGS); $(AIR) -c .air.toml
 

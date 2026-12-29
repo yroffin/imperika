@@ -199,9 +199,9 @@ func TestWhatThePlanetsHold(t *testing.T) {
 		HD110067: {{IronOre, CopperOre}, {Coal, Ice}, {IronOre, Lithium}, {Coal, CopperOre}, {IronOre, Coal}, {Ice, Lithium}},
 		HD136352: {{IronOre, CopperOre}, {Coal, Lithium}, {Coal, Ice}},
 	} {
-		for i, p := range system.Planets() {
+		for i, p := range lore.Planets(system) {
 			if got := lore.Holds(Site{system, p}); !slices.Equal(got, want[i]) || len(got) != 2 {
-				t.Errorf("%s %s: %v", system, p, got)
+				t.Errorf("%d %d: %v", system, p, got)
 			}
 		}
 	}
@@ -243,7 +243,7 @@ func TestATrip(t *testing.T) {
 		next, told := Step(world, Input{})
 		checkWorks(t, world, next)
 		if back := only(told, CapsuleBack); len(back) > 0 {
-			want := Event{Seq: back[0].Seq, Tick: 241, Kind: CapsuleBack, Why: ByTime, At: aCapsule.At, Planet: PlanetB, System: HD110067, Material: "copper_ore", Cubes: 16}
+			want := Event{Seq: back[0].Seq, Tick: 241, Kind: CapsuleBack, Why: ByTime, At: aCapsule.At, Planet: "b", System: "hd110067", Material: "copper_ore", Cubes: 16}
 			if !reflect.DeepEqual(back, []Event{want}) {
 				t.Errorf("got %+v", back)
 			}
@@ -345,7 +345,7 @@ func TestLeavingNowWaitsForTheCapsules(t *testing.T) {
 		}
 		world, told := Step(world, Input{Orders: []Order{leaveNow(world)}})
 		asked := world.Tick
-		if got := only(told, DepartureAsked); len(got) != 1 || got[0].By != player || got[0].Planet != PlanetF || world.UnderWay() {
+		if got := only(told, DepartureAsked); len(got) != 1 || got[0].By != player || got[0].Planet != "f" || world.UnderWay() {
 			t.Fatalf("%s: %+v", name, told)
 		}
 		if can, wait := world.Leaving(); can != Recalling || wait != int64(c.wait) || world.Leaves() != asked+int64(c.wait) {
@@ -411,7 +411,7 @@ func TestAJumpWaitsForTheCapsules(t *testing.T) {
 		t.Errorf("left at %d, back at %d", off.Tick, back)
 	}
 	gone, _ := lived(t, world, 200, World.Between)
-	if gone.Parting.Asked || gone.Next != "" {
+	if gone.Parting.Asked || gone.Next != 0 {
 		t.Error("once the jump begins, the departure is dropped")
 	}
 }
@@ -558,7 +558,7 @@ func chance(w World, draw func(int) int) (in Input) {
 	}
 	switch draw(16) {
 	case 0, 1, 2:
-		in.Orders = append(in.Orders, choose(w, w.System.Planets()[draw(len(w.System.Planets()))]))
+		in.Orders = append(in.Orders, choose(w, w.Lore.Planets(w.System)[draw(len(w.Lore.Planets(w.System)))]))
 	case 3, 4:
 		in.Orders = append(in.Orders, leaveNow(w))
 	case 5:
@@ -676,7 +676,7 @@ func BenchmarkCapsules(b *testing.B) { benchmark(b, crowded(b)) }
 func BenchmarkStudies(b *testing.B) {
 	from := written()
 	from.Technologies[PowerWorks-1].Study.Trials = 1 << 40
-	endless, err := NewLore(from, "endless")
+	endless, err := NewLore(from, "endless", writtenSystems())
 	if err != nil {
 		b.Fatal(err)
 	}

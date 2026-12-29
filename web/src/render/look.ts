@@ -3,6 +3,10 @@ import { enclose, type Point } from './hull'
 
 // Where to look from to see a planet with a part of the ship (ADR 0025). Plain numbers, tested without WebGL.
 
+/** What to look at: a planet of the system, by its id, or the Sun, whose name has a space, as no id has. */
+export type Target = string
+export const TO_THE_SUN: Target = 'the sun'
+
 /** What the planet must be clear of, and the ship in sight of. */
 export interface Scenery {
   /** The size of the window, in pixels. */

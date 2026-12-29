@@ -61,7 +61,7 @@ func after(seconds int) time.Time { return start.Add(time.Duration(seconds) * ti
 
 func wake(t *testing.T, store domain.Store, now time.Time) *LivingWorld {
 	t.Helper()
-	l, err := Wake(ctx, store, sample.Lore, 1, now)
+	l, err := Wake(ctx, store, sample.Lore, atlas, 1, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func TestTheJournalIsWholeAroundASave(t *testing.T) {
 }
 
 func TestAWorldThatCannotBeReadStopsTheStart(t *testing.T) {
-	if _, err := Wake(ctx, &memory{fail: errors.New("damaged")}, sample.Lore, 1, start); err == nil {
+	if _, err := Wake(ctx, &memory{fail: errors.New("damaged")}, sample.Lore, atlas, 1, start); err == nil {
 		t.Error("a new world would replace the one of the players")
 	}
 }
@@ -324,7 +324,7 @@ func TestThePagesKnowTheNeedsOfHumans(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	who := domain.Who{Name: "Anouk"}
-	if got := tell(sample.Lore, []domain.Event{{Kind: domain.MoraleLow, Who: who}, {Kind: domain.DayBegan}}); *got[0].Who != who || got[0].Choice != nil || got[1].Who != nil {
+	if got := tell(sample.Lore, atlas, []domain.Event{{Kind: domain.MoraleLow, Who: who}, {Kind: domain.DayBegan}}); *got[0].Who != who || got[0].Choice != nil || got[1].Who != nil {
 		t.Errorf("a morale tells whose: %+v", got)
 	}
 }
@@ -941,7 +941,7 @@ func TestAPlayerChoosesARecipe(t *testing.T) {
 func TestWhatIsToldOfThePrinters(t *testing.T) {
 	who := domain.Who{Robot: 7}
 	at := domain.Cell{X: 40, Z: 21}
-	told := tell(sample.Lore, []domain.Event{
+	told := tell(sample.Lore, atlas, []domain.Event{
 		{Kind: domain.RecipeSet, At: at, Recipe: "steel"},
 		{Kind: domain.PrinterStopped, Why: domain.ByLack, At: at, Recipe: "steel", Material: "coal"},
 		{Kind: domain.PrinterStopped, Why: domain.ByFull, At: at, Recipe: "steel"},

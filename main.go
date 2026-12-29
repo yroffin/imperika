@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"math/rand/v2"
@@ -22,6 +23,7 @@ import (
 	"github.com/yroffin/imperika/internal/infrastructure/lock"
 	host "github.com/yroffin/imperika/internal/infrastructure/pocketbase"
 	"github.com/yroffin/imperika/internal/infrastructure/settings"
+	"github.com/yroffin/imperika/internal/infrastructure/systems"
 	"github.com/yroffin/imperika/internal/infrastructure/technologies"
 	_ "github.com/yroffin/imperika/migrations"
 	"github.com/yroffin/imperika/web"
@@ -42,20 +44,23 @@ func main() {
 		if err := signIn(se.App, s); err != nil {
 			return fmt.Errorf("configure sign-in: %w", err)
 		}
-		lore, err := learn(s.TechnologiesFile)
+		lore, atlas, err := learn(s.TechnologiesFile, s.SystemsFile)
 		if err != nil {
 			return err
 		}
-		world, err := wake(se.App, lore)
+		dist, err := web.Dist()
+		if err != nil {
+			return err
+		}
+		if err := systems.HaveSkies(dist, lore); err != nil {
+			return err
+		}
+		world, err := wake(se.App, lore, atlas)
 		if err != nil {
 			return err
 		}
 		routes := httpapi.API{World: world, Sandbox: &application.Sandbox{World: world, Now: time.Now}, Now: time.Now}
 		host.Host(se, routes.Handler(), s)
-		dist, err := web.Dist()
-		if err != nil {
-			return err
-		}
 		host.HostPages(se, dist)
 		return se.Next()
 	})
@@ -86,31 +91,49 @@ func signIn(app core.App, s settings.Settings) error {
 	return host.ConfigureAuth(app, s, issuer)
 }
 
-// learn reads all that the ark can make and learn, from the binary when no file is named (ADR 0036).
-func learn(file string) (*domain.Lore, error) {
-	source := config.Technologies
-	if file != "" {
-		var err error
-		if source, err = os.ReadFile(file); err != nil {
-			return nil, fmt.Errorf("TECHNOLOGIES_FILE: %w", err)
-		}
-	} else {
-		file = "config/technologies.yaml"
-	}
-	lore, err := technologies.Read(source)
+// learn reads all that the ark can make and learn (ADR 0036), and all the systems it can go to (ADR 0038).
+func learn(technologiesFile, systemsFile string) (*domain.Lore, *application.Atlas, error) {
+	source, systemsFile, err := open("SYSTEMS_FILE", systemsFile, "config/systems.yaml", config.Systems)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", file, err)
+		return nil, nil, err
 	}
-	return lore, nil
+	places, err := systems.Read(source)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", systemsFile, err)
+	}
+	source, technologiesFile, err = open("TECHNOLOGIES_FILE", technologiesFile, "config/technologies.yaml", config.Technologies)
+	if err != nil {
+		return nil, nil, err
+	}
+	lore, err := technologies.Read(source, places.Rules)
+	if mistake := (domain.Mistake{}); errors.As(err, &mistake) && mistake.InSystems {
+		return nil, nil, fmt.Errorf("%s: %w", systemsFile, places.Locate(err))
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", technologiesFile, err)
+	}
+	return lore, places.Atlas, nil
+}
+
+// open gives the content of the file that a setting names, or the one of the binary, and the name to tell its mistakes with.
+func open(setting, file, inside string, content []byte) ([]byte, string, error) {
+	if file == "" {
+		return content, inside, nil
+	}
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return nil, file, fmt.Errorf("%s: %w", setting, err)
+	}
+	return content, file, nil
 }
 
 // wake takes the world back, lives what it missed, and makes it live until PocketBase stops.
-func wake(app core.App, lore *domain.Lore) (*application.LivingWorld, error) {
+func wake(app core.App, lore *domain.Lore, atlas *application.Atlas) (*application.LivingWorld, error) {
 	held, err := lock.Take(app.DataDir())
 	if err != nil {
 		return nil, err
 	}
-	world, err := application.Wake(context.Background(), host.Store{App: app, Lore: lore}, lore, rand.Uint64(), time.Now())
+	world, err := application.Wake(context.Background(), host.Store{App: app, Lore: lore}, lore, atlas, rand.Uint64(), time.Now())
 	if err != nil {
 		return nil, err
 	}

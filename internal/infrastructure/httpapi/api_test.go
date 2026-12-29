@@ -15,8 +15,17 @@ import (
 
 	"github.com/yroffin/imperika/internal/application"
 	"github.com/yroffin/imperika/internal/domain"
+	"github.com/yroffin/imperika/internal/infrastructure/systems"
 	"github.com/yroffin/imperika/internal/infrastructure/technologies/sample"
 )
+
+var atlas = func() *application.Atlas {
+	file, err := systems.Read(sample.Systems)
+	if err != nil {
+		panic(err)
+	}
+	return file.Atlas
+}()
 
 type emptyStore struct{}
 
@@ -38,7 +47,7 @@ type site struct {
 // newSite serves the routes, signed in by the header X-Me: nothing, "player" or "admin".
 func newSite(t *testing.T) site {
 	t.Helper()
-	world, err := application.Wake(context.Background(), emptyStore{}, sample.Lore, 1, start)
+	world, err := application.Wake(context.Background(), emptyStore{}, sample.Lore, atlas, 1, start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +245,7 @@ func TestPlayersSeeTheCourseButNeverWhoSetIt(t *testing.T) {
 	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
 	var welcome application.Welcome
 	message(t, stream, &welcome)
-	if len(welcome.Systems) != 2 || *welcome.Seen.System != domain.HD110067 || welcome.Seen.Course.Next != nil || len(welcome.Seen.Course.Open) != 5 {
+	if len(welcome.Systems) != 2 || *welcome.Seen.System != "hd110067" || welcome.Seen.Course.Next != nil || len(welcome.Seen.Course.Open) != 5 {
 		t.Errorf("welcome: %+v, %+v", welcome.Systems, welcome.Seen.Course)
 	}
 	s.call("admin", "POST", "/orders", `{"kind":"choose_course","planet":"e","stop":-2880}`)
@@ -244,7 +253,7 @@ func TestPlayersSeeTheCourseButNeverWhoSetIt(t *testing.T) {
 	var news json.RawMessage
 	message(t, stream, &news)
 	var read application.News
-	if err := json.Unmarshal(news, &read); err != nil || read.Seen.Course.Next == nil || *read.Seen.Course.Next != domain.PlanetE {
+	if err := json.Unmarshal(news, &read); err != nil || read.Seen.Course.Next == nil || *read.Seen.Course.Next != "e" {
 		t.Errorf("all see the choice: %+v, %v", read.Seen.Course, err)
 	}
 	if strings.Contains(string(news), "@") {
@@ -254,7 +263,7 @@ func TestPlayersSeeTheCourseButNeverWhoSetIt(t *testing.T) {
 	if err := json.NewDecoder(s.call("admin", "GET", "/admin/journal", "").Body).Decode(&events); err != nil {
 		t.Fatal(err)
 	}
-	if e := events[0]; e.Kind != domain.CourseChosen || e.Why != domain.ByPlayer || e.By != "admin@example.com" || *e.Planet != domain.PlanetE {
+	if e := events[0]; e.Kind != domain.CourseChosen || e.Why != domain.ByPlayer || e.By != "admin@example.com" || *e.Planet != "HD 110067 e" {
 		t.Errorf("an admin who plays is a player: %+v", e)
 	}
 }
@@ -501,7 +510,7 @@ func TestAPlayerPreparesAJump(t *testing.T) {
 	var news json.RawMessage
 	message(t, stream, &news)
 	var read application.News
-	if err := json.Unmarshal(news, &read); err != nil || read.Seen.Jump.To == nil || *read.Seen.Jump.To != domain.HD136352 || strings.Contains(string(news), "@") {
+	if err := json.Unmarshal(news, &read); err != nil || read.Seen.Jump.To == nil || *read.Seen.Jump.To != "hd136352" || strings.Contains(string(news), "@") {
 		t.Errorf("all see it, and not who asked: %s, %v", news, err)
 	}
 	if res := s.call("admin", "POST", "/admin/orders", `{"kind":"prepare_jump"}`); res.StatusCode != 400 {
