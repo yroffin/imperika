@@ -104,6 +104,7 @@ func far(a, b Cell) int { return max(a.X-b.X, b.X-a.X) + max(a.Z-b.Z, b.Z-a.Z) }
 
 // Every step of 100 days, looking at each pair on the same cell or swapping their cells.
 func TestNobodyWalksThroughAnybody(t *testing.T) {
+	t.Parallel()
 	type walk struct {
 		who   Who
 		since int64

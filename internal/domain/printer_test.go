@@ -506,8 +506,9 @@ func TestWhichCubeComesFirst(t *testing.T) {
 
 // Orders by chance, many of them on the way, with printers at work: all that is accepted is reached, and no cube is lost.
 func TestAnyTargetIsReachedWithCubes(t *testing.T) {
+	t.Parallel()
 	for _, seed := range []uint64{3, 82, 215} { // the last two once left a wall inside a thing
-		anyTargetWithCubes(t, seed) // one after the other: beside them, the tests that measure a time would fail
+		anyTargetWithCubes(t, seed) // beside other simulations: the tests that measure a time are in packages run before this one
 	}
 }
 

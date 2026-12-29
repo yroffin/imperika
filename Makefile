@@ -43,7 +43,8 @@ check: check-go check-web ## the gate
 check-go:
 	@test -z "$$(gofmt -l main.go main_test.go config internal migrations scripts web/embed.go)" || { gofmt -l main.go main_test.go config internal migrations scripts web/embed.go; exit 1; }
 	go vet ./...
-	go test ./...
+	GOGC=800 go test $$(go list ./... | grep -v '/internal/domain$$')
+	GOGC=800 go test ./internal/domain
 
 check-web:
 	cd web && npm run check

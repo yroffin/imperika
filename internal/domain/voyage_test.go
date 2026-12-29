@@ -56,6 +56,7 @@ func TestTheArkStaysFiveDaysAndTravelsTwo(t *testing.T) {
 }
 
 func TestAYearOfVoyages(t *testing.T) {
+	t.Parallel()
 	eachSystem(t, func(t *testing.T, system System) {
 		for seed := range uint64(20) {
 			world, told := live(sailingIn(system, seed), 365*TicksPerDay, alone)

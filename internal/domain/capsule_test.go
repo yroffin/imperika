@@ -463,6 +463,7 @@ func TestACapsuleAwayNeedsAReserveToComeBackTo(t *testing.T) {
 
 // Targets by chance, always in the same places, with capsules away and orders of all kinds: each is reached, and no cube is lost.
 func TestAnyTargetIsReachedWithCapsules(t *testing.T) {
+	t.Parallel()
 	seeds, all := []uint64{1, 2, 3, 4}, 0
 	for _, seed := range seeds {
 		world, _ := newWorld(seed)
@@ -575,6 +576,7 @@ func chance(w World, draw func(int) int) (in Input) {
 // A year with orders drawn by chance: only recipes, trials and capsules that come back change the number of cubes, see checkCubes, and none
 // is left behind, see checkCapsules.
 func TestAYearOfCapsules(t *testing.T) {
+	t.Parallel()
 	world := port(t, 1, aReserve, aPrinter, Thing{Printer, Cell{16, 10}, Starboard}, aCapsule, Thing{Capsule, Cell{8, 34}, NoWay})
 	draw, trips, short, told := lot(5), 0, 0, map[EventKind]int{}
 	for range 365 * TicksPerDay {

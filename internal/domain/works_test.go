@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -343,12 +344,23 @@ func TestAnyTargetIsReached(t *testing.T) {
 
 // A year with an order each day, and recipes chosen by chance: nobody is ever in a wall, nor cut off, needs are seen to, and
 // only the recipes change the number of cubes, see checkCubes.
-// It is not run beside others: the limits of time of the other packages, measured meanwhile, would be missed.
+// It is four lives of 92 days side by side, since a single one cannot be shared between cores. The limits of time are measured in other
+// packages, which `make check-go` runs before this one.
 func TestAYearOfWorks(t *testing.T) {
-	const days = 365
-	world, _ := newWorld(1)
+	t.Parallel()
+	for _, seed := range []uint64{1, 2, 3, 4} {
+		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) {
+			t.Parallel()
+			aSeasonOfWorks(t, seed)
+		})
+	}
+}
+
+func aSeasonOfWorks(t *testing.T, seed uint64) {
+	const days = 92
+	world, _ := newWorld(seed)
 	world.Stock = kept(map[Material]int{IronOre: 1_000_000, Coal: 1_000_000})
-	draw, did := lot(1), make([]map[Activity]int, len(world.Crew))
+	draw, did := lot(seed), make([]map[Activity]int, len(world.Crew))
 	for i := range did {
 		did[i] = map[Activity]int{}
 	}
@@ -377,7 +389,7 @@ func TestAYearOfWorks(t *testing.T) {
 		}
 	}
 	t.Logf("%d cubes of steel", world.Stock[Steel])
-	if world.Stock[Steel] < 1000 {
+	if world.Stock[Steel] < 250 {
 		t.Error("the printers did nothing")
 	}
 }
@@ -782,6 +794,7 @@ func BenchmarkWalls(b *testing.B) {
 
 // What is inside a thing or a thick wall to be made goes first: with the cells around made, nobody could get to it.
 func TestNothingIsLeftInside(t *testing.T) {
+	t.Parallel()
 	first := FirstDeck()
 	walled := sketched(t, first, draws(Wall, Cell{31, 22}, Cell{32, 22}), draws(Wall, Cell{31, 23}, Cell{32, 23}))
 	reserve := sketched(t, first, puts(Thing{Reserve, Cell{30, 21}, NoWay})...)

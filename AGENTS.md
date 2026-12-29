@@ -12,6 +12,12 @@ Copilot...). CLAUDE.md only imports it.
 ## While coding
 - Only do what the current change asks for, nothing more.
 - Every acceptance criterion gives at least one test.
+- Tests, quick while coding, complete at the end:
+  - after each edit, only those of the code touched: `go test -run 'TestName' ./internal/domain`;
+  - after each step, the domain without its long simulations: `go test -skip 'AYear|AnyTarget' ./internal/domain`;
+  - a rule changed that a long simulation checks: run that one, once, with `GOGC=800` and `-run`.
+- A new long simulation has `AYear` or `AnyTarget` in its name, so that `-skip` leaves it out, and calls `t.Parallel()`.
+- Never remove, lighten or skip a test in the code to save time.
 
 ## After coding
 - Update docs/specs/ to reflect the actual behaviour, together with the code, so both
@@ -24,7 +30,8 @@ Copilot...). CLAUDE.md only imports it.
   - major: the saved world can no longer be read, or a feature is removed (from 1.0 on; before, minor);
   - minor: the player can do or see something new;
   - otherwise leave `VERSION` alone.
-- Run `make check`. Do not hand work back until it passes.
+- Run `make check` whole, once all is done. If it fails, fix, run the failed test alone, then `make check` again.
+  Do not hand work back until it passes.
 - A change on screen: tell me what to look at and how to get there. Tests do not see an ugly game.
 
 ## Git
