@@ -34,7 +34,8 @@ func finished(t *testing.T, w World, most int) (World, []Event, int) {
 func checkWorks(t *testing.T, was, now World) {
 	t.Helper()
 	opened := false // or closed: a zone made changes no way
-	for _, s := range was.Deck.Differs(now.Deck) {
+	changes := was.Deck.Differs(now.Deck)
+	for _, s := range changes {
 		for x := s.X; x < s.X+s.Long; x++ {
 			c := Cell{x, s.Z}
 			before := was.Deck.Under(c)
@@ -55,28 +56,30 @@ func checkWorks(t *testing.T, was, now World) {
 	if opened && len(now.Deck.cutOff()) > 0 {
 		t.Fatalf("tick %d: the floor is in pieces: %+v", now.Tick, now.Deck.cutOff())
 	}
-	for i, one := range now.Deck.Things {
-		if slices.ContainsFunc(now.Deck.Things[:i], func(other Thing) bool { return one.touches(other.At, other.to()) }) {
-			t.Fatalf("tick %d: a thing over another: %+v", now.Tick, now.Deck.Things)
-		}
-		if !slices.ContainsFunc(now.Deck.cells(Occupied), one.has) {
-			t.Fatalf("tick %d: nothing is left of %+v", now.Tick, one)
-		}
+	if len(changes) > 0 || !slices.Equal(was.Deck.Things, now.Deck.Things) {
+		checkThings(t, now)
 	}
-	if slices.ContainsFunc(now.Deck.cells(Occupied), func(c Cell) bool { _, there := now.Deck.thingOn(c); return !there }) {
-		t.Fatalf("tick %d: a cell of no thing: %+v", now.Tick, now.Deck.Things)
-	}
+	checkCubes(t, was, now)
 	sites, stops := map[Cell]bool{}, map[Cell]bool{}
 	for _, p := range now.Crew {
-		if !now.Deck.Under(p.At).Walkable() || stops[p.stop()] {
+		if !now.Deck.Under(p.At).Walkable() || stops[p.stop()] && p.Task != Carries {
 			t.Fatalf("tick %d: %+v is not alone on a floor", now.Tick, p)
 		}
-		stops[p.stop()] = true
+		stops[p.stop()] = stops[p.stop()] || p.Task != Carries // robots may wait for each other before a printer
 		if slices.ContainsFunc(p.Path, func(c Cell) bool { return !now.Deck.Under(c).Walkable() }) {
 			t.Fatalf("tick %d: the way of %+v goes through a wall", now.Tick, p)
 		}
 		if p.Doing() != Walks && p.Room != now.Deck.Under(p.At) {
 			t.Fatalf("tick %d: %+v is on %s", now.Tick, p, now.Deck.Under(p.At))
+		}
+		if p.Task == Carries {
+			if p.Who.Human() || p.Making != "" || p.Site != (Cell{}) && far(p.stop(), p.Site) != 1 || p.Site == (Cell{}) && p.Load == "" {
+				t.Fatalf("tick %d: %+v carries nothing from nowhere", now.Tick, p)
+			}
+			continue
+		}
+		if p.Load != "" || p.Trip != (Trip{}) {
+			t.Fatalf("tick %d: %+v has a cube, and does something else", now.Tick, p)
 		}
 		if p.Task != Works {
 			if p.Making != "" || p.Site != (Cell{}) {
@@ -90,9 +93,26 @@ func checkWorks(t *testing.T, was, now World) {
 		sites[p.Site] = true
 	}
 	for i, p := range now.Crew {
-		if sites[p.stop()] && was.Crew[i].stop() != p.stop() {
+		if sites[p.stop()] && p.Task != Carries && was.Crew[i].stop() != p.stop() {
 			t.Fatalf("tick %d: %+v is sent on the site of someone", now.Tick, p)
 		}
+	}
+}
+
+// checkThings holds what is always true of the things of a deck: each has some cells, and each cell is of one.
+func checkThings(t *testing.T, now World) {
+	t.Helper()
+	cells := now.Deck.cells(Occupied)
+	for i, one := range now.Deck.Things {
+		if slices.ContainsFunc(now.Deck.Things[:i], func(other Thing) bool { return one.touches(other.At, other.to()) }) {
+			t.Fatalf("tick %d: a thing over another: %+v", now.Tick, now.Deck.Things)
+		}
+		if !slices.ContainsFunc(cells, one.has) {
+			t.Fatalf("tick %d: nothing is left of %+v", now.Tick, one)
+		}
+	}
+	if slices.ContainsFunc(cells, func(c Cell) bool { _, there := now.Deck.thingOn(c); return !there }) {
+		t.Fatalf("tick %d: a cell of no thing: %+v", now.Tick, now.Deck.Things)
 	}
 }
 
@@ -321,11 +341,13 @@ func TestAnyTargetIsReached(t *testing.T) {
 	}
 }
 
-// A year with an order each day: nobody is ever in a wall, nor cut off, and needs are seen to.
+// A year with an order each day, and recipes chosen by chance: nobody is ever in a wall, nor cut off, needs are seen to, and
+// only the recipes change the number of cubes, see checkCubes.
 // It is not run beside others: the limits of time of the other packages, measured meanwhile, would be missed.
 func TestAYearOfWorks(t *testing.T) {
 	const days = 365
 	world, _ := NewWorld(1)
+	world.Stock = []int{1_000_000, 1_000_000, 0}
 	draw, did := lot(1), make([]map[Activity]int, len(world.Crew))
 	for i := range did {
 		did[i] = map[Activity]int{}
@@ -333,7 +355,11 @@ func TestAYearOfWorks(t *testing.T) {
 	for day := range days {
 		world, _ = orderWorks(world, anyTarget(t, world, draw))
 		for range TicksPerDay - 1 {
-			next, _ := Step(world, Input{})
+			in := Input{}
+			if len(world.Printers) > 0 && draw(100) == 0 {
+				in = sets([]RecipeKind{SteelRecipe, SteelRecipe, ""}[draw(3)], world.Printers[draw(len(world.Printers))].At)
+			}
+			next, _ := Step(world, in)
 			checkWorks(t, world, next)
 			world = next
 			for i, p := range world.Crew {
@@ -349,6 +375,10 @@ func TestAYearOfWorks(t *testing.T) {
 		if did[i][Works] == 0 || p.Who.Human() && (meals < 2.5 || sleeps < 0.8) {
 			t.Errorf("%+v: %.2f meals and %.2f sleeps a day, %d ticks at work", p.Who, meals, sleeps, did[i][Works])
 		}
+	}
+	t.Logf("%d cubes of steel", world.Stock[2])
+	if world.Stock[2] < 1000 {
+		t.Error("the printers did nothing")
 	}
 }
 
@@ -748,4 +778,32 @@ func BenchmarkWalls(b *testing.B) {
 		world, _ = Step(world, Input{})
 	}
 	b.ReportMetric(float64(b.N)/float64(turns+1), "ticks/works")
+}
+
+// What is inside a thing or a thick wall to be made goes first: with the cells around made, nobody could get to it.
+func TestNothingIsLeftInside(t *testing.T) {
+	first := FirstDeck()
+	walled := sketched(t, first, draws(Wall, Cell{31, 22}, Cell{32, 22}), draws(Wall, Cell{31, 23}, Cell{32, 23}))
+	reserve := sketched(t, first, puts(Thing{Reserve, Cell{30, 21}, NoWay})...)
+	block := first
+	for z := 21; z <= 25; z++ {
+		block = sketched(t, block, draws(Wall, Cell{29, z}, Cell{34, z}))
+	}
+	for name, c := range map[string]struct{ from, to Deck }{
+		"a wall in a reserve": {walled, reserve}, "a reserve in a wall": {reserve, block},
+	} {
+		for seed := range uint64(30) {
+			world, _ := NewWorld(seed)
+			world.Deck, world.Target = c.from, c.from
+			for i := range world.Crew {
+				world.Crew[i].At, world.Crew[i].Path = Cell{40 + i%10, 32 + i/10}, nil
+				world.Crew[i].Room, world.Crew[i].Left = Infirmary, 1
+			}
+			world, _ = orderWorks(world, c.to)
+			if !world.Target.same(c.to) {
+				t.Fatalf("%s: refused", name)
+			}
+			finished(t, world, 3000)
+		}
+	}
 }

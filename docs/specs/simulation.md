@@ -20,9 +20,8 @@
   are undone if the new one wants it.
 - The order holds the marks on the floor too, all of them, and the last one wins for them as well. Nobody paints them: they are there at once, or as soon as their floor is. An order that only changes marks starts no works, and does not tell their end.
 - An order whose target or marks cannot be for this deck is refused at once. One that is refused by the rules of `deck.md`, or that changes neither the target nor the marks, changes nothing and leaves no event.
-- Nothing limits the works: neither resources, nor a number of cells. A zone of 100 cells takes a little more than a minute of real time, and the same one with walls and a door around, two.
+- Nothing limits the works: neither the stock (`production.md`), nor a number of cells. A zone of 100 cells takes a little more than a minute of real time, and the same one with walls and a door around, two.
 - The order is an event, with the player, the target, the number of cells by which it differs from the one before, the marks, and how many were painted and rubbed out. So is the end of the works, at the tick when the deck becomes the target.
-- The ark has a stock of cubes, which nothing uses yet: 32 of iron ore and 32 of coal, in a new world as in one saved before.
 - What is taken away can be made again, and nobody can be hurt: the works do not ask the Vigil.
 
 ## Voyage

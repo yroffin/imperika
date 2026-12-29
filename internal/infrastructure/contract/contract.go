@@ -17,21 +17,23 @@ var sent = []any{application.Me{}, application.Welcome{}, application.News{}, ap
 
 // values gives the possible values of the types made of a few words.
 var values = map[reflect.Type][]string{
-	reflect.TypeFor[domain.Place]():     words(domain.Places),
-	reflect.TypeFor[domain.Paint]():     words(domain.Paints),
-	reflect.TypeFor[domain.ThingKind](): words(domain.ThingKinds),
-	reflect.TypeFor[domain.Way]():       words(domain.Ways),
-	reflect.TypeFor[domain.EventKind](): words(domain.EventKinds),
-	reflect.TypeFor[domain.Cause]():     words(domain.Causes),
-	reflect.TypeFor[domain.Activity]():  words(domain.Activities),
-	reflect.TypeFor[domain.System]():    words(domain.Systems),
-	reflect.TypeFor[domain.Planet]():    words(domain.Planets),
-	reflect.TypeFor[domain.Speed]():     words(domain.Speeds),
-	reflect.TypeFor[domain.Throttle]():  words(domain.Throttles),
-	reflect.TypeFor[domain.Leaving]():   words(domain.Leavings),
-	reflect.TypeFor[domain.Jumping]():   words(domain.Jumpings),
-	reflect.TypeFor[domain.Refused]():   words(domain.Reasons),
-	reflect.TypeFor[domain.OrderKind](): words(slices.Concat(domain.AdminOrders, domain.PlayerOrders)),
+	reflect.TypeFor[domain.Place]():      words(domain.Places),
+	reflect.TypeFor[domain.Paint]():      words(domain.Paints),
+	reflect.TypeFor[domain.ThingKind]():  words(domain.ThingKinds),
+	reflect.TypeFor[domain.Way]():        words(domain.Ways),
+	reflect.TypeFor[domain.EventKind]():  words(domain.EventKinds),
+	reflect.TypeFor[domain.Cause]():      words(domain.Causes),
+	reflect.TypeFor[domain.Activity]():   words(domain.Activities),
+	reflect.TypeFor[domain.System]():     words(domain.Systems),
+	reflect.TypeFor[domain.Planet]():     words(domain.Planets),
+	reflect.TypeFor[domain.Speed]():      words(domain.Speeds),
+	reflect.TypeFor[domain.Throttle]():   words(domain.Throttles),
+	reflect.TypeFor[domain.Leaving]():    words(domain.Leavings),
+	reflect.TypeFor[domain.Jumping]():    words(domain.Jumpings),
+	reflect.TypeFor[domain.Refused]():    words(domain.Reasons),
+	reflect.TypeFor[domain.RecipeKind](): words(domain.RecipeKinds),
+	reflect.TypeFor[domain.Material]():   words(domain.Materials),
+	reflect.TypeFor[domain.OrderKind]():  words(slices.Concat(domain.AdminOrders, domain.PlayerOrders)),
 }
 
 func words[T ~string](all []T) []string {

@@ -108,6 +108,17 @@ it('tells the works', () => {
   expect((['hull', 'common', 'brig'] as const).map(t.crew.place)).toEqual(['Coque', 'Salle commune', 'Prison'])
   expect(t.admin.told({ ...event, kind: 'room_chosen', choice: { who: { name: 'Anouk', robot: 0 }, room: 'common' } })).toBe('Anouk choisit la salle commune')
 })
+it('tells the printers, and who carries', () => {
+  const event = { choice: null, who: null, planet: null, system: null, speed: null, cells: null, recipe: 'steel' } as const
+  expect((['recipe_set', 'recipe_dropped', 'printer_began', 'printer_stopped'] as const).map((kind) => t.admin.told({ ...event, kind }))).toEqual([
+    'Recette choisie : acier', 'Recette retirée : acier', 'Une imprimante se met en route : acier', 'Une imprimante s’est arrêtée',
+  ])
+  expect(t.admin.told({ ...event, recipe: null, kind: 'carrying_taken', who: { name: '', robot: 7 } })).toBe('Robot 7 va transporter')
+  expect(t.admin.cause({ why: 'lack', by: '', material: 'coal' })).toBe('il manque du charbon')
+  expect(t.admin.cause({ why: 'full', by: '', material: null })).toBe('la sortie est pleine')
+  expect(t.admin.cause({ why: 'printing', by: '' })).toBe('l’impression')
+  expect(t.crew.activity('carries')).toBe('Transporte')
+})
 it('tells the tools, and why a plan is refused', () => {
   expect((['dormitory', 'greenhouse', 'infirmary', 'engines', 'common', 'brig', 'corridor'] as const).map(t.builder.tool)).toEqual(['Dortoir', 'Serre', 'Infirmerie', 'Moteurs', 'Salle commune', 'Prison', 'Effacer'])
   expect([146.25, 0.75, 0].map((size) => t.builder.area('brig', size))).toEqual(['146 m²', 'moins de 1 m²', '0 m²'])
@@ -116,14 +127,17 @@ it('tells the tools, and why a plan is refused', () => {
   const small: SeenRefusal = { why: 'too_small', room: 'dormitory', least: 9, strips: [] }
   expect(t.builder.refused(small, areas)).toBe('Trop petit : le dortoir a 6 m², il en faut 9.')
   expect(t.builder.refused({ ...small, room: 'engines' }, areas)).toBe('Trop petit : les moteurs ont 8 m², il en faut 9.')
+  // Five cells before a printer do not count: 41 cells, 10.25 square metres.
+  expect(t.builder.refused({ ...small, room: 'engines', least: 10.25 }, [{ place: 'engines', squareMetres: 10 }])).toBe('Trop petit : les moteurs ont 10 m², il en faut 11.')
   expect(t.builder.refused({ why: 'cut_off', room: null, least: 0, strips: [] }, areas)).toBe('On ne peut pas aller partout : il manque une porte ou un passage.')
   expect(t.builder.refused({ why: 'no_door', room: null, least: 0, strips: [] }, areas)).toBe('Une porte se pose sur 2 m de mur droit, ou dans une ouverture de 2 m au plus, avec du sol des deux côtés.')
   const why = (why: SeenRefusal['why']) => t.builder.refused({ why, room: null, least: 0, strips: [] }, areas)
-  expect((['no_room', 'too_many_things', 'no_access', 'no_reserve'] as const).map(why)).toEqual([
+  expect((['no_room', 'too_many_things', 'no_access', 'no_reserve', 'cubes_waiting'] as const).map(why)).toEqual([
     'Un équipement se pose sur 2 × 2 m de sol libre.',
     'Il y a déjà 32 équipements : effacez-en d’abord.',
     'Il faut du sol devant les entrées et la sortie d’une imprimante, et à côté d’une réserve.',
     'Une imprimante a besoin d’une réserve à bord.',
+    'Des cubes attendent une réserve : laissez les travaux en finir une d’abord.',
   ])
   expect((['wall', 'door'] as const).map(t.builder.tool)).toEqual(['Mur', 'Porte'])
   expect(t.builder.full(100)).toBe('100 traits au plus : lancez les travaux, ou annulez-en.')

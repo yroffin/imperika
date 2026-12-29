@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // distances measures every way to a cell slowly, by repeating until nothing gets shorter.
 func distances(d Deck, to Cell) map[Cell]int {
@@ -67,5 +70,63 @@ func BenchmarkPath(b *testing.B) {
 	deck := FirstDeck()
 	for b.Loop() {
 		deck.Path(Cell{12, 4}, Cell{67, 40})
+	}
+}
+
+// The nearest is the one with the shortest path, the first given of two as near.
+func TestTheNearestHasTheShortestPath(t *testing.T) {
+	draw, d := lot(5), FirstDeck()
+	floor := d.cells(Corridor)
+	for _, room := range Rooms {
+		floor = append(floor, d.cells(room)...)
+	}
+	shared := d.ground()
+	for try := range 500 {
+		from, want, least := floor[draw(len(floor))], -1, 0
+		cells := []Cell{{39, 10}} // in a wall
+		for range draw(6) {
+			cells = append(cells, floor[draw(len(floor))])
+		}
+		for i, c := range cells {
+			steps := len(d.Path(from, c))
+			if (steps > 0 || c == from) && (want < 0 || steps < least) {
+				want, least = i, steps
+			}
+		}
+		if got := shared.nearest(from, cells); got != want {
+			t.Fatalf("try %d: from %+v, %d and not %d of %+v", try, from, got, want, cells)
+		}
+	}
+}
+
+// What a tick keeps of the floor is as new after each search, and after each cell changed.
+func TestTheGroundStaysAsNew(t *testing.T) {
+	draw, d := lot(6), FirstDeck()
+	floor := d.cells(Corridor)
+	for _, room := range Rooms {
+		floor = append(floor, d.cells(room)...)
+	}
+	some := func() Cell { return floor[draw(len(floor))] }
+	kept, found := d.ground(), 0
+	for try := range 1000 {
+		as := []Place{Wall, Corridor, Occupied}[draw(3)]
+		changed := some()
+		d = d.with(changed, as)
+		kept.set(changed, as.Walkable())
+		from, to, taken := some(), some(), []Cell{some(), some(), some()}
+		way := kept.path(from, to, taken)
+		if want := d.Path(from, to, taken...); !slices.Equal(way, want) {
+			t.Fatalf("try %d: from %+v to %+v: %v and not %v", try, from, to, way, want)
+		}
+		if len(way) > 0 {
+			found++
+		}
+		kept.nearest(from, taken)
+		if fresh := d.ground(); !slices.Equal(kept.next, fresh.next) || !slices.Equal(kept.bits, fresh.bits) {
+			t.Fatalf("try %d: it is another floor", try)
+		}
+	}
+	if found < 500 {
+		t.Errorf("only %d ways", found)
 	}
 }

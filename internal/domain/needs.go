@@ -42,10 +42,12 @@ const (
 	Eats   Activity = "eats"
 	Sleeps Activity = "sleeps"
 	Works  Activity = "works"
+	// Carries is for robots only.
+	Carries Activity = "carries"
 )
 
 // Activities lists them all.
-var Activities = []Activity{Stays, Walks, Eats, Sleeps, Works}
+var Activities = []Activity{Stays, Walks, Eats, Sleeps, Works, Carries}
 
 // Needs is what a human lacks, or not. A robot has none.
 type Needs struct {
@@ -127,7 +129,7 @@ func (t *turn) humans(room Place, but *Person) (count int) {
 	return count
 }
 
-// finish ends a meal, a sleep or a work.
+// finish ends a meal, a sleep, a work or a trip.
 func (t *turn) finish(p *Person) {
 	switch p.Task {
 	case Eats:
@@ -136,6 +138,8 @@ func (t *turn) finish(p *Person) {
 		p.Needs.Fatigue = 0
 	case Works:
 		p.Site, p.Making = Cell{}, ""
+	case Carries:
+		p.Site, p.Trip = Cell{}, Trip{}
 	default:
 		return
 	}
@@ -161,7 +165,7 @@ func (t *turn) seeTo(p *Person) bool {
 		if t.differs(p.At) && !t.hasFree(here, true) || !slices.Contains(Rooms, here) {
 			return false // nobody waits for company where they cannot stay
 		}
-		if !t.differs(p.At) {
+		if !t.differs(p.At) && !t.before(p.At) {
 			p.Left = t.stay()
 			return true
 		}

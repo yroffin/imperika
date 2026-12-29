@@ -9,8 +9,8 @@ export function join(known: readonly Told[], more: readonly Told[]): Told[] {
   return [...bySeq.values()].sort((a, b) => b.seq - a.seq)
 }
 
-/** The choices of someone, of a room or of a work: so many that they hide the rest (ADR 0014). */
-const CHOICES: readonly EventKind[] = ['room_chosen', 'work_taken']
+/** The choices of someone, of a room, of a work or of a cube: so many that they hide the rest (ADR 0014). */
+const CHOICES: readonly EventKind[] = ['room_chosen', 'work_taken', 'carrying_taken']
 
 /** What the journal shows: the choices only when asked for. */
 export const shown = (events: readonly Told[], choices: boolean) => events.filter(({ kind }) => choices || !CHOICES.includes(kind))

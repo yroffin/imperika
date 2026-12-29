@@ -5,36 +5,41 @@ type EventKind string
 
 // Kinds of events. A new rule adds its own here, and its sentence in web/src/i18n.ts.
 const (
-	WorldBorn     EventKind = "world_born"
-	DayBegan      EventKind = "day_began"
-	PlayerArrived EventKind = "player_arrived"
-	PlayerLeft    EventKind = "player_left"
-	VigilWent     EventKind = "vigil_went"
-	VigilCame     EventKind = "vigil_came"
-	VigilLifted   EventKind = "vigil_lifted"
-	VigilRestored EventKind = "vigil_restored"
-	RoomChosen    EventKind = "room_chosen"
-	MoraleLow     EventKind = "morale_low"
-	MoraleBack    EventKind = "morale_back"
-	ArkLeft       EventKind = "ark_left"
-	ArkArrived    EventKind = "ark_arrived"
-	CourseChosen  EventKind = "course_chosen"
-	CourseDropped EventKind = "course_dropped"
-	SpeedSet      EventKind = "speed_set"
-	JumpPrepared  EventKind = "jump_prepared"
-	JumpCalledOff EventKind = "jump_called_off"
-	JumpBegan     EventKind = "jump_began"
-	JumpEnded     EventKind = "jump_ended"
-	WorksOrdered  EventKind = "works_ordered"
-	WorksDone     EventKind = "works_done"
-	WorkTaken     EventKind = "work_taken"
+	WorldBorn      EventKind = "world_born"
+	DayBegan       EventKind = "day_began"
+	PlayerArrived  EventKind = "player_arrived"
+	PlayerLeft     EventKind = "player_left"
+	VigilWent      EventKind = "vigil_went"
+	VigilCame      EventKind = "vigil_came"
+	VigilLifted    EventKind = "vigil_lifted"
+	VigilRestored  EventKind = "vigil_restored"
+	RoomChosen     EventKind = "room_chosen"
+	MoraleLow      EventKind = "morale_low"
+	MoraleBack     EventKind = "morale_back"
+	ArkLeft        EventKind = "ark_left"
+	ArkArrived     EventKind = "ark_arrived"
+	CourseChosen   EventKind = "course_chosen"
+	CourseDropped  EventKind = "course_dropped"
+	SpeedSet       EventKind = "speed_set"
+	JumpPrepared   EventKind = "jump_prepared"
+	JumpCalledOff  EventKind = "jump_called_off"
+	JumpBegan      EventKind = "jump_began"
+	JumpEnded      EventKind = "jump_ended"
+	WorksOrdered   EventKind = "works_ordered"
+	WorksDone      EventKind = "works_done"
+	WorkTaken      EventKind = "work_taken"
+	RecipeSet      EventKind = "recipe_set"
+	RecipeDropped  EventKind = "recipe_dropped"
+	PrinterBegan   EventKind = "printer_began"
+	PrinterStopped EventKind = "printer_stopped"
+	CarryingTaken  EventKind = "carrying_taken"
 )
 
 // EventKinds lists them all.
-var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken}
+var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken, RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CarryingTaken}
 
 // Choice tells whether it is someone who chose what to do: so frequent that it has its own share of the journal (ADR 0014).
-func (k EventKind) Choice() bool { return k == RoomChosen || k == WorkTaken }
+func (k EventKind) Choice() bool { return k == RoomChosen || k == WorkTaken || k == CarryingTaken }
 
 // Cause tells why something happened: what makes a behaviour understandable afterwards (ADR 0012).
 type Cause string
@@ -51,11 +56,14 @@ const (
 	ByMorale     Cause = "morale" // a low morale looks for company
 	ByLoneliness Cause = "loneliness"
 	ByCompany    Cause = "company"
-	ByWorks      Cause = "works" // the deck is not its target
+	ByWorks      Cause = "works"    // the deck is not its target
+	ByPrinting   Cause = "printing" // cubes are to be carried, or a printer needs the place
+	ByLack       Cause = "lack"     // see Event.Material
+	ByFull       Cause = "full"     // the output of a printer
 )
 
 // Causes lists them all.
-var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByPlayer, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany, ByWorks}
+var Causes = []Cause{ByTime, ByPresence, ByAbsence, ByOrder, ByPlayer, ByHunger, ByFatigue, ByMorale, ByLoneliness, ByCompany, ByWorks, ByPrinting, ByLack, ByFull}
 
 // Event is one line of the journal. It is never changed.
 type Event struct {
@@ -66,7 +74,7 @@ type Event struct {
 	Why  Cause     `json:"why"`
 	// By is the admin who intervened or the player who decided, empty when the world did it alone.
 	By string `json:"by"`
-	// Who chose, goes to work, or whose morale it is. Which room: for RoomChosen only.
+	// Who chose, goes to work or to carry, or whose morale it is. Which room: for RoomChosen only.
 	Who  Who   `json:"who"`
 	Room Place `json:"room"`
 	// Planet is the one left, reached, chosen or no longer chosen.
@@ -82,4 +90,9 @@ type Event struct {
 	Marks  []Mark `json:"marks"`
 	Added  int    `json:"added"`
 	Rubbed int    `json:"rubbed"`
+	// At is the corner of a printer, and Recipe the one chosen, dropped or that it follows. For the events about one.
+	At     Cell       `json:"at"`
+	Recipe RecipeKind `json:"recipe"`
+	// Material is what a printer lacks, for ByLack only.
+	Material Material `json:"material"`
 }

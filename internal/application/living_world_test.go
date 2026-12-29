@@ -743,3 +743,22 @@ func gestures(strokes []domain.Stroke) []domain.Gesture {
 	}
 	return out
 }
+
+// The journal says which recipe, what a printer lacks, and who goes to carry.
+func TestWhatIsToldOfThePrinters(t *testing.T) {
+	who := domain.Who{Robot: 7}
+	told := tell([]domain.Event{
+		{Kind: domain.RecipeSet, Recipe: domain.SteelRecipe},
+		{Kind: domain.PrinterStopped, Why: domain.ByLack, Recipe: domain.SteelRecipe, Material: domain.Coal},
+		{Kind: domain.PrinterStopped, Why: domain.ByFull, Recipe: domain.SteelRecipe},
+		{Kind: domain.CarryingTaken, Who: who},
+	})
+	for i, e := range told[:3] {
+		if e.Recipe == nil || *e.Recipe != domain.SteelRecipe || (e.Material != nil) != (i == 1) || e.Who != nil {
+			t.Errorf("%d: %+v", i, e)
+		}
+	}
+	if *told[1].Material != domain.Coal || told[3].Recipe != nil || told[3].Who == nil || *told[3].Who != who {
+		t.Errorf("got %+v", told)
+	}
+}

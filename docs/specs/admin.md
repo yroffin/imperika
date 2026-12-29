@@ -7,15 +7,15 @@ The page `/admin`, for the emails of `ADMIN_EMAILS` only. Someone else gets the 
 - **Aboard**: everyone, with their name or number, what they do, where they are, since when they do it, and
   the hunger, fatigue and morale of the humans. It follows each tick.
 - **Journal**: when, what, why, the last event first. New ones come by themselves. A button reads older ones, 200
-  at a time. After a cut, the events missed come back. Who chooses a room and who goes to work are hidden, unless a box is ticked.
+  at a time. After a cut, the events missed come back. Who chooses a room, who goes to work and who goes to carry are hidden, unless a box is ticked.
 - The last 100 000 of those choices are kept, about three days, and the last 100 000 of all the other events.
 - An event about a planet names its system too.
-- An event has a cause: it was due, a player is there, no player watches, hunger, fatigue, a low morale, loneliness or company, the works, a
-  player who set the course or the speed, prepared or called off a jump, or ordered works, or an intervention. The last two come with an address. Those of an intervention stand out.
+- An event has a cause: it was due, a player is there, no player watches, hunger, fatigue, a low morale, loneliness or company, the works, the printers, what one lacks or its output that is full, a
+  player who set the course or the speed, prepared or called off a jump, ordered works or chose a recipe, or an intervention. The last two come with an address. Those of an intervention stand out.
 - Events today: the world wakes, a day begins, a player comes or leaves, the Vigil goes, comes, is lifted or restored,
   someone chooses a room, loses their morale or has it back, the ark leaves a planet or arrives at one, a
   player chooses the next planet, takes it back, or changes the speed, a jump is prepared, called off, begins or ends,
-  works are ordered, with the number of cells they change and of marks painted and rubbed out, or done, someone goes to work.
+  works are ordered, with the number of cells they change and of marks painted and rubbed out, or done, someone goes to work or to carry, a recipe is chosen or taken away, a printer begins or stops.
 - **Intervene**: lift or restore the Vigil. An order is obeyed at the next tick. One that changes nothing leaves
   no event.
 - **Sandbox**: lives a copy of the world for 1 to 365 days, with nobody watching, and tells the time it took, the

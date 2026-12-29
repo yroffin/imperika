@@ -543,6 +543,38 @@ func TestAWorldWithoutThingsHasAStock(t *testing.T) {
 	}
 }
 
+// Stopped while a printer works, all is found again: the cubes, who carries them, and what the journal says of it.
+func TestAWorldWithAPrinterIsFoundAgain(t *testing.T) {
+	store := Store{App: newApp(t)}
+	world, _ := domain.NewWorld(3)
+	at := domain.Cell{X: 30, Z: 21}
+	workshop, _, _, err := world.Deck.Sketch(nil, []domain.Gesture{{Thing: &domain.Thing{Kind: domain.Reserve, At: domain.Cell{X: 14, Z: 21}}},
+		{Thing: &domain.Thing{Kind: domain.Printer, At: at, Way: domain.Bow}}})
+	must(t, err)
+	world.Deck, world.Target = workshop, workshop
+	world, _ = domain.Step(world, domain.Input{})
+	world, told := domain.Step(world, domain.Input{Orders: []domain.Order{{Kind: domain.SetRecipe, By: "p@example.com", At: at, Recipe: domain.SteelRecipe}}})
+	carried := func(p domain.Person) bool { return p.Load != "" }
+	for world.Tick < 5000 && (len(world.Printers) == 0 || world.Printers[0].Making == "" || !slices.ContainsFunc(world.Crew, carried)) {
+		var more []domain.Event
+		world, more = domain.Step(world, domain.Input{})
+		told = append(told, more...)
+	}
+	must(t, store.Save(ctx, domain.Saved{World: world, At: time.Now()}, told))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if !slices.ContainsFunc(world.Crew, carried) || !reflect.DeepEqual(again.World, world) {
+		t.Errorf("saved again, it differs: %+v", again.World.Printers)
+	}
+	stopped := domain.Event{Seq: told[len(told)-1].Seq + 1, Tick: world.Tick, Kind: domain.PrinterStopped, Why: domain.ByLack, At: at, Recipe: domain.SteelRecipe, Material: domain.Coal}
+	must(t, store.Save(ctx, again, []domain.Event{stopped}))
+	events, err := store.Events(ctx, math.MaxInt64, 1000, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(append(told, stopped))) || !slices.ContainsFunc(told, func(e domain.Event) bool { return e.Kind == domain.PrinterBegan }) {
+		t.Errorf("got %+v", events)
+	}
+}
+
 // The floor of the old plan, in tiles, is still floor in the same room, but for the doors: nobody can wake up in a wall.
 func TestTheOldFloorIsStillFloor(t *testing.T) {
 	var old struct {

@@ -77,7 +77,16 @@ func (t *turn) lasts(p *Person) int {
 
 // useful tells whether the work of someone still is: the target may have changed since they took it.
 func (t *turn) useful(p *Person) bool {
-	return t.differs(p.Site) && t.next(p.Site) == p.Making && (p.Making != Occupied || t.cleared(p.Site))
+	return t.differs(p.Site) && t.next(p.Site) == p.Making && (p.Making != Occupied || t.cleared(p.Site)) && t.removable(p)
+}
+
+// removable tells whether what someone takes away may still go: it always may, but for a thing.
+func (t *turn) removable(p *Person) bool {
+	if p.Making != "" || t.Deck.Under(p.Site) != Occupied {
+		return true
+	}
+	thing, _ := t.Deck.thingOn(p.Site)
+	return t.mayGo(thing, p)
 }
 
 // change ends the work of someone. The floor never changes under anybody: it is false while there is someone. Those whose
@@ -95,13 +104,17 @@ func (t *turn) change(p *Person) bool {
 		thing, stood = t.Target.thingOn(p.Site)
 	}
 	t.Deck = t.Deck.with(p.Site, as)
+	t.paths().set(p.Site, as.Walkable())
 	if stood {
 		t.Deck = t.Deck.noted(thing)
+		if as != Occupied && thing.Kind == Printer {
+			t.Printers = slices.DeleteFunc(slices.Clone(t.Printers), func(other PrinterAt) bool { return other.At == thing.At })
+		}
 	}
 	if !as.Walkable() {
 		for i := range t.Crew {
 			if other := &t.Crew[i]; slices.Contains(other.Path, p.Site) {
-				other.Path = t.Deck.Path(other.At, other.stop())
+				other.Path = t.paths().path(other.At, other.stop(), nil)
 			}
 		}
 	}
@@ -145,8 +158,13 @@ func (t *turn) takeWork(p *Person) bool {
 				continue
 			}
 			making := t.next(cell)
-			if making == Occupied && !t.cleared(cell) {
+			if making == Occupied && !t.cleared(cell) || !making.Walkable() && !t.mayClose(cell, closed) {
 				continue
+			}
+			if t.Deck.Under(cell) == Occupied {
+				if thing, _ := t.Deck.thingOn(cell); !t.mayGo(thing, p) {
+					continue
+				}
 			}
 			if !making.Walkable() && !t.Deck.joined(cell, closed) {
 				if cuts == nil {
@@ -176,5 +194,5 @@ func (t *turn) start(p *Person, at, site Cell) {
 		t.settle(p)
 		return
 	}
-	p.Room, p.Path, p.Left = "", t.Deck.Path(p.At, at), 0
+	p.Room, p.Path, p.Left = "", t.paths().path(p.At, at, nil), 0
 }

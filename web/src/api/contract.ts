@@ -190,7 +190,7 @@ export interface Who {
   readonly robot: number
 }
 
-export type Activity = 'stays' | 'walks' | 'eats' | 'sleeps' | 'works'
+export type Activity = 'stays' | 'walks' | 'eats' | 'sleeps' | 'works' | 'carries'
 
 export type Place = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines' | 'hull' | 'common' | 'brig' | 'thing'
 
@@ -224,14 +224,18 @@ export interface Welcome {
   readonly crew: readonly SeenPerson[]
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken'
 
-export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company' | 'works'
+export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company' | 'works' | 'printing' | 'lack' | 'full'
 
 export interface Choice {
   readonly who: Who
   readonly room: Place
 }
+
+export type RecipeKind = 'steel'
+
+export type Material = 'iron_ore' | 'coal' | 'steel'
 
 export interface Told {
   readonly seq: number
@@ -247,6 +251,8 @@ export interface Told {
   readonly cells: number | null
   readonly added: number | null
   readonly rubbed: number | null
+  readonly recipe: RecipeKind | null
+  readonly material: Material | null
 }
 
 export interface Strip {
@@ -323,7 +329,7 @@ export interface Area {
   readonly squareMetres: number
 }
 
-export type Refused = 'cut_off' | 'too_small' | 'no_door' | 'no_floor' | 'too_many_marks' | 'no_room' | 'too_many_things' | 'no_access' | 'no_reserve'
+export type Refused = 'cut_off' | 'too_small' | 'no_door' | 'no_floor' | 'too_many_marks' | 'no_room' | 'too_many_things' | 'no_access' | 'no_reserve' | 'cubes_waiting'
 
 export interface SeenRefusal {
   readonly why: Refused

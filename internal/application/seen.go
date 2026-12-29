@@ -284,7 +284,7 @@ type Told struct {
 	By   string           `json:"by"`
 	// Choice is null for what is not one.
 	Choice *Choice `json:"choice"`
-	// Who is whose morale changed, or who goes to work. Null for the rest.
+	// Who is whose morale changed, or who goes to work or to carry. Null for the rest.
 	Who *domain.Who `json:"who"`
 	// Planet is the one left, reached, chosen or no longer chosen, null for the rest.
 	Planet *domain.Planet `json:"planet"`
@@ -297,6 +297,9 @@ type Told struct {
 	// Added and Rubbed are how many marks came and went with them, null for the rest.
 	Added  *int `json:"added"`
 	Rubbed *int `json:"rubbed"`
+	// Recipe is the one of a printer, and Material what it lacks. Null for the rest.
+	Recipe   *domain.RecipeKind `json:"recipe"`
+	Material *domain.Material   `json:"material"`
 }
 
 // Choice is the room someone goes to.
@@ -312,7 +315,7 @@ func tell(events []domain.Event) []Told {
 		switch e.Kind {
 		case domain.RoomChosen:
 			out[i].Choice = &Choice{Who: e.Who, Room: e.Room}
-		case domain.MoraleLow, domain.MoraleBack, domain.WorkTaken:
+		case domain.MoraleLow, domain.MoraleBack, domain.WorkTaken, domain.CarryingTaken:
 			out[i].Who = &e.Who
 		case domain.ArkLeft, domain.ArkArrived, domain.CourseChosen, domain.CourseDropped, domain.JumpBegan, domain.JumpEnded:
 			out[i].Planet, out[i].System = &e.Planet, &e.System
@@ -320,6 +323,11 @@ func tell(events []domain.Event) []Told {
 			out[i].System = &e.System
 		case domain.SpeedSet:
 			out[i].Speed = &e.Speed
+		case domain.RecipeSet, domain.RecipeDropped, domain.PrinterBegan, domain.PrinterStopped:
+			out[i].Recipe = &e.Recipe
+			if e.Material != "" {
+				out[i].Material = &e.Material
+			}
 		case domain.WorksOrdered:
 			out[i].Cells, out[i].Added, out[i].Rubbed = &e.Cells, &e.Added, &e.Rubbed
 		}

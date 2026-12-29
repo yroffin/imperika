@@ -19,6 +19,8 @@ type World struct {
 	Marks []Mark `json:"marks"`
 	// Stock is the cubes kept, a number for each of Materials: whatever goes in a reserve can be taken from another. Never write in it.
 	Stock []int `json:"stock"`
+	// Printers are those that can be used, with what they hold. Never write in it.
+	Printers []PrinterAt `json:"printers"`
 	// Crew is everyone aboard, always in the same order.
 	Crew []Person `json:"crew"`
 	// System is the one the ark is in: the planets below are its own.
@@ -55,6 +57,9 @@ type Order struct {
 	// Target is the plan wanted and Marks what is painted on it, both whole, for OrderWorks.
 	Target Deck
 	Marks  []Mark
+	// At is the corner of the printer, and Recipe the one wanted, empty for none. For SetRecipe.
+	At     Cell
+	Recipe RecipeKind
 }
 
 // OrderKind names what is asked.
@@ -71,6 +76,7 @@ const (
 	LeaveNow     OrderKind = "leave_now"
 	SetSpeed     OrderKind = "set_speed"
 	OrderWorks   OrderKind = "order_works"
+	SetRecipe    OrderKind = "set_recipe"
 )
 
 // Who may ask for what: nobody asks for the orders of the others.
@@ -106,6 +112,7 @@ func Step(w World, in Input) (World, []Event) {
 	}
 	t.watch(in.Watched)
 	t.sail()
+	t.print()
 	t.live()
 	return t.World, t.events
 }
@@ -114,6 +121,10 @@ func Step(w World, in Input) (World, []Event) {
 type turn struct {
 	World
 	events []Event
+	// fronts are the cells before the printers: nobody stays there, and nothing closes them.
+	fronts []Cell
+	// ground is the floor of the deck as it is now, see paths: what changes the deck changes it too.
+	ground *ground
 }
 
 func (t *turn) tell(kind EventKind, why Cause, by string) {
@@ -154,6 +165,8 @@ func (t *turn) obey(order Order) {
 		t.callOffJump(order)
 	case OrderWorks:
 		t.order(order)
+	case SetRecipe:
+		t.setRecipe(order)
 	default:
 		panic(fmt.Sprintf("domain: unknown order %q", order.Kind)) // refused before, see AdminOrders and PlayerOrders
 	}

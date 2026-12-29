@@ -4,8 +4,8 @@
 - A new world has them from the start, each in a room, on a different cell, in the middle of a stay. A world saved
   before they existed gets them the same way when the server starts, then lives what it missed.
 - They stay 30 to 120 minutes in a room, then choose another one by chance, never the same: dormitory, greenhouse,
-  infirmary, engines or common room, among those of the deck that have a free cell. Nobody chooses the brig, and the corridor is not a room. This is a free stay: but for the works, robots know nothing else.
-- They walk to a cell of that room drawn by chance, where nobody stops, is going to stop, nor works. The way is the shortest
+  infirmary, engines or common room, among those of the deck that have a free cell. Nobody chooses the brig, and the corridor is not a room. This is a free stay: but for the works and the cubes to carry (`production.md`), robots know nothing else.
+- They walk to a cell of that room drawn by chance, where nobody stops, is going to stop, nor works, never before a printer. The way is the shortest
   one, from cell to cell, never diagonal, never through a wall. It is computed when they choose, and again when it is
   blocked.
 - Every page receives everyone aboard, and where each one was after each step of the last tick.
@@ -15,20 +15,22 @@
   next step. Nobody has priority.
 - After 5 ticks without a step, they go through who is in the way, until they part. It is rare: a few walks in 100 000.
   Two people already on the same cell part in the same way.
-- Choosing a room is an event, with who, which room and why: it was due, hunger, fatigue, a low morale or the works. Walking, waiting and arriving are not.
+- Choosing a room is an event, with who, which room and why: it was due, hunger, fatigue, a low morale, the works or a printer that needs the place. Walking, waiting and arriving are not.
 - When no other room can be reached, they stay a while more, without event.
 
 ## Works
 
 Humans and robots bring the deck to its target, cell by cell (`simulation.md` tells how it is ordered).
 
-- At the end of a free stay or of a work, they see to their needs, then look for the company a low morale lacks, then take a work, and choose a room only when there is none for them. An order interrupts nobody
+- At the end of a free stay or of a work, they see to their needs, then look for the company a low morale lacks, then, for a robot, for a cube to carry, then take a work, and choose a room only when there is none for them. An order interrupts nobody
   by itself.
 - A work is one cell that differs from the target. What is there is taken away first, down to the corridor: in 2 minutes for a zone, 15 for a wall, a door or a cell of a thing. Then what is wanted is made: in 4 minutes for a zone, 30 for a wall, a door or a cell of a thing. They are two works, and nothing is ever made over something else: a wall that becomes a door is bare floor in between.
 - They take the nearest one, by the steps to walk, where nobody else stands, is going to stop nor works. They stand on the cell beside it, not across a corner, where nobody else is either. The time counts once they are there.
 - The floor never changes under anybody: at the end of the time, the work waits as long as someone is on the cell, or passes on it.
 - The floor is always in one piece: a wall or a cell of a thing that would close the last way to somewhere is not begun, those being made by others counted as there already. It waits for the door or the gap, and the other works go on.
+- Nor is a wall or a cell of a thing begun before a printer, on the last cell of floor beside a reserve, or on the last one from where to take away what is next to it.
 - A thing is only begun once any other one in its way is gone, whole.
+- A printer is only taken away once it is empty. The last reserve that can be used stays until those to be taken away are, and until no robot carries a cube when the target has no reserve.
 - Those whose way goes through a new wall or thing get another one, to the same cell.
 - Who stays freely on a cell to be changed leaves it at once: most often to work on it from the cell beside, otherwise for another room, because of the works. A meal or a sleep goes to its end.
 - To stop somewhere, a cell that is not to be changed comes first, and another one only when there is none. In the right room already, but on a cell to be changed, they go to another cell of it if one is not.

@@ -26,14 +26,14 @@ const (
 	//   8: a system; without the fields of a jump, none is asked and the engines are ready
 	//   9: a hull apart from the walls, a target, and who works
 	//   10: marks on the floor; without the field, there is none
-	//   11: things on the deck, and a stock
+	//   11: things on the deck, and a stock; without the fields of the printers and of the cubes, there is none
 	format = 11
-	// longestJournal is the number of events kept, the oldest go first. The choices, of a room or of a work, have as many
+	// longestJournal is the number of events kept, the oldest go first. The choices, of a room, of a work or of a cube, have as many
 	// for themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000
 	// The two parts of the journal, written as in the indexes of the migration, or SQLite would not use them.
-	choices    = "kind IN ('room_chosen', 'work_taken')"
-	notChoices = "kind NOT IN ('room_chosen', 'work_taken')"
+	choices    = "kind IN ('room_chosen', 'work_taken', 'carrying_taken')"
+	notChoices = "kind NOT IN ('room_chosen', 'work_taken', 'carrying_taken')"
 )
 
 // Store implements domain.Store. The world saved is a copy: changing it in the admin UI while the server runs does
@@ -125,6 +125,11 @@ func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event
 			line.Set("system", string(e.System))
 			line.Set("speed", string(e.Speed))
 			line.Set("cells", e.Cells)
+			line.Set("recipe", string(e.Recipe))
+			line.Set("material", string(e.Material))
+			if e.Recipe != "" { // it is about a printer
+				line.Set("at", e.At)
+			}
 			if e.Kind == domain.WorksOrdered {
 				line.Set("target", e.Target)
 				line.Set("marks", e.Marks)
@@ -178,9 +183,15 @@ func (s Store) Events(_ context.Context, before int64, limit int, withChoices bo
 		events[i] = domain.Event{Seq: int64(r.GetInt("seq")), Tick: int64(r.GetInt("tick")), Kind: domain.EventKind(r.GetString("kind")),
 			Why: domain.Cause(r.GetString("why")), By: r.GetString("author"),
 			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Place(r.GetString("room")),
-			Planet: domain.Planet(r.GetString("planet")), System: domain.System(r.GetString("system")), Speed: domain.Speed(r.GetString("speed")), Cells: r.GetInt("cells")}
+			Planet: domain.Planet(r.GetString("planet")), System: domain.System(r.GetString("system")), Speed: domain.Speed(r.GetString("speed")), Cells: r.GetInt("cells"),
+			Recipe: domain.RecipeKind(r.GetString("recipe")), Material: domain.Material(r.GetString("material"))}
 		if events[i].Planet != "" && events[i].System == "" {
 			events[i].System = domain.HD110067 // written when there was only one
+		}
+		if events[i].Recipe != "" {
+			if err := r.UnmarshalJSONField("at", &events[i].At); err != nil {
+				return nil, fmt.Errorf("event %d: %w", events[i].Seq, err)
+			}
 		}
 		if events[i].Kind == domain.WorksOrdered {
 			if err := r.UnmarshalJSONField("target", &events[i].Target); err != nil {

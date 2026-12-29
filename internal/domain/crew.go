@@ -49,13 +49,16 @@ type Person struct {
 	Left int `json:"left"`
 	// Since is the tick when they started to walk, or to stay.
 	Since int64 `json:"since"`
-	// Task is Eats, Sleeps or Works for who does it, or walks to where they will. It is empty for a free stay.
+	// Task is Eats, Sleeps, Works or Carries for who does it, or walks to where they will. It is empty for a free stay.
 	Task Activity `json:"task"`
 	// Site is the cell they work on, or are on their way to, and Making what they make there, empty when they take away
-	// what is there. Both are only for Works.
+	// what is there, only for Works. For Carries, Site is the cell of a thing where they take or put a cube, and Cell{} for who waits.
 	Site   Cell  `json:"site"`
 	Making Place `json:"making"`
-	Needs  Needs `json:"needs"`
+	// Load is the cube carried, empty for none, and Trip where it goes.
+	Load  Material `json:"load"`
+	Trip  Trip     `json:"trip"`
+	Needs Needs    `json:"needs"`
 }
 
 // Walking tells whether they are on their way.
@@ -122,6 +125,9 @@ func (t *turn) live() {
 			t.release(p, ByTime)
 			continue
 		}
+		if p.Task == Carries && !t.carry(p) {
+			continue
+		}
 		if p.Walking() {
 			p.Walked = make([]Cell, 0, CellsPerTick)
 			walkers = append(walkers, p)
@@ -131,6 +137,8 @@ func (t *turn) live() {
 		switch {
 		case p.Task == "" && t.differs(p.At):
 			t.release(p, ByWorks)
+		case p.Task == "" && t.before(p.At):
+			t.release(p, ByPrinting)
 		case p.Left > 0:
 		case p.Task == Works && !t.change(p):
 			p.Left = 1 // someone is on the cell
@@ -148,15 +156,19 @@ func (t *turn) live() {
 	}
 }
 
-// release ends what someone does, and finds them what to do next: their needs first, then the company they lack, then the
-// works, then another room, for the cause given.
+// release ends what someone does, and finds them what to do next: their needs first, then the company they lack, then a
+// cube to carry, then the works, then another room, for the cause given.
 func (t *turn) release(p *Person, why Cause) {
-	worked := p.Task == Works
+	did := p.Task
 	t.finish(p)
 	switch {
 	case t.seeTo(p):
+	case t.findTrip(p):
+		if did != Carries {
+			t.record(Event{Kind: CarryingTaken, Why: ByPrinting, Who: p.Who})
+		}
 	case t.takeWork(p):
-		if !worked {
+		if did != Works {
 			t.record(Event{Kind: WorkTaken, Why: ByWorks, Who: p.Who})
 		}
 	default:
@@ -168,7 +180,7 @@ func (t *turn) release(p *Person, why Cause) {
 // wait when there is none. Two people on the same cell, after one lost patience, may go through others until they part.
 func (t *turn) step(p *Person) {
 	if t.taken(p, p.Path[0]) && p.Blocked < Patience*CellsPerTick && !t.taken(p, p.At) {
-		around := t.Deck.Path(p.At, p.Path[len(p.Path)-1], t.others(p)...)
+		around := t.paths().path(p.At, p.Path[len(p.Path)-1], t.others(p))
 		if around == nil || t.taken(p, around[0]) {
 			p.Blocked++
 			p.Walked = append(p.Walked, p.At)
@@ -190,6 +202,8 @@ func (t *turn) settle(p *Person) {
 	switch {
 	case p.Task == Works:
 		p.Left = t.lasts(p)
+	case p.Task == Carries:
+		p.Left = 1
 	case p.Task == Eats:
 		p.Left = MealLasts
 	case p.Task == Sleeps:
@@ -235,9 +249,9 @@ func (t *turn) choose(p *Person, why Cause) {
 }
 
 // goTo sends someone to a room, for a task or a free stay. In that room already, they start on their cell, unless it is
-// to be changed and another one is not. It is false when there is no way.
+// before a printer, or to be changed and another one is not. It is false when there is no way.
 func (t *turn) goTo(p *Person, room Place, why Cause, task Activity) bool {
-	if room == t.Deck.Under(p.At) && !(t.differs(p.At) && t.hasFree(room, true)) {
+	if room == t.Deck.Under(p.At) && !t.before(p.At) && !(t.differs(p.At) && t.hasFree(room, true)) {
 		p.Task, p.Since = task, t.Tick
 		t.settle(p)
 	} else {
@@ -245,7 +259,7 @@ func (t *turn) goTo(p *Person, room Place, why Cause, task Activity) bool {
 		if !ok {
 			return false
 		}
-		path := t.Deck.Path(p.At, to)
+		path := t.paths().path(p.At, to, nil)
 		if path == nil {
 			return false
 		}
@@ -255,7 +269,7 @@ func (t *turn) goTo(p *Person, room Place, why Cause, task Activity) bool {
 	return true
 }
 
-// freeCell draws a cell of a room where nobody stands nor will, nor works. One that is to be changed is only taken when
+// freeCell draws a cell of a room where nobody stands nor will, nor works, never before a printer. One that is to be changed is only taken when
 // there is no other.
 func (t *turn) freeCell(room Place) (Cell, bool) {
 	cells := t.Deck.cells(room)
@@ -287,7 +301,7 @@ func (t *turn) hasFree(room Place, lasting bool) bool {
 }
 
 func (t *turn) free(cell Cell, lasting bool) bool {
-	if lasting && t.differs(cell) {
+	if t.before(cell) || lasting && t.differs(cell) {
 		return false
 	}
 	for i := range t.Crew {

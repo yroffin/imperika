@@ -1,5 +1,5 @@
 import { MOST_MARKS, MOST_THINGS } from './api/contract'
-import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Paint, Place, Planet, SeenCourse, SeenJump, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
+import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Material, Paint, Place, Planet, RecipeKind, SeenCourse, SeenJump, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -36,6 +36,11 @@ const events: Record<EventKind, string> = {
   works_ordered: 'Travaux demandés',
   works_done: 'Les travaux sont finis',
   work_taken: 'Quelqu’un va travailler',
+  recipe_set: 'Recette choisie',
+  recipe_dropped: 'Recette retirée',
+  printer_began: 'Une imprimante se met en route',
+  printer_stopped: 'Une imprimante s’est arrêtée',
+  carrying_taken: 'Quelqu’un va transporter',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
@@ -49,8 +54,14 @@ const causes: Record<Cause, string> = {
   loneliness: 'la solitude',
   company: 'la compagnie',
   works: 'les travaux',
+  printing: 'l’impression',
+  lack: 'il manque quelque chose',
+  full: 'la sortie est pleine',
 }
-const activities: Record<Activity, string> = { stays: 'Reste sur place', walks: 'Marche', eats: 'Mange', sleeps: 'Dort', works: 'Travaille' }
+const recipes: Record<RecipeKind, string> = { steel: 'acier' }
+/** What a printer lacks. */
+const lacked: Record<Material, string> = { iron_ore: 'du minerai de fer', coal: 'du charbon', steel: 'de l’acier' }
+const activities: Record<Activity, string> = { stays: 'Reste sur place', walks: 'Marche', eats: 'Mange', sleeps: 'Dort', works: 'Travaille', carries: 'Transporte' }
 
 /** Each place alone, then as a destination. */
 const places: Record<Place, readonly [string, string]> = {
@@ -191,6 +202,7 @@ export const t = {
       if (why === 'too_many_things') return `Il y a déjà ${MOST_THINGS} équipements : effacez-en d’abord.`
       if (why === 'no_access') return 'Il faut du sol devant les entrées et la sortie d’une imprimante, et à côté d’une réserve.'
       if (why === 'no_reserve') return 'Une imprimante a besoin d’une réserve à bord.'
+      if (why === 'cubes_waiting') return 'Des cubes attendent une réserve : laissez les travaux en finir une d’abord.'
       if (why === 'cut_off' || !room) return 'On ne peut pas aller partout : il manque une porte ou un passage.'
       const has = areas.find(({ place }) => place === room)?.squareMetres ?? 0
       return `Trop petit : ${places[room][1]} ${room === 'engines' ? 'ont' : 'a'} ${area(has)}, il en faut ${count.format(Math.ceil(least))}.`
@@ -277,18 +289,22 @@ export const t = {
     why: 'Pourquoi',
     older: 'Voir plus ancien',
     journalFailed: 'Le journal n’a pas pu être lu.',
-    choices: 'Montrer aussi qui choisit une pièce ou va travailler',
+    choices: 'Montrer aussi qui choisit une pièce, va travailler ou va transporter',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed'>>) => {
+    told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed, recipe }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed' | 'recipe'>>) => {
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
       if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet))
       if (system) return events[kind].replace('un système', systems[system])
       if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
+      if (recipe && kind !== 'printer_stopped') return `${events[kind]} : ${recipes[recipe]}`
       if (changed !== null) return `${events[kind]} : ${ordered(changed, added ?? 0, rubbed ?? 0)}`
       return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
     },
     crew: 'À bord',
     who: 'Qui',
-    cause: ({ why, by }: Pick<Told, 'why' | 'by'>) => (by ? `${causes[why]} de ${by}` : causes[why]),
+    cause: ({ why, by, material }: Pick<Told, 'why' | 'by'> & Partial<Pick<Told, 'material'>>) => {
+      if (material) return `il manque ${lacked[material]}`
+      return by ? `${causes[why]} de ${by}` : causes[why]
+    },
   },
 }

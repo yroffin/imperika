@@ -108,12 +108,13 @@ const (
 	// NoRoom is a thing placed on something else than floor, TooManyThings one past MostThings: only for a draft too.
 	NoRoom        Refused = "no_room"
 	TooManyThings Refused = "too_many_things"
-	NoAccess      Refused = "no_access"  // a printer or a reserve that nobody could use
-	NoReserve     Refused = "no_reserve" // a printer, and no way into the stock
+	NoAccess      Refused = "no_access"     // a printer or a reserve that nobody could use
+	NoReserve     Refused = "no_reserve"    // a printer, and no way into the stock
+	CubesWaiting  Refused = "cubes_waiting" // no reserve can be used now, and cubes need one
 )
 
 // Reasons lists them all.
-var Reasons = []Refused{CutOff, TooSmall, NoDoor, NoFloor, TooManyMarks, NoRoom, TooManyThings, NoAccess, NoReserve}
+var Reasons = []Refused{CutOff, TooSmall, NoDoor, NoFloor, TooManyMarks, NoRoom, TooManyThings, NoAccess, NoReserve, CubesWaiting}
 
 // Refusal is a reason, and where.
 type Refusal struct {
@@ -136,8 +137,8 @@ func (d Deck) Refuses(people int) (Refusal, bool) {
 		return Refusal{Why: CutOff, Strips: cut}, true
 	}
 	for _, room := range needed {
-		if d.Count(room) < people {
-			return Refusal{Why: TooSmall, Room: room, Least: people,
+		if least := people + d.lost(room); d.Count(room) < least {
+			return Refusal{Why: TooSmall, Room: room, Least: least,
 				Strips: d.strips(func(c Cell) bool { return d.Under(c) == room })}, true
 		}
 	}
@@ -145,7 +146,7 @@ func (d Deck) Refuses(people int) (Refusal, bool) {
 }
 
 // Refuses judges a plan for those aboard now: the same way for a draft and for an order. Besides, they must be able to
-// begin it: when all its floor is inside walls of today that stay, nobody can ever go there.
+// begin it, and to end it, see waiting: when all its floor is inside walls of today that stay, nobody can ever go there.
 func (w World) Refuses(plan Deck) (Refusal, bool) {
 	if refusal, refused := plan.Refuses(len(w.Crew)); refused {
 		return refusal, true
@@ -153,7 +154,23 @@ func (w World) Refuses(plan Deck) (Refusal, bool) {
 	if !w.Deck.leadsTo(plan) {
 		return Refusal{Why: CutOff, Strips: plan.strips(func(c Cell) bool { return plan.Under(c).Walkable() })}, true
 	}
-	return Refusal{}, false
+	return w.waiting(plan)
+}
+
+// lost counts the cells of a room before the printers: nobody stays there.
+func (d Deck) lost(room Place) int {
+	var cells []Cell
+	for _, t := range d.Things {
+		if t.Kind != Printer {
+			continue
+		}
+		for _, c := range t.fronts() {
+			if d.Under(c) == room && !slices.Contains(cells, c) {
+				cells = append(cells, c)
+			}
+		}
+	}
+	return len(cells)
 }
 
 // leadsTo tells whether some floor of another plan is floor here too, or beside it. Its floor being in one piece, one can
