@@ -55,7 +55,7 @@ it('tells the course', () => {
   expect(t.course.leaving({ ...course, leaving: 'under_way' })).toContain('pendant un voyage')
   expect(t.course.leaving(course)).toContain('choisissez d’abord une planète')
   expect(t.course.leaving({ ...course, leaving: 'too_soon', wait: 724 })).toBe('Partir maintenant : possible dans 12 min 04.')
-  expect([t.course.size, t.course.rank].map((tell) => tell({ planet: 'c', rank: 2, size: 2.388, holds: ['coal'] }))).toEqual(['2,4 fois la Terre', '2e depuis l’étoile'])
+  expect([t.course.size, t.course.rank].map((tell) => tell({ planet: 'c', rank: 2, size: 2.388, holds: ['coal'], forgotten: false }))).toEqual(['2,4 fois la Terre', '2e depuis l’étoile'])
   const event = { choice: null, who: null, planet: 'e', system: 'hd110067', speed: null, cells: null } as const
   expect(t.admin.told({ ...event, kind: 'course_chosen' })).toBe('Cap choisi : HD 110067 e')
   expect(t.admin.told({ ...event, kind: 'course_dropped' })).toBe('Cap abandonné : HD 110067 e')
@@ -119,14 +119,14 @@ it('tells the printers, and who carries', () => {
   expect(t.admin.cause({ why: 'printing', by: '' })).toBe('l’impression')
 })
 it('tells what a capsule does, or why it waits', () => {
-  const tell = (state: SeenCapsule['state'], left: number | null = null) => t.capsule.state({ state, left })
+  const tell = (state: SeenCapsule['state'], left: number | null = null) => t.capsule.state({ state, left, searching: false })
   expect([tell('goes', 239), tell('loads', 100), tell('comes_back', 9)]).toEqual(['Part vers la planète, retour dans 3 min 59', 'Charge des cubes, retour dans 1 min 40', 'Revient, retour dans 9 s'])
   expect((['unloads', 'ready', 'leaving', 'stopped', 'jump', 'under_way', 'too_late'] as const).map((state) => tell(state))).toEqual([
     'Les robots la vident', 'Prête à partir', 'Va être démontée', 'Arrêtée', 'Attend la fin du saut', 'Attend : l’arche est en voyage', 'Attend : elle ne serait pas revenue avant le départ de l’arche',
   ])
-  expect(t.capsule.then({ state: 'loads', stopped: true, held: false })).toBe('Elle ne repartira pas ensuite.')
-  expect(t.capsule.then({ state: 'loads', stopped: false, held: true })).toBe('Elle sera ensuite vidée et démontée.')
-  expect([t.capsule.then({ state: 'stopped', stopped: true, held: false }), t.capsule.then({ state: 'goes', stopped: false, held: false })]).toEqual(['', ''])
+  expect(t.capsule.then({ state: 'loads', stopped: true, held: false, search: 'none', searching: false })).toBe('Elle ne repartira pas ensuite.')
+  expect(t.capsule.then({ state: 'loads', stopped: false, held: true, search: 'leaving', searching: false })).toBe('Elle sera ensuite vidée et démontée.')
+  expect([t.capsule.then({ state: 'stopped', stopped: true, held: false, search: 'none', searching: false }), t.capsule.then({ state: 'goes', stopped: false, held: false, search: 'none', searching: false })]).toEqual(['', ''])
   expect(t.capsule.cubes(7)).toBe('7 / 16')
 })
 it('tells the capsules in the journal', () => {
@@ -138,6 +138,12 @@ it('tells the capsules in the journal', () => {
   expect((['capsule_stopped', 'capsule_freed'] as const).map((kind) => t.admin.told({ ...event, kind }))).toEqual(['Une capsule est arrêtée', 'Une capsule peut repartir'])
   expect(t.admin.cause({ why: 'recall', by: '', material: 'coal' })).toBe('rappel avant la fin') // the material is not a lack
   expect(t.admin.cause({ why: 'gathering', by: '' })).toBe('la récolte')
+})
+it('tells the searches in the journal', () => {
+  const event = { choice: null, who: null, planet: 'd', system: 'hd110067', speed: null, cells: null } as const
+  expect(t.admin.told({ ...event, kind: 'search_asked' })).toBe('Fouille demandée sur HD 110067 d')
+  expect(t.admin.told({ ...event, kind: 'software_found', software: 'battery' })).toBe('Logiciel trouvé sur HD 110067 d : batterie au lithium')
+  expect(t.admin.cause({ why: 'lack', by: '', material: 'ice' })).toBe('il manque de la glace')
 })
 it('tells what a robot carries, and where to', () => {
   const free = { doing: 'walks', thing: null, load: null, room: null, site: null } as const

@@ -44,7 +44,7 @@ func TestThePagesFollowTheCapsules(t *testing.T) {
 	welcome, news, stop := l.Follow()
 	defer stop()
 	seen, stock := welcome.Capsules, welcome.Stock
-	if len(seen) != 1 || seen[0].State != domain.Goes || *seen[0].Flight != 0 || *seen[0].Left != domain.TripLasts || *seen[0].Planet != domain.PlanetB || *seen[0].Material != domain.IronOre {
+	if len(seen) != 1 || seen[0].State != domain.Goes || *seen[0].Flight != 0 || *seen[0].Left != domain.TripLasts || *seen[0].Planet != domain.PlanetB || *seen[0].Material != domain.CopperOre {
 		t.Fatalf("a new one goes at once: %+v", seen)
 	}
 	stopped := domain.Order{Kind: domain.StopCapsule, By: "p@example.com", At: cradle}
@@ -158,7 +158,7 @@ func TestAPlayerStopsACapsule(t *testing.T) {
 	if want := []domain.EventKind{domain.CapsuleStopped, domain.CapsuleFreed, domain.CapsuleBack, domain.CapsuleBack}; len(told) < 4 || !slices.Equal(told[:4], want) {
 		t.Errorf("got %v", told)
 	}
-	if l.Copy().Stock[0]+l.Copy().Stock[1] < 64+32 {
+	if l.Copy().Stock[3] < 32 {
 		t.Errorf("got %v", l.Copy().Stock)
 	}
 }

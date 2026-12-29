@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
-import type { Material, Recipe, RecipeKind, SeenPrinter } from '../api/contract'
+import type { Material, RecipeKind, SeenPrinter, SeenSoftware } from '../api/contract'
 import { t } from '../i18n'
 
 /** What a printer does, and the recipe it follows: a choice shows once the server has it. */
-export function Printer({ printer, recipes, onClose, onRefused }: {
+export function Printer({ printer, software, onClose, onRefused }: {
   printer: SeenPrinter
-  recipes: readonly Recipe[]
+  software: SeenSoftware
   onClose: () => void
   onRefused: () => void
 }) {
@@ -29,10 +29,11 @@ export function Printer({ printer, recipes, onClose, onRefused }: {
       <h3>{t.printer.recipe}</h3>
       <div className="recipes" role="group" aria-label={t.printer.recipe}>
         <button type="button" aria-pressed={printer.recipe === null} disabled={printer.held} onClick={() => choose(null)}>{t.printer.none}</button>
-        {recipes.map((recipe) => (
+        {software.recipes.map((recipe) => (
           <button key={recipe.kind} type="button" aria-pressed={printer.recipe === recipe.kind} disabled={printer.held} onClick={() => choose(recipe.kind)}>{t.printer.makes(recipe)}</button>
         ))}
       </div>
+      <p className="quiet">{t.printer.toFind(software.toFind)}</p>
       <h3>{t.printer.inputs}</h3>
       <Cubes piles={inputs} />
       <h3>{t.printer.output}</h3>

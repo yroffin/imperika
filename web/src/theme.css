@@ -78,6 +78,13 @@
   --color-cube-iron_ore: #a63a2c;
   --color-cube-coal: #30333d;
   --color-cube-steel: #bccad8;
+  --color-cube-copper_ore: #c8743a;
+  --color-cube-ice: #bfe9f5;
+  --color-cube-lithium: #d9b8e8;
+  --color-cube-plastic: #f0e27a;
+  --color-cube-battery: #5fc46b;
+  --color-cube-motor: #e07a3a;
+  --color-cube-drill: #d94f70;
   /* The builder: what is ordered and not there yet, what is only drawn, the cells under the pointer, and why a plan is refused */
   --color-ordered: #ffd23f;
   --color-drafted: #ff5cf0;

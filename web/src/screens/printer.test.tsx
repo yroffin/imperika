@@ -1,16 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import type { Recipe, SeenPrinter, SeenStock } from '../api/contract'
+import type { Recipe, SeenPrinter, SeenSoftware, SeenStock } from '../api/contract'
 import { Printer } from './Printer'
 import { StockTable } from './Stock'
 
 vi.mock('../api/client', () => ({ decide: () => { throw new Error('nothing may be sent') }, isRefused: () => false }))
 
 const recipes: Recipe[] = [{ kind: 'steel', takes: ['iron_ore', 'coal'], gives: 'steel', lasts: 30 }]
+const plastic: Recipe = { kind: 'plastic', takes: ['coal', 'ice'], gives: 'plastic', lasts: 30 }
 const NONE = { of: null, cubes: 0 }
-const page = (more: Partial<SeenPrinter> = {}) => {
+const page = (more: Partial<SeenPrinter> = {}, software: Partial<SeenSoftware> = {}) => {
   const printer: SeenPrinter = { at: { x: 4, z: 8 }, recipe: 'steel', held: false, inputs: [{ of: 'iron_ore', cubes: 3 }, { of: 'coal', cubes: 0 }, NONE, NONE], output: ['steel', 'steel'], state: 'lacks', lacks: 'coal', left: null, ...more }
-  return renderToStaticMarkup(<Printer printer={printer} recipes={recipes} onClose={() => {}} onRefused={() => {}} />)
+  return renderToStaticMarkup(<Printer printer={printer} software={{ recipes, toFind: 4, searched: [], ...software }} onClose={() => {}} onRefused={() => {}} />)
 }
 /** The recipes offered: whether each is the one followed, and may be chosen. */
 const offered = (html: string) => [...html.matchAll(/<button type="button" aria-pressed="(\w+)"([^>]*)>([^<]+)</g)].map(([, followed, how = '', text]) => [text, followed === 'true', !how.includes('disabled')])
@@ -24,6 +25,15 @@ it('shows what a printer holds, its recipe, and why it waits', () => {
   expect(under(html, 'Entrées')).toBe('Minerai de fer|3 / 4|Charbon|0 / 4') // what the recipe wants, also when there is none
   expect(under(html, 'Sortie')).toBe('Acier|2 / 4')
   for (const material of ['iron_ore', 'coal', 'steel']) expect(html).toContain(`background:var(--color-cube-${material})`)
+})
+it('offers the recipes known, and only counts the others', () => {
+  const few = page()
+  expect(few).toContain('4 logiciels restent à trouver, sur des mondes oubliés.')
+  expect(few).not.toMatch(/plasti|moteur|batterie|perceuse/i)
+  const more = page({}, { recipes: [...recipes, plastic], toFind: 1 })
+  expect(offered(more).at(-1)).toEqual(['Plastique : 1 charbon et 1 glace, 30 s', false, true])
+  expect(more).toContain('1 logiciel reste à trouver')
+  expect(page({}, { toFind: 0 })).not.toContain('à trouver')
 })
 it('shows the time left, and a printer without a recipe', () => {
   expect(page({ state: 'works', lacks: null, left: 12 })).toContain('Imprime, encore 12 s<')

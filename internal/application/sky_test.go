@@ -496,7 +496,7 @@ func TestThePagesKnowTheCourse(t *testing.T) {
 	l := wake(t, &memory{}, start)
 	welcome, news, stop := l.Follow()
 	defer stop()
-	if p := welcome.Systems[0].Planets; len(p) != 6 || !reflect.DeepEqual(p[0], KnownPlanet{domain.PlanetB, 1, 2.2, []domain.Material{domain.IronOre}}) || len(p[5].Holds) != 2 || p[5].Rank != 6 {
+	if p := welcome.Systems[0].Planets; len(p) != 6 || !reflect.DeepEqual(p[0], KnownPlanet{domain.PlanetB, 1, 2.2, []domain.Material{domain.IronOre, domain.CopperOre}, false}) || len(p[5].Holds) != 2 || p[5].Rank != 6 {
 		t.Errorf("%+v", p)
 	}
 	if c := welcome.Seen.Course; c.Next != nil || c.Leaving != domain.NoCourse || *c.Departs != domain.Mooring || slices.Contains(c.Open, domain.PlanetB) {
@@ -545,8 +545,8 @@ func TestThePagesKnowTheSystems(t *testing.T) {
 	defer stop()
 	want := []KnownSystem{
 		{domain.HD110067, 104.9, false, welcome.Systems[0].Planets},
-		{domain.HD136352, 47.9, true, []KnownPlanet{{domain.PlanetB, 1, 1.643, []domain.Material{domain.IronOre}}, {domain.PlanetC, 2, 2.857, []domain.Material{domain.Coal}},
-			{domain.PlanetD, 3, 2.507, []domain.Material{domain.IronOre, domain.Coal}}}},
+		{domain.HD136352, 47.9, true, []KnownPlanet{{domain.PlanetB, 1, 1.643, []domain.Material{domain.IronOre, domain.CopperOre}, false}, {domain.PlanetC, 2, 2.857, []domain.Material{domain.Coal, domain.Lithium}, true},
+			{domain.PlanetD, 3, 2.507, []domain.Material{domain.Coal, domain.Ice}, true}}},
 	}
 	if !reflect.DeepEqual(welcome.Systems, want) || *welcome.Seen.System != domain.HD110067 || welcome.Sky.System != domain.HD110067 {
 		t.Errorf("%+v", welcome.Systems)

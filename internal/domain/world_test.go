@@ -53,9 +53,11 @@ func story(tick int64) Input {
 		in.Orders = append(in.Orders, Order{Kind: OrderWorks, By: by, Target: workshop, Marks: []Mark{aPad}})
 	case 18_000:
 		in.Orders = append(in.Orders, capsuleOrder(StopCapsule, aCapsule))
-	case 18_700:
+	case 19_991: // the ark just came to a forgotten world by the jump: it goes although it is stopped
+		in.Orders = append(in.Orders, capsuleOrder(SearchWorld, aCapsule), capsuleOrder(SearchWorld, aCapsule))
+	case 20_000:
 		in.Orders = append(in.Orders, capsuleOrder(FreeCapsule, aCapsule))
-	case 20_100: // it is away: the ark waits for it
+	case 20_250: // it is back with the software, and away again: the ark waits for it
 		in.Orders = append(in.Orders, Order{Kind: ChooseCourse, By: by, Planet: PlanetB, Stop: 19_960}, Order{Kind: LeaveNow, By: by, Planet: PlanetB, Stop: 19_960})
 	case 17_500:
 		in.Orders = append(in.Orders, Order{Kind: SetRecipe, By: by, At: aPrinter.At, Recipe: SteelRecipe})
@@ -136,6 +138,8 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 			in.Orders = append(in.Orders, Order{Kind: StopCapsule, By: e.By, At: e.At})
 		case CapsuleFreed:
 			in.Orders = append(in.Orders, Order{Kind: FreeCapsule, By: e.By, At: e.At})
+		case SearchAsked:
+			in.Orders = append(in.Orders, Order{Kind: SearchWorld, By: e.By, At: e.At})
 		case JumpPrepared:
 			in.Orders = append(in.Orders, Order{Kind: PrepareJump, By: e.By, System: e.System, Stop: stop})
 		case JumpCalledOff:

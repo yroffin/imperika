@@ -1,9 +1,10 @@
 import { type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { decide, isRefused, tryStrokes } from '../api/client'
-import { type Cell, LONGEST_DRAFT, type Me, type SeenPerson, type Strip, type Way } from '../api/contract'
+import { type Cell, type ForgottenWorld, LONGEST_DRAFT, type Me, type SeenPerson, type SeenSoftware, type Strip, type Way } from '../api/contract'
 import { oneAt } from '../api/corners'
 import { keyOf, suitOf } from '../api/crew'
 import { Drafting } from '../api/draft'
+import { foundSince } from '../api/found'
 import { useLive } from '../api/live'
 import { berths, gestureOf, shapeOf, type Tool, turned, turns } from '../api/tools'
 import { t } from '../i18n'
@@ -12,6 +13,7 @@ import { type Target, View } from '../render/view'
 import { Builder } from './Builder'
 import { Capsule } from './Capsule'
 import { Course } from './Course'
+import { Found } from './Found'
 import { clicked, type Panel, pressed, toggled } from './panel'
 import { Printer } from './Printer'
 import { Stock } from './Stock'
@@ -40,6 +42,17 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const capsule = cradle && oneAt(live.capsules, cradle)
   useEffect(() => { if ((corner && !printer) || (cradle && !capsule)) setPanel(null) }, [corner, printer, cradle, capsule]) // taken away: another one put there is not this one
   const building = panel === 'builder' && !finger
+
+  /** What was found while this page is open and that nobody closed yet, the oldest first. */
+  const [found, setFound] = useState<readonly ForgottenWorld[]>([])
+  const software = useRef<SeenSoftware | null>(null)
+  useEffect(() => {
+    const more = foundSince(software.current, live.software)
+    software.current = live.software
+    if (more.length > 0) setFound((all) => [...all, ...more])
+  }, [live.software])
+  const [message] = found
+  const read = () => setFound((all) => all.slice(1))
 
   // The draft and the tool are kept while the builder is closed.
   const [tool, setTool] = useState<Tool>('dormitory')
@@ -92,6 +105,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' && (event.ctrlKey || event.metaKey || event.altKey || event.repeat)) return
+      if (event.key === 'Escape' && message) return read() // it is above the panels
       const letter = event.key.toLowerCase()
       if (letter === 'v') look()
       if (letter === 't' && building && turns(last.current.tool)) turn()
@@ -99,7 +113,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [panel, finger])
+  }, [panel, finger, message])
   const [broken, setBroken] = useState(false)
   const [crewShown, setCrewShown] = useState(true)
 
@@ -163,12 +177,13 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {seen?.works && connected && <span className="figures">{t.works(seen.works)}</span>}
           <span role="status" className="quiet">{connected ? (crewShown ? '' : t.crewLate) : seen ? t.lost : t.connecting}</span>
         </div>
-        {panel === 'course' && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} onLook={look} onClose={close} onRefused={onRefused} />}
+        {panel === 'course' && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} searched={live.software?.searched ?? []} onLook={look} onClose={close} onRefused={onRefused} />}
         {panel === 'stock' && seen && <Stock stock={live.stock} onClose={close} />}
-        {printer && <Printer key={`${printer.at.x} ${printer.at.z}`} printer={printer} recipes={live.recipes} onClose={close} onRefused={onRefused} />}
+        {printer && live.software && <Printer key={`${printer.at.x} ${printer.at.z}`} printer={printer} software={live.software} onClose={close} onRefused={onRefused} />}
         {capsule && <Capsule key={`${capsule.at.x} ${capsule.at.z}`} capsule={capsule} system={seen?.system ?? null} onClose={close} onRefused={onRefused} />}
         {person && <Person person={person} suit={suitOf(live.crew, person.who)} portrait={portrait} />}
         {building && <Builder drafted={drafted} tool={tool} connected={connected} onTool={setTool} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={close} />}
+        {message && <Found key={`${message.system} ${message.planet}`} found={message} onClose={read} />}
         {broken ? <p className="panel message">{t.noWebGL}</p> : <p className="quiet help">{building ? t.builder.help : t.help(!finger)}</p>}
       </div>
     </>

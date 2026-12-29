@@ -90,7 +90,7 @@ const live: Live = {
     tick: 1, time: { day: 1, hour: 0, minute: 0 }, vigil: { guards: true, lifted: false, left: null, strength: 1 }, watched: true, system: 'hd110067', voyage: { planet: 'b', left: null },
     jump: { can: 'ready', wait: 0, to: null, open: [] }, course: { stop: 0, next: null, open: [], held: false, departs: 60, recall: 0, leaving: 'ready', wait: 0, speed: 'cruise', speeds: [] }, works: null,
   },
-  deck: null, target: null, marks: [], painted: [], systems: [], speeds: [], sky: null, crew: [], printers: [], capsules: [], stock: [], recipes: [], connected: true,
+  deck: null, target: null, marks: [], painted: [], systems: [], speeds: [], sky: null, crew: [], printers: [], capsules: [], stock: [], software: null, connected: true,
 }
 const game = (finger: boolean, more: Partial<Live> = {}) => {
   world.live = { ...live, ...more }

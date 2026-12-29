@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { pb, routes, sayPresent } from './client'
-import type { Deck, KnownSpeed, KnownSystem, Mark, News, Recipe, Seen, SeenCapsule, SeenPerson, SeenPrinter, SeenSky, SeenStock } from './contract'
+import type { Deck, KnownSpeed, KnownSystem, Mark, News, Seen, SeenCapsule, SeenPerson, SeenPrinter, SeenSky, SeenSoftware, SeenStock } from './contract'
 import { followed } from './corners'
 import { follow as followCrew } from './crew'
 import { kept, rebuilt } from './deck'
@@ -35,8 +35,8 @@ export interface Live {
   capsules: readonly SeenCapsule[]
   /** Where the cubes are, for each material. */
   stock: readonly SeenStock[]
-  /** What never changes of the recipes. */
-  recipes: readonly Recipe[]
+  /** What the ark can make, and the worlds it searched, null before the first welcome. */
+  software: SeenSoftware | null
   connected: boolean
 }
 
@@ -54,7 +54,7 @@ interface Options {
 
 /** Follows the world, and comes back by itself when the link is lost. */
 export function useLive({ as, ...options }: Options): Live {
-  const [live, setLive] = useState<Live>({ seen: null, deck: null, target: null, marks: [], painted: [], systems: [], speeds: [], sky: null, crew: [], printers: [], capsules: [], stock: [], recipes: [], connected: false })
+  const [live, setLive] = useState<Live>({ seen: null, deck: null, target: null, marks: [], painted: [], systems: [], speeds: [], sky: null, crew: [], printers: [], capsules: [], stock: [], software: null, connected: false })
   const calls = useRef(options)
   useEffect(() => { calls.current = options })
 
@@ -81,7 +81,7 @@ export function useLive({ as, ...options }: Options): Live {
             calls.current.onWelcome?.()
           } else {
             const news = message.data
-            setLive((last) => ({ ...last, seen: news.seen, sky: news.sky, deck: last.deck && rebuilt(last.deck, news.built, news.things), target: news.target ?? last.target, marks: news.marks ?? last.marks, painted: news.painted ?? last.painted, crew: followCrew(last.crew, news.crew), printers: followed(last.printers, news.printers, news.gone), capsules: followed(last.capsules, news.capsules, news.dismantled), stock: news.stock ?? last.stock }))
+            setLive((last) => ({ ...last, seen: news.seen, sky: news.sky, deck: last.deck && rebuilt(last.deck, news.built, news.things), target: news.target ?? last.target, marks: news.marks ?? last.marks, painted: news.painted ?? last.painted, crew: followCrew(last.crew, news.crew), printers: followed(last.printers, news.printers, news.gone), capsules: followed(last.capsules, news.capsules, news.dismantled), stock: news.stock ?? last.stock, software: news.software ?? last.software }))
             calls.current.onNews?.(news)
           }
         }

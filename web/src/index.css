@@ -50,7 +50,7 @@ input { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding:
 .voyage { display: inline-flex; flex-wrap: wrap; align-content: center; gap: 0 12px; padding: 2px 10px; text-align: left; pointer-events: auto; }
 .planet-name { position: fixed; left: 0; top: 0; pointer-events: none; font-weight: 600; white-space: nowrap; text-shadow: 0 0 4px var(--color-space), 0 0 8px var(--color-space); }
 /* What opens at the right: the course, the stock, a printer. */
-.sheet { position: absolute; right: 16px; bottom: 56px; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 8px; width: min(360px, 100vw - 32px); max-height: calc(100dvh - 124px); overflow: auto; pointer-events: auto; }
+.sheet { position: absolute; right: 16px; bottom: 56px; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 8px; width: min(360px, 100vw - 32px); max-height: calc(100dvh - 124px); overflow: hidden auto; pointer-events: auto; }
 .sheet, .sheet ul { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .sheet > * { flex: none; }
 .sheet h2, .sheet h3, .sheet p { margin: 0; }
@@ -70,6 +70,16 @@ input { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding:
 /* What can be gathered on a planet. */
 .holds { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; }
 .holds .matter { gap: 6px; }
+/* A world where people once lived: under its planet, and the message found there. */
+.forgotten { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 10px 4px 41px; }
+.forgotten button { min-height: 28px; padding: 0 10px; font-size: 13px; }
+.forgotten p { flex-basis: 100%; }
+blockquote { margin: 0; font-style: italic; }
+/* Above the panels, for a while: under those at the top, and never over the buttons of the one at the right on a large screen. */
+.found { position: absolute; z-index: 1; left: 50%; top: 84px; transform: translateX(-50%); display: flex; flex-flow: column nowrap; align-items: stretch; gap: 8px; width: min(420px, 100vw - 32px); max-height: calc(100dvh - 140px); overflow: auto; pointer-events: auto; border-color: var(--color-primary); }
+.found > * { flex: none; }
+.found header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.found h2, .found p { margin: 0; }
 .speeds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .speeds button { display: grid; padding: 4px; line-height: 1.35; }
 .speeds button[aria-pressed='true'] { border-color: var(--color-primary); }

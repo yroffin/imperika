@@ -295,7 +295,7 @@ func TestAThingLeftHalfway(t *testing.T) {
 
 func TestTheFirstStock(t *testing.T) {
 	world, _ := NewWorld(1)
-	if want := []int{32, 32, 0}; !slices.Equal(world.Stock, want) || len(want) != len(Materials) {
+	if want := kept(map[Material]int{IronOre: 32, Coal: 32}); !slices.Equal(world.Stock, want) || len(want) != 10 {
 		t.Errorf("got %v", world.Stock)
 	}
 	next, _ := orderWorks(world, sketched(t, world.Deck, puts(aReserve)...))

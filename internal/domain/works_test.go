@@ -347,7 +347,7 @@ func TestAnyTargetIsReached(t *testing.T) {
 func TestAYearOfWorks(t *testing.T) {
 	const days = 365
 	world, _ := NewWorld(1)
-	world.Stock = []int{1_000_000, 1_000_000, 0}
+	world.Stock = kept(map[Material]int{IronOre: 1_000_000, Coal: 1_000_000})
 	draw, did := lot(1), make([]map[Activity]int, len(world.Crew))
 	for i := range did {
 		did[i] = map[Activity]int{}

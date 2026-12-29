@@ -19,6 +19,10 @@ type World struct {
 	Marks []Mark `json:"marks"`
 	// Stock is the cubes kept, a number for each of Materials: whatever goes in a reserve can be taken from another. Never write in it.
 	Stock []int `json:"stock"`
+	// Software is what the ark has, by the recipes it is for, in the order it came. It is never lost. Never write in it.
+	Software []RecipeKind `json:"software"`
+	// Had is the raw materials there were aboard once, even if none is left. Never write in it.
+	Had []Material `json:"had"`
 	// Printers are those that can be used, with what they hold. Never write in it.
 	Printers []PrinterAt `json:"printers"`
 	// Capsules are those that can be used, on their cradle or away. Never write in it.
@@ -61,8 +65,8 @@ type Order struct {
 	// Target is the plan wanted and Marks what is painted on it, both whole, for OrderWorks.
 	Target Deck
 	Marks  []Mark
-	// At is the corner of the printer, and Recipe the one wanted, empty for none, for SetRecipe. For StopCapsule and FreeCapsule, At is
-	// the one of the capsule.
+	// At is the corner of the printer, and Recipe the one wanted, empty for none, for SetRecipe. For StopCapsule, FreeCapsule and
+	// SearchWorld, At is the one of the capsule.
 	At     Cell
 	Recipe RecipeKind
 }
@@ -84,12 +88,13 @@ const (
 	SetRecipe    OrderKind = "set_recipe"
 	StopCapsule  OrderKind = "stop_capsule"
 	FreeCapsule  OrderKind = "free_capsule"
+	SearchWorld  OrderKind = "search_world"
 )
 
 // Who may ask for what: nobody asks for the orders of the others.
 var (
 	AdminOrders  = []OrderKind{LiftVigil, RestoreVigil}
-	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed, PrepareJump, CallOffJump, OrderWorks, SetRecipe, StopCapsule, FreeCapsule}
+	PlayerOrders = []OrderKind{ChooseCourse, DropCourse, LeaveNow, SetSpeed, PrepareJump, CallOffJump, OrderWorks, SetRecipe, StopCapsule, FreeCapsule, SearchWorld}
 )
 
 // Input is all that comes from outside during a tick.
@@ -101,7 +106,7 @@ type Input struct {
 // NewWorld starts a world. The Vigil guards it: the first look finds it safe.
 func NewWorld(seed uint64) (World, []Event) {
 	deck := FirstDeck()
-	t := turn{World: Moor(Board(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: deck, Target: deck, Stock: FirstStock()}))}
+	t := turn{World: Moor(Board(Equip(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: deck, Target: deck, Stock: FirstStock()})))}
 	t.tell(WorldBorn, ByTime, "")
 	return t.World, t.events
 }
@@ -179,6 +184,8 @@ func (t *turn) obey(order Order) {
 		t.setRecipe(order)
 	case StopCapsule, FreeCapsule:
 		t.setCapsule(order)
+	case SearchWorld:
+		t.search(order)
 	default:
 		panic(fmt.Sprintf("domain: unknown order %q", order.Kind)) // refused before, see AdminOrders and PlayerOrders
 	}

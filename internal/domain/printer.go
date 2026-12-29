@@ -241,10 +241,10 @@ func (t *turn) open() {
 // before tells whether a cell is before a printer: nobody stays there.
 func (t *turn) before(c Cell) bool { return slices.Contains(t.fronts, c) }
 
-// setRecipe gives a printer another recipe, or none. The cube being made is ended.
+// setRecipe gives a printer another recipe whose software is aboard, or none. The cube being made is ended.
 func (t *turn) setRecipe(o Order) {
 	i := slices.IndexFunc(t.Printers, func(p PrinterAt) bool { return p.At == o.At })
-	if i < 0 || t.Printers[i].Recipe == o.Recipe || o.Recipe != "" && recipe(o.Recipe) == nil || !t.Stays(t.Printers[i]) {
+	if i < 0 || t.Printers[i].Recipe == o.Recipe || o.Recipe != "" && !t.Knows(o.Recipe) || !t.Stays(t.Printers[i]) {
 		return
 	}
 	t.Printers = slices.Clone(t.Printers)

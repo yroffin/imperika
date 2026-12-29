@@ -7,7 +7,8 @@ import { CUBE, cube, CubesMesh } from './cubes-mesh'
 import { CELL } from './deck-mesh'
 import { ROBOT } from './robot'
 
-const COLOURS = ['cube-iron_ore', 'cube-coal', 'cube-steel']
+const MATERIALS = ['iron_ore', 'coal', 'steel', 'copper_ore', 'ice', 'lithium', 'plastic', 'battery', 'motor', 'drill'] as const
+const COLOURS = MATERIALS.map((of) => `cube-${of}`)
 vi.mock('./palette', () => ({ themeColour: () => new Color() }))
 const made = (robots = 3) => new CubesMesh(new Texture(), (name) => new Color(COLOURS.indexOf(name), 0, 0), robots)
 const at = (x: number) => new Matrix4().makeTranslation(x, 0, 0)
@@ -71,18 +72,18 @@ it('gives the graphics card only what changed', () => {
 })
 it('shines as what it is made of', () => {
   const cubes = made()
-  const finish = (['iron_ore', 'coal', 'steel'] as const).map((of: Material, i) => {
+  const finish = MATERIALS.map((of: Material, i) => {
     cubes.put(at(i), of)
     return [0, 1, 2].map((k) => cubes.mesh.geometry.getAttribute('finish').getComponent(i, k))
   })
-  expect(new Set(finish.map(String)).size).toBe(3)
+  expect(new Set(finish.map(String)).size).toBe(MATERIALS.length)
   for (const [, , glow] of finish) expect(glow).toBe(0)
 })
 it('has a colour of its own for each material', () => {
   const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
   const colours = [...theme.matchAll(/--color-(cube-\S+): (\S+);/g)]
   expect(colours.map(([, name]) => name)).toEqual(COLOURS)
-  expect(new Set(colours.map(([, , colour]) => colour)).size).toBe(COLOURS.length)
+  expect(colours.map(([, , colour]) => colour)).toEqual(['#a63a2c', '#30333d', '#bccad8', '#c8743a', '#bfe9f5', '#d9b8e8', '#f0e27a', '#5fc46b', '#e07a3a', '#d94f70'])
 })
 it('is on top of the robot that carries it, and turns with it', () => {
   const cubes = made()

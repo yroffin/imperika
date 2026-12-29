@@ -28,7 +28,8 @@ const (
 	//   10: marks on the floor; without the field, there is none
 	//   11: things on the deck, and a stock; without the fields of the printers and of the cubes, there is none
 	//   12: capsules; without the fields of the capsules and of a departure that waits for them, there is none
-	format = 12
+	//   13: more materials, software, and capsules that search
+	format = 13
 	// longestJournal is the number of events kept, the oldest go first. The choices, of a room, of a work or of a cube, have as many
 	// for themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000
@@ -83,6 +84,9 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 		saved.World.Deck.Things, saved.World.Target.Things = []domain.Thing{}, []domain.Thing{} // nobody could place any
 		saved.World.Stock = domain.FirstStock()
 	}
+	if found < 13 {
+		saved.World = domain.Equip(saved.World)
+	}
 	// Kept as text: a date field of PocketBase is cut to the millisecond.
 	saved.At, err = time.Parse(time.RFC3339Nano, record.GetString("reached"))
 	return saved, err == nil, err
@@ -129,6 +133,7 @@ func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event
 			line.Set("recipe", string(e.Recipe))
 			line.Set("material", string(e.Material))
 			line.Set("cubes", e.Cubes)
+			line.Set("software", string(e.Software))
 			if e.Kind.AboutThing() {
 				line.Set("at", e.At)
 			}
@@ -186,7 +191,8 @@ func (s Store) Events(_ context.Context, before int64, limit int, withChoices bo
 			Why: domain.Cause(r.GetString("why")), By: r.GetString("author"),
 			Who: domain.Who{Name: r.GetString("name"), Robot: r.GetInt("robot")}, Room: domain.Place(r.GetString("room")),
 			Planet: domain.Planet(r.GetString("planet")), System: domain.System(r.GetString("system")), Speed: domain.Speed(r.GetString("speed")), Cells: r.GetInt("cells"),
-			Recipe: domain.RecipeKind(r.GetString("recipe")), Material: domain.Material(r.GetString("material")), Cubes: r.GetInt("cubes")}
+			Recipe: domain.RecipeKind(r.GetString("recipe")), Material: domain.Material(r.GetString("material")), Cubes: r.GetInt("cubes"),
+			Software: domain.RecipeKind(r.GetString("software"))}
 		if events[i].Planet != "" && events[i].System == "" {
 			events[i].System = domain.HD110067 // written when there was only one
 		}

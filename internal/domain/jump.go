@@ -90,6 +90,7 @@ func (t *turn) leap() {
 	switch t.Tick {
 	case t.Jump.Leaves:
 		t.Next, t.Parting = "", Parting{} // a planet of the system left
+		t.dropSearches()
 		t.record(Event{Kind: JumpBegan, Why: ByTime, Planet: t.Voyage.To})
 	case t.Jump.Arrives:
 		planets := t.Jump.To.Planets()

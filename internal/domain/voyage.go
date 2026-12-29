@@ -154,6 +154,7 @@ func (t *turn) leave(why Cause, by string) {
 	}
 	t.Before, t.Next, t.Changes, t.Parting = t.Voyage, "", nil, Parting{}
 	t.Voyage = Voyage{From: from, To: to, Left: t.Tick, Arrives: t.Tick + t.Speed.Lasts()}
+	t.dropSearches()
 	t.record(Event{Kind: ArkLeft, Why: why, By: by, Planet: from})
 }
 

@@ -776,7 +776,7 @@ func TestThePagesFollowTheCubes(t *testing.T) {
 	l, printer, last := workshop(t)
 	welcome, news, stop := l.Follow()
 	defer stop()
-	if !reflect.DeepEqual(welcome.Stock, []SeenStock{{domain.IronOre, 32, 0, 0, 0, 32}, {domain.Coal, 32, 0, 0, 0, 32}, {domain.Steel, 0, 0, 0, 0, 0}}) || !reflect.DeepEqual(welcome.Recipes, domain.Recipes) {
+	if !reflect.DeepEqual(welcome.Stock, []SeenStock{{domain.IronOre, 32, 0, 0, 0, 32}, {domain.Coal, 32, 0, 0, 0, 32}, {domain.CopperOre, 0, 0, 0, 0, 0}, {domain.Steel, 0, 0, 0, 0, 0}}) {
 		t.Fatalf("one there is none of is told too: %+v", welcome.Stock)
 	}
 	if want := []SeenPrinter{{At: printer.At, Inputs: make([]SeenPile, 4), Output: []domain.Material{}, State: domain.NoRecipe}}; !reflect.DeepEqual(welcome.Printers, want) {
@@ -825,7 +825,7 @@ func TestThePagesFollowTheCubes(t *testing.T) {
 		}
 		// The columns add up, also while a cube is made or carried: a cube of steel is one of each that is gone.
 		for i, s := range stock {
-			if s.Total != s.Stock+s.Printers+s.Capsules+s.Robots || i < 2 && s.Total+stock[2].Total != 32 {
+			if s.Total != s.Stock+s.Printers+s.Capsules+s.Robots || i < 2 && s.Total+stock[3].Total != 32 {
 				t.Fatalf("second %d: %+v", second, stock)
 			}
 		}

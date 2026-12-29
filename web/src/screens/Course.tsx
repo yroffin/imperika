@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
-import type { DecisionRequest, KnownSpeed, KnownSystem, Seen } from '../api/contract'
+import type { DecisionRequest, ForgottenWorld, KnownPlanet, KnownSpeed, KnownSystem, Seen } from '../api/contract'
 import { t } from '../i18n'
 
 type Send = (kind: DecisionRequest['kind'], more?: Partial<DecisionRequest>) => void
 
 /** Where the ark goes next (ADR 0025, ADR 0028). The server says what may be done: a choice shows once it has it. */
-export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
+export function Course({ seen, systems, speeds, searched, onLook, onClose, onRefused }: {
   seen: Seen
   systems: readonly KnownSystem[]
   speeds: readonly KnownSpeed[]
+  /** The forgotten worlds searched, of all the systems. */
+  searched: readonly ForgottenWorld[]
   onLook: (at: 'planet' | 'sun') => void
   onClose: () => void
   onRefused: () => void
@@ -53,6 +55,7 @@ export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
                   </span>
                   <span className="state">{here ? (voyage.left === null ? t.course.here : t.course.towards) : chosen ? t.course.chosen : ''}</span>
                 </button>
+                <Forgotten planet={known} found={searched.find((world) => world.system === system.system && world.planet === planet)} />
               </li>
             )
           })}
@@ -75,6 +78,19 @@ export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
       <Jump seen={seen} systems={systems} send={send} />
       <p role="alert">{failed && t.course.failed}</p>
     </section>
+  )
+}
+
+/** What is told of a forgotten world: whether it was searched, and the message found there, to be read again. */
+function Forgotten({ planet: { forgotten }, found }: { planet: KnownPlanet; found: ForgottenWorld | undefined }) {
+  const [open, setOpen] = useState(false)
+  if (!forgotten) return null
+  return (
+    <div className="forgotten">
+      <span className="quiet">{t.course.forgotten(found !== undefined)}</span>
+      {found && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t.course.hide : t.course.read}</button>}
+      {found && open && <><p>{t.found.makes(found)}</p><blockquote>{t.found.words(found)}</blockquote></>}
+    </div>
   )
 }
 

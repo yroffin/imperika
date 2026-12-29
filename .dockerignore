@@ -7,5 +7,6 @@
 !internal/
 !migrations/
 !web/
+!config/
 web/node_modules/
 web/dist/

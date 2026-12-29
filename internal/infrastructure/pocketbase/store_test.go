@@ -128,6 +128,7 @@ func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
 	kept := saved.World
 	kept.Crew, kept.Random = nil, old.Random // the lots drawn for the crew
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old = domain.Equip(old)
 	old = domain.Moor(old)
 	if !reflect.DeepEqual(kept, old) {
 		t.Errorf("something was lost: %+v", kept)
@@ -157,6 +158,7 @@ func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
 	must(t, json.Unmarshal([]byte(worldFormat2), &want))
 	want.Deck, want.Target = domain.FirstDeck(), domain.FirstDeck()
 	want.Stock = domain.FirstStock()
+	want = domain.Equip(want)
 	if !found || !reflect.DeepEqual(saved.World, domain.Moor(domain.GiveNeeds(want))) {
 		t.Errorf("only the deck, the needs and the voyage must change: %+v", saved.World)
 	}
@@ -205,6 +207,7 @@ func TestAWorldWithoutNeedsGetsThem(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat3), &old))
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old = domain.Equip(old)
 	saved.World.Random = old.Random // the lots drawn for the needs
 	if !reflect.DeepEqual(saved.World, domain.Moor(old)) {
 		t.Error("something was lost")
@@ -232,6 +235,7 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat4), &old))
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old = domain.Equip(old)
 	kept := world
 	kept.Voyage, kept.Speed, kept.System = domain.Voyage{}, "", ""
 	if !reflect.DeepEqual(kept, old) {
@@ -277,6 +281,7 @@ func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat5), &old))
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old = domain.Equip(old)
 	old.Speed, old.System = domain.Cruise, domain.HD110067
 	if !found || saved.World.Next != "" || !saved.World.UnderWay() || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("it goes on with its voyage, with no choice made: %q, %+v", saved.World.Next, saved.World.Voyage)
@@ -315,6 +320,7 @@ func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat6), &old))
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old = domain.Equip(old)
 	due := old.Voyage.Arrives
 	old.Speed, old.System = domain.Cruise, domain.HD110067
 	if !found || !reflect.DeepEqual(saved.World, old) || old.Next != domain.PlanetD {
@@ -360,6 +366,7 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat7), &old))
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old = domain.Equip(old)
 	old.System = domain.HD110067
 	if !found || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("nothing else may change: %q, %+v", saved.World.System, saved.World.Voyage)
@@ -424,6 +431,7 @@ func TestAWorldWithoutTargetHasItsDeckForOne(t *testing.T) {
 	must(t, json.Unmarshal([]byte(worldFormat8), &old))
 	was := old.Deck
 	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
+	old = domain.Equip(old)
 	if !found || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("nothing else may change: %+v", saved.World.Crew)
 	}
@@ -518,6 +526,7 @@ func TestAWorldWithoutThingsHasAStock(t *testing.T) {
 		t.Fatal("the saved world must have marks, works under way, and nothing of what came after")
 	}
 	old.Stock, old.Deck.Things, old.Target.Things = []int{32, 32, 0}, []domain.Thing{}, []domain.Thing{}
+	old = domain.Equip(old)
 	if !found || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("nothing else may change: %+v", saved.World.Target)
 	}
@@ -596,6 +605,7 @@ func TestAWorldWithoutCapsulesHasNone(t *testing.T) {
 	if len(old.Printers) != 1 || !slices.ContainsFunc(old.Marks, func(m domain.Mark) bool { return m.Kind == domain.Landing }) || !slices.ContainsFunc(old.Crew, func(p domain.Person) bool { return p.Load != "" }) {
 		t.Fatal("the saved world must have a printer, a landing pad, and a cube on a robot")
 	}
+	old = domain.Equip(old)
 	if !found || !reflect.DeepEqual(saved.World, old) || saved.World.Capsules != nil || saved.World.Parting.Asked {
 		t.Errorf("nothing may change: %+v", saved.World.Capsules)
 	}
@@ -645,6 +655,84 @@ func TestAWorldWithoutCapsulesHasNone(t *testing.T) {
 	}
 	if e := kinds[domain.CapsuleBack]; e.At != at || e.Cubes != domain.CapsuleCubes || e.Planet == "" || e.Material == "" || kinds[domain.CapsuleStopped].At != at || kinds[domain.CapsuleFreed].By != "p@example.com" {
 		t.Errorf("got %+v", kinds)
+	}
+}
+
+//go:embed testdata/world-format-12.json
+var worldFormat12 string
+
+// With a printer at work and a capsule away: what they do goes on, the stock keeps its numbers, and only the software for steel is there.
+// Stopped during a search, it is found again, with what the journal says of it.
+func TestAWorldWithoutSoftwareHasTheOneForSteel(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 12)
+	record.Set("reached", time.Date(2026, 12, 29, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat12)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat12), &old))
+	if len(old.Stock) != 3 || old.Printers[0].Making != domain.SteelRecipe || !slices.ContainsFunc(old.Capsules, domain.CapsuleAt.Away) || !slices.ContainsFunc(old.Crew, func(p domain.Person) bool { return p.Load != "" }) || old.Software != nil {
+		t.Fatal("the saved world must have a printer at work, a capsule away, a cube on a robot, and no software")
+	}
+	want := old
+	want.Stock = append(slices.Clone(old.Stock), 0, 0, 0, 0, 0, 0, 0)
+	want.Software, want.Had = []domain.RecipeKind{domain.SteelRecipe}, []domain.Material{domain.IronOre, domain.Coal}
+	if !found || !reflect.DeepEqual(saved.World, want) {
+		t.Errorf("nothing else may change: %+v", saved.World.Stock)
+	}
+
+	world, told := saved.World, []domain.Event(nil)
+	live := func(until func() bool, orders ...domain.Order) {
+		for end := world.Tick + 10_000; !until(); {
+			if world.Tick == end {
+				t.Fatalf("it never happens: %+v", world.Capsules)
+			}
+			var more []domain.Event
+			world, more = domain.Step(world, domain.Input{Orders: orders})
+			told, orders = append(told, more...), nil
+		}
+	}
+	away := slices.IndexFunc(old.Capsules, domain.CapsuleAt.Away)
+	due := world.Capsules[away].Back()
+	live(func() bool { return world.Tick == due })
+	if back := told[slices.IndexFunc(told, func(e domain.Event) bool { return e.Kind == domain.CapsuleBack })]; back.Material != old.Capsules[away].Of || back.Cubes != domain.CapsuleCubes {
+		t.Errorf("its trip goes on: %+v", back)
+	}
+	live(func() bool { return world.Stock[2] > old.Stock[2]+2 })
+
+	order := func(kind domain.OrderKind) domain.Order {
+		return domain.Order{Kind: kind, By: "p@example.com", Stop: world.Stop(), Planet: domain.PlanetD, At: world.Capsules[0].At}
+	}
+	live(func() bool { return world.UnderWay() }, order(domain.ChooseCourse))
+	live(func() bool { return !world.UnderWay() && world.Capsules[0].Cubes == 0 })
+	live(func() bool { return world.Capsules[0].Searches() }, order(domain.SearchWorld))
+	must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if !reflect.DeepEqual(again.World, world) {
+		t.Errorf("saved again, it differs: %+v", again.World.Capsules)
+	}
+	kept := len(told)
+	live(func() bool { return world.Knows(domain.PlasticRecipe) })
+	must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told[kept:]))
+	again, _, err = store.Load(ctx)
+	must(t, err)
+	if !reflect.DeepEqual(again.World, world) {
+		t.Errorf("with its software, it differs: %+v", again.World.Software)
+	}
+	events, err := store.Events(ctx, math.MaxInt64, 10_000, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(told)) {
+		t.Error("the journal differs")
+	}
+	last := events[slices.IndexFunc(events, func(e domain.Event) bool { return e.Kind == domain.SoftwareFound })]
+	if last.Software != domain.PlasticRecipe || last.By != "p@example.com" || last.Planet != domain.PlanetD || last.At != old.Capsules[0].At {
+		t.Errorf("got %+v", last)
 	}
 }
 

@@ -39,17 +39,19 @@ const (
 	CapsuleStopped EventKind = "capsule_stopped"
 	CapsuleFreed   EventKind = "capsule_freed"
 	CapsuleBack    EventKind = "capsule_back"
+	SearchAsked    EventKind = "search_asked"
+	SoftwareFound  EventKind = "software_found"
 )
 
 // EventKinds lists them all.
-var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken, RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CarryingTaken, DepartureAsked, CapsuleStopped, CapsuleFreed, CapsuleBack}
+var EventKinds = []EventKind{WorldBorn, DayBegan, PlayerArrived, PlayerLeft, VigilWent, VigilCame, VigilLifted, VigilRestored, RoomChosen, MoraleLow, MoraleBack, ArkLeft, ArkArrived, CourseChosen, CourseDropped, SpeedSet, JumpPrepared, JumpCalledOff, JumpBegan, JumpEnded, WorksOrdered, WorksDone, WorkTaken, RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CarryingTaken, DepartureAsked, CapsuleStopped, CapsuleFreed, CapsuleBack, SearchAsked, SoftwareFound}
 
 // Choice tells whether it is someone who chose what to do: so frequent that it has its own share of the journal (ADR 0014).
 func (k EventKind) Choice() bool { return k == RoomChosen || k == WorkTaken || k == CarryingTaken }
 
 // AboutThing tells whether it has a place, see Event.At.
 func (k EventKind) AboutThing() bool {
-	return slices.Contains([]EventKind{RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CapsuleStopped, CapsuleFreed, CapsuleBack}, k)
+	return slices.Contains([]EventKind{RecipeSet, RecipeDropped, PrinterBegan, PrinterStopped, CapsuleStopped, CapsuleFreed, CapsuleBack, SearchAsked, SoftwareFound}, k)
 }
 
 // Cause tells why something happened: what makes a behaviour understandable afterwards (ADR 0012).
@@ -90,7 +92,7 @@ type Event struct {
 	// Who chose, goes to work or to carry, or whose morale it is. Which room: for RoomChosen only.
 	Who  Who   `json:"who"`
 	Room Place `json:"room"`
-	// Planet is the one left, reached, chosen or no longer chosen, to leave for, or where a capsule was.
+	// Planet is the one left, reached, chosen or no longer chosen, to leave for, to search, or where a capsule was.
 	Planet Planet `json:"planet"`
 	// System is the one of the planet, or the one to reach for a jump prepared or called off. Empty for the rest.
 	System System `json:"system"`
@@ -109,4 +111,6 @@ type Event struct {
 	// Material is what a printer lacks, for ByLack, or what a capsule brought, with how many cubes, for CapsuleBack.
 	Material Material `json:"material"`
 	Cubes    int      `json:"cubes"`
+	// Software is the one found, for SoftwareFound only.
+	Software RecipeKind `json:"software"`
 }

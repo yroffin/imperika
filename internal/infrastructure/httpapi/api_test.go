@@ -129,6 +129,8 @@ func TestWhoMayCallWhat(t *testing.T) {
 		{"POST", "/orders", `{"kind":"free_capsule","at":{"x":31,"z":6}}`, 202, 202},
 		{"POST", "/orders", `{"kind":"stop_capsule","at":{"x":0.5,"z":6}}`, 400, 400},
 		{"POST", "/admin/orders", `{"kind":"stop_capsule"}`, 403, 400},
+		{"POST", "/orders", `{"kind":"search_world","at":{"x":31,"z":6}}`, 202, 202},
+		{"POST", "/admin/orders", `{"kind":"search_world"}`, 403, 400},
 		{"POST", "/draft", `{"strokes":[]}`, 200, 200},
 		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"common","from":{"x":30,"z":24},"to":{"x":39,"z":24}}}]}`, 200, 200},
 		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"wall","from":{"x":30,"z":24},"to":{"x":39,"z":24}}}]}`, 200, 200},
@@ -357,8 +359,8 @@ func TestAPlayerChoosesARecipe(t *testing.T) {
 	stream := bufio.NewReader(s.call("player", "GET", "/live", "").Body)
 	var welcome application.Welcome
 	message(t, stream, &welcome)
-	if len(welcome.Printers) != 1 || welcome.Printers[0].Recipe != nil || len(welcome.Stock) != 3 || len(welcome.Recipes) != 1 {
-		t.Fatalf("welcome: %+v, %+v, %+v", welcome.Printers, welcome.Stock, welcome.Recipes)
+	if len(welcome.Printers) != 1 || welcome.Printers[0].Recipe != nil || len(welcome.Stock) != 4 || len(welcome.Software.Recipes) != 1 {
+		t.Fatalf("welcome: %+v, %+v, %+v", welcome.Printers, welcome.Stock, welcome.Software.Recipes)
 	}
 	for i, c := range []struct {
 		recipe string

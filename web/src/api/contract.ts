@@ -149,13 +149,14 @@ export interface Mark {
   readonly way: Way
 }
 
-export type Material = 'iron_ore' | 'coal' | 'steel'
+export type Material = 'iron_ore' | 'coal' | 'steel' | 'copper_ore' | 'ice' | 'lithium' | 'plastic' | 'battery' | 'motor' | 'drill'
 
 export interface KnownPlanet {
   readonly planet: Planet
   readonly rank: number
   readonly size: number
   readonly holds: readonly Material[]
+  readonly forgotten: boolean
 }
 
 export interface KnownSystem {
@@ -225,7 +226,7 @@ export interface SeenPerson {
   readonly needs: SeenNeeds | null
 }
 
-export type RecipeKind = 'steel'
+export type RecipeKind = 'steel' | 'plastic' | 'motor' | 'battery' | 'drill'
 
 export interface SeenPile {
   readonly of: Material | null
@@ -245,13 +246,17 @@ export interface SeenPrinter {
   readonly left: number | null
 }
 
-export type Gathering = 'goes' | 'loads' | 'comes_back' | 'unloads' | 'ready' | 'leaving' | 'stopped' | 'jump' | 'under_way' | 'too_late'
+export type Gathering = 'goes' | 'loads' | 'searches' | 'comes_back' | 'unloads' | 'ready' | 'leaving' | 'stopped' | 'jump' | 'under_way' | 'too_late'
+
+export type Searching = 'ready' | 'none' | 'searched' | 'leaving' | 'asked' | 'other'
 
 export interface SeenCapsule {
   readonly at: Cell
   readonly state: Gathering
   readonly stopped: boolean
   readonly held: boolean
+  readonly search: Searching
+  readonly searching: boolean
   readonly planet: Planet | null
   readonly left: number | null
   readonly flight: number | null
@@ -275,6 +280,18 @@ export interface Recipe {
   readonly lasts: number
 }
 
+export interface ForgottenWorld {
+  readonly system: System
+  readonly planet: Planet
+  readonly recipe: RecipeKind
+}
+
+export interface SeenSoftware {
+  readonly recipes: readonly Recipe[]
+  readonly toFind: number
+  readonly searched: readonly ForgottenWorld[]
+}
+
 export interface Welcome {
   readonly seen: Seen
   readonly deck: Deck
@@ -288,10 +305,10 @@ export interface Welcome {
   readonly printers: readonly SeenPrinter[]
   readonly capsules: readonly SeenCapsule[]
   readonly stock: readonly SeenStock[]
-  readonly recipes: readonly Recipe[]
+  readonly software: SeenSoftware
 }
 
-export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken' | 'departure_asked' | 'capsule_stopped' | 'capsule_freed' | 'capsule_back'
+export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken' | 'departure_asked' | 'capsule_stopped' | 'capsule_freed' | 'capsule_back' | 'search_asked' | 'software_found'
 
 export type Cause = 'time' | 'presence' | 'absence' | 'order' | 'player' | 'hunger' | 'fatigue' | 'morale' | 'loneliness' | 'company' | 'works' | 'printing' | 'lack' | 'full' | 'gathering' | 'recall'
 
@@ -318,6 +335,7 @@ export interface Told {
   readonly recipe: RecipeKind | null
   readonly material: Material | null
   readonly cubes: number | null
+  readonly software: RecipeKind | null
 }
 
 export interface Strip {
@@ -337,6 +355,7 @@ export interface News {
   readonly capsules: readonly SeenCapsule[]
   readonly dismantled: readonly Cell[]
   readonly stock: readonly SeenStock[] | null
+  readonly software: SeenSoftware | null
   readonly built: readonly Strip[]
   readonly things: readonly Thing[] | null
   readonly target: Deck | null
@@ -356,7 +375,7 @@ export interface Forecast {
   readonly counts: readonly Count[]
 }
 
-export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump' | 'order_works' | 'set_recipe' | 'stop_capsule' | 'free_capsule'
+export type OrderKind = 'lift_vigil' | 'restore_vigil' | 'choose_course' | 'drop_course' | 'leave_now' | 'set_speed' | 'prepare_jump' | 'call_off_jump' | 'order_works' | 'set_recipe' | 'stop_capsule' | 'free_capsule' | 'search_world'
 
 export interface OrderRequest {
   readonly kind: OrderKind

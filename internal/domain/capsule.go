@@ -19,13 +19,22 @@ const (
 	PadAround = (LandingWide - ThingWide) / 2
 )
 
+// Search is a forgotten world to search, asked for by a player (ADR 0035).
+type Search struct {
+	Asked bool   `json:"asked"`
+	By    string `json:"by"`
+}
+
 // CapsuleAt is what a capsule holds and does. It is known by the corner of its cradle, and is there from when it can first be used to
 // when the first cell of its cradle is taken away.
 type CapsuleAt struct {
 	At Cell `json:"at"`
 	// Stopped is true when a player wants it to stay.
 	Stopped bool `json:"stopped"`
-	// Of is what it brings, or has on its cradle, and Cubes how many it has there: none while it is away, see Loaded.
+	// Search is the one that its next trip is for, or the one under way until it is back or cut short.
+	Search Search `json:"search"`
+	// Of is what it brings, or has on its cradle, and Cubes how many it has there: none while it is away, see Loaded. Away for nothing, it
+	// searches.
 	Of    Material `json:"of"`
 	Cubes int      `json:"cubes"`
 	// To is the planet of the trip under way, empty on its cradle.
@@ -41,9 +50,15 @@ func (c CapsuleAt) Away() bool { return c.To != "" }
 // Back is the tick when it is on its cradle again: the way back is as long as the one it made.
 func (c CapsuleAt) Back() int64 { return c.Turns + min(Reaching, c.Turns-c.Left) }
 
+// Searches tells whether the trip under way is a search, cut short or not.
+func (c CapsuleAt) Searches() bool { return c.Away() && c.Of == "" }
+
+// whole tells whether the trip under way was not cut short: all the time there is spent, or to be.
+func (c CapsuleAt) whole() bool { return c.Turns >= c.Left+Reaching+Loading }
+
 // Loaded counts the cubes it has at a tick, away or not.
 func (c CapsuleAt) Loaded(tick int64) int {
-	if !c.Away() {
+	if !c.Away() || c.Searches() {
 		return c.Cubes
 	}
 	spent := min(tick, c.Turns) - c.Left - Reaching
@@ -97,6 +112,7 @@ type Gathering string
 const (
 	Goes      Gathering = "goes"
 	Loads     Gathering = "loads"
+	Explores  Gathering = "searches"
 	ComesBack Gathering = "comes_back"
 	Unloads   Gathering = "unloads"
 	GoesSoon  Gathering = "ready"
@@ -109,7 +125,7 @@ const (
 )
 
 // Gatherings lists them all.
-var Gatherings = []Gathering{Goes, Loads, ComesBack, Unloads, GoesSoon, Dismantled, Halted, WaitsJump, OnTheWay, TooLate}
+var Gatherings = []Gathering{Goes, Loads, Explores, ComesBack, Unloads, GoesSoon, Dismantled, Halted, WaitsJump, OnTheWay, TooLate}
 
 // Gathering tells what a capsule does, or why it stays.
 func (w World) Gathering(c CapsuleAt) Gathering {
@@ -118,13 +134,15 @@ func (w World) Gathering(c CapsuleAt) Gathering {
 		return ComesBack
 	case c.Away() && w.Tick < c.Left+Reaching:
 		return Goes
+	case c.Searches():
+		return Explores
 	case c.Away():
 		return Loads
 	case c.Cubes > 0:
 		return Unloads
 	case !w.Keeps(c):
 		return Dismantled
-	case c.Stopped:
+	case c.Stopped && !c.Search.Asked: // for a search, it goes once more
 		return Halted
 	case w.Held():
 		return WaitsJump
@@ -152,10 +170,15 @@ func (w World) gathers() Material {
 	return best
 }
 
-// recall turns back those away, all of them or only those that the target no longer has.
+// recall turns back those away, all of them or only those that the target no longer has. A search cut short is over, and so is one that
+// can no longer begin.
 func (t *turn) recall(all bool) {
 	for i, c := range t.Capsules {
-		if back := c.recalled(t.Tick); back != c && (all || !t.Keeps(c)) {
+		back, leaves := c.recalled(t.Tick), !t.Keeps(c)
+		if cut := c.Searches() && back.Turns != c.Turns; cut || leaves && !(c.Searches() && c.whole()) {
+			back.Search = Search{}
+		}
+		if back != c && (all || leaves) {
 			t.Capsules = slices.Clone(t.Capsules)
 			t.Capsules[i] = back
 		}
@@ -168,12 +191,19 @@ func (t *turn) land() {
 		if !c.Away() || t.Tick < c.Back() {
 			continue
 		}
-		why := ByTime
-		if c.Turns < c.Left+Reaching+Loading {
-			why = ByRecall
-		}
 		cubes := c.Loaded(t.Tick)
-		t.record(Event{Kind: CapsuleBack, Why: why, At: c.At, Planet: c.To, Material: c.Of, Cubes: cubes})
+		switch {
+		case c.Searches() && c.whole():
+			t.learn(c)
+			c.Search = Search{}
+		case c.whole():
+			t.record(Event{Kind: CapsuleBack, Why: ByTime, At: c.At, Planet: c.To, Material: c.Of, Cubes: cubes})
+		default:
+			t.record(Event{Kind: CapsuleBack, Why: ByRecall, At: c.At, Planet: c.To, Material: c.Of, Cubes: cubes})
+		}
+		if cubes > 0 && !slices.Contains(t.Had, c.Of) {
+			t.Had = append(slices.Clone(t.Had), c.Of)
+		}
 		t.Capsules = slices.Clone(t.Capsules)
 		c.To, c.Cubes, c.Left, c.Turns = "", cubes, 0, 0
 		if cubes == 0 {
@@ -201,8 +231,11 @@ func (t *turn) launch() {
 		if of == "" {
 			of = t.gathers()
 		}
+		if c.Of = of; c.Search.Asked {
+			c.Of = ""
+		}
 		t.Capsules = slices.Clone(t.Capsules)
-		c.Of, c.To, c.Left, c.Turns = of, t.Voyage.To, t.Tick, t.Tick+Reaching+Loading
+		c.To, c.Left, c.Turns = t.Voyage.To, t.Tick, t.Tick+Reaching+Loading
 		t.Capsules[i] = c
 	}
 }

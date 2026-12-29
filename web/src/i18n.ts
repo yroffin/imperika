@@ -1,5 +1,5 @@
 import { CAPSULE_CUBES, MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
-import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Material, Paint, Place, Planet, Recipe, RecipeKind, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
+import type { Activity, Area, Cause, EventKind, ForgottenWorld, KnownPlanet, KnownSystem, Material, Paint, Place, Planet, Recipe, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -46,6 +46,8 @@ const events: Record<EventKind, string> = {
   capsule_stopped: 'Une capsule est arrêtée',
   capsule_freed: 'Une capsule peut repartir',
   capsule_back: 'Une capsule revient d’une planète',
+  search_asked: 'Fouille demandée sur une planète',
+  software_found: 'Logiciel trouvé sur une planète',
 }
 const causes: Record<Cause, string> = {
   time: 'c’était l’heure',
@@ -65,10 +67,26 @@ const causes: Record<Cause, string> = {
   gathering: 'la récolte',
   recall: 'rappel avant la fin',
 }
-const recipes: Record<RecipeKind, string> = { steel: 'acier' }
-const materials: Record<Material, string> = { iron_ore: 'Minerai de fer', coal: 'Charbon', steel: 'Acier' }
-/** What a printer lacks. */
-const lacked: Record<Material, string> = { iron_ore: 'du minerai de fer', coal: 'du charbon', steel: 'de l’acier' }
+/** Each material alone, then as some of it: what a printer lacks. A recipe has the name of what it gives. */
+const matters: Record<Material, readonly [string, string]> = {
+  iron_ore: ['Minerai de fer', 'du minerai de fer'],
+  coal: ['Charbon', 'du charbon'],
+  steel: ['Acier', 'de l’acier'],
+  copper_ore: ['Minerai de cuivre', 'du minerai de cuivre'],
+  ice: ['Glace', 'de la glace'],
+  lithium: ['Lithium', 'du lithium'],
+  plastic: ['Plastique', 'du plastique'],
+  battery: ['Batterie au lithium', 'une batterie au lithium'],
+  motor: ['Moteur électrique', 'un moteur électrique'],
+  drill: ['Perceuse sans fil', 'une perceuse sans fil'],
+}
+/** The words left on the forgotten worlds by those who lived there. */
+const words: Readonly<Record<string, string>> = {
+  'hd110067 d': '« Nous étions trois cents. Le fer ne manquait pas, le reste si. Prenez ce qui tourne encore. »',
+  'hd110067 g': '« Les moteurs ont tenu plus longtemps que nous. Si vous rentrez, dites que nous avions essayé. »',
+  'hd136352 c': '« Les derniers sont partis ce matin. Nous laissons les machines allumées, au cas où quelqu’un reviendrait. »',
+  'hd136352 d': '« On nous a dit que la Terre n’existait pas. Nous avons gardé la carte quand même. »',
+}
 const activities: Record<Activity, string> = { stays: 'Reste sur place', walks: 'Marche', eats: 'Mange', sleeps: 'Dort', works: 'Travaille', carries: 'Transporte' }
 
 /** Each place alone, then as a destination. */
@@ -100,7 +118,7 @@ const ordered = (built: number, added: number, rubbed: number) =>
 const area = (squareMetres: number) => (squareMetres > 0 && squareMetres < 1 ? 'moins de 1 m²' : `${count.format(Math.floor(squareMetres))} m²`)
 const worksLeft = ({ left, hands }: SeenWorks) => `${cells(left)}, ${count.format(hands)} au travail`
 /** What someone does. Who has a cube, or goes for one, carries on the way too. */
-const activity = ({ doing, thing, load }: Pick<SeenPerson, 'doing' | 'thing' | 'load'>) => (load ? `${activities.carries} : ${materials[load].toLowerCase()}` : activities[thing ? 'carries' : doing])
+const activity = ({ doing, thing, load }: Pick<SeenPerson, 'doing' | 'thing' | 'load'>) => (load ? `${activities.carries} : ${matters[load][0].toLowerCase()}` : activities[thing ? 'carries' : doing])
 const name = ({ name, robot }: Who) => name || `Robot ${robot}`
 
 const throttles: Record<Throttle, string> = {
@@ -142,6 +160,9 @@ export const t = {
     here: 'L’arche est ici',
     towards: 'L’arche y va',
     chosen: 'Choisie',
+    forgotten: (searched: boolean) => (searched ? 'Monde oublié, déjà fouillé' : 'Monde oublié, à fouiller'),
+    read: 'Lire le message',
+    hide: 'Replier le message',
     departs: ({ departs, next }: SeenCourse, voyage: SeenVoyage | null) =>
       departs === null ? 'Le cap et la vitesse attendent la fin du saut.'
         : `Départ${voyage?.left ? ', après la prochaine escale,' : ''} dans ${duration(departs)}${next ? '' : ', vers une planète tirée au sort'}.`,
@@ -231,7 +252,7 @@ export const t = {
     help: 'Glisser : dessiner. T : tourner la flèche ou l’imprimante. Bouton droit : tourner. Molette : zoom. Bouton du milieu, ou Espace et glisser : se déplacer. Échap ou B : fermer.',
   },
   name,
-  material: (material: Material) => materials[material],
+  material: (material: Material) => matters[material][0],
   stock: {
     title: 'Stock',
     close: 'Fermer',
@@ -253,27 +274,38 @@ export const t = {
       none: 'Sans recette',
       leaving: 'Se vide avant d’être démontée',
       full: `Attend : ${causes.full}`,
-      lacks: `Attend : il manque ${lacks ? lacked[lacks] : ''}`,
+      lacks: `Attend : il manque ${lacks ? matters[lacks][1] : ''}`,
     })[state],
     recipe: 'Recette',
     none: 'Aucune',
-    makes: ({ takes, gives, lasts }: Recipe) => `${materials[gives]} : ${all.format(takes.map((material) => `1 ${materials[material].toLowerCase()}`))}, ${duration(lasts)}`,
+    /** The recipes that nobody aboard knows: only how many. */
+    toFind: (software: number) => (software > 0 ? `${several(software, 'logiciel reste', 'logiciels restent')} à trouver, sur des mondes oubliés.` : ''),
+    makes: ({ takes, gives, lasts }: Recipe) => `${matters[gives][0]} : ${all.format(takes.map((material) => `1 ${matters[material][0].toLowerCase()}`))}, ${duration(lasts)}`,
     inputs: 'Entrées',
     output: 'Sortie',
     empty: 'Vide',
     cubes: (cubes: number) => `${cubes} / ${MOST_CUBES}`,
     failed: 'L’ordre n’est pas parti. Réessayez.',
   },
+  /** What was found on a forgotten world. */
+  found: {
+    title: ({ system, planet }: ForgottenWorld) => `Trouvé sur ${planetName(system, planet)}`,
+    makes: ({ recipe }: ForgottenWorld) => `Un logiciel oublié : les imprimantes peuvent maintenant fabriquer ${matters[recipe][1]}.`,
+    left: 'Ceux qui vivaient là ont laissé ces mots :',
+    words: ({ system, planet }: ForgottenWorld) => words[`${system} ${planet}`] ?? '',
+    close: 'Fermer',
+  },
   capsule: {
     title: things.capsule,
     close: 'Fermer',
     /** What it does, or why it stays. */
-    state: ({ state, left }: Pick<SeenCapsule, 'state' | 'left'>) => {
+    state: ({ state, left, searching }: Pick<SeenCapsule, 'state' | 'left' | 'searching'>) => {
       const back = `retour dans ${duration(left ?? 0)}`
       return ({
-        goes: `Part vers la planète, ${back}`,
+        goes: searching ? `Part fouiller la planète, ${back}` : `Part vers la planète, ${back}`,
         loads: `Charge des cubes, ${back}`,
-        comes_back: `Revient, ${back}`,
+        searches: `Fouille la planète, ${back}`,
+        comes_back: searching ? `Revient de sa fouille, ${back}` : `Revient, ${back}`,
         unloads: 'Les robots la vident',
         ready: 'Prête à partir',
         leaving: 'Va être démontée',
@@ -283,8 +315,9 @@ export const t = {
         too_late: 'Attend : elle ne serait pas revenue avant le départ de l’arche',
       })[state]
     },
-    /** What comes after what it does, when it is not to go again. */
-    then: ({ state, stopped, held }: Pick<SeenCapsule, 'state' | 'stopped' | 'held'>) => {
+    /** What comes after what it does, when it is to search, or not to go again. */
+    then: ({ state, stopped, held, search, searching }: Pick<SeenCapsule, 'state' | 'stopped' | 'held' | 'search' | 'searching'>) => {
+      if (search === 'asked' && !searching) return stopped ? 'Elle fouillera ce monde à son prochain trajet, puis restera ici.' : 'Elle fouillera ce monde à son prochain trajet.'
       if (held) return state === 'leaving' ? '' : 'Elle sera ensuite vidée et démontée.'
       return stopped && state !== 'stopped' ? 'Elle ne repartira pas ensuite.' : ''
     },
@@ -293,6 +326,16 @@ export const t = {
     cubes: (cubes: number) => `${cubes} / ${CAPSULE_CUBES}`,
     stop: 'Arrêter',
     free: 'Laisser repartir',
+    search: 'Fouiller ce monde',
+    /** Why it cannot be asked to search the forgotten world beside the ark. */
+    cannot: ({ search }: Pick<SeenCapsule, 'search'>) => ({
+      ready: '',
+      none: '',
+      searched: 'Ce monde oublié a déjà été fouillé.',
+      leaving: '',
+      asked: '',
+      other: 'Une autre capsule fouille déjà ce monde.',
+    })[search],
     failed: 'L’ordre n’est pas parti. Réessayez.',
   },
   crew: {
@@ -371,20 +414,20 @@ export const t = {
     journalFailed: 'Le journal n’a pas pu être lu.',
     choices: 'Montrer aussi qui choisit une pièce, va travailler ou va transporter',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed, recipe, cubes, material }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed' | 'recipe' | 'cubes' | 'material'>>) => {
-      const brought = kind === 'capsule_back' ? ` : ${several(cubes ?? 0, 'cube', 'cubes')}${material ? `, ${materials[material].toLowerCase()}` : ''}` : ''
+    told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed, recipe, cubes, material, software }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed' | 'recipe' | 'cubes' | 'material' | 'software'>>) => {
+      const more = software ? ` : ${matters[software][0].toLowerCase()}` : kind === 'capsule_back' ? ` : ${several(cubes ?? 0, 'cube', 'cubes')}${material ? `, ${matters[material][0].toLowerCase()}` : ''}` : ''
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
-      if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet)) + brought
+      if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet)) + more
       if (system) return events[kind].replace('un système', systems[system])
       if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
-      if (recipe && kind !== 'printer_stopped') return `${events[kind]} : ${recipes[recipe]}`
+      if (recipe && kind !== 'printer_stopped') return `${events[kind]} : ${matters[recipe][0].toLowerCase()}`
       if (changed !== null) return `${events[kind]} : ${ordered(changed, added ?? 0, rubbed ?? 0)}`
       return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
     },
     crew: 'À bord',
     who: 'Qui',
     cause: ({ why, by, material }: Pick<Told, 'why' | 'by'> & Partial<Pick<Told, 'material'>>) => {
-      if (why === 'lack' && material) return `il manque ${lacked[material]}`
+      if (why === 'lack' && material) return `il manque ${matters[material][1]}`
       return by ? `${causes[why]} de ${by}` : causes[why]
     },
   },

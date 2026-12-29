@@ -15,15 +15,24 @@ func checkCubes(t *testing.T, was, now World) {
 		stock, printers, capsules, robots := w.Aboard(m)
 		return stock + printers + capsules + robots
 	}
-	came := map[Material]int{}
+	came := map[Material]int{} // and what ended recipes gave, but for what they took
 	for _, c := range was.Capsules {
 		if c.Away() && now.Tick >= c.Back() {
 			came[c.Of] += c.Loaded(now.Tick)
 		}
 	}
-	ended := total(now, Steel) - total(was, Steel)
-	if ended < 0 || total(was, IronOre)+came[IronOre]-total(now, IronOre) != ended || total(was, Coal)+came[Coal]-total(now, Coal) != ended {
-		t.Fatalf("tick %d: cubes were lost, or came from nowhere: %v, %v", now.Tick, was.Stock, now.Stock)
+	for _, p := range was.Printers {
+		if made := recipe(p.Making); made != nil && now.Tick >= p.Ends {
+			came[made.Gives]++
+			for _, m := range made.Takes {
+				came[m]--
+			}
+		}
+	}
+	for _, m := range Materials {
+		if len(now.Stock) > 0 && total(was, m)+came[m] != total(now, m) {
+			t.Fatalf("tick %d: %s was lost, or came from nowhere: %v, %v", now.Tick, m, was.Stock, now.Stock)
+		}
 	}
 	if slices.ContainsFunc(now.Stock, func(n int) bool { return n < 0 }) {
 		t.Fatalf("tick %d: stock %v", now.Tick, now.Stock)
@@ -51,6 +60,15 @@ func checkCubes(t *testing.T, was, now World) {
 			}
 		}
 	}
+}
+
+// kept is a stock with these cubes, and none of the rest.
+func kept(cubes map[Material]int) []int {
+	stock := make([]int, len(Materials))
+	for i, m := range Materials {
+		stock[i] = cubes[m]
+	}
+	return stock
 }
 
 // shop is a world with a reserve and some printers, built at once.
@@ -107,7 +125,7 @@ func TestAPrinterMakesAllTheSteelThereIs(t *testing.T) {
 	start := world.Tick
 	world, told = lived(t, world, 3000, func(w World) bool { return w.Stock[2] == 32 })
 	t.Logf("32 cubes of steel in %d ticks", world.Tick-start)
-	if !slices.Equal(world.Stock, []int{0, 0, 32}) || world.Tick-start < 32*30 || world.Tick-start > 32*30+200 {
+	if !slices.Equal(world.Stock, kept(map[Material]int{Steel: 32})) || world.Tick-start < 32*30 || world.Tick-start > 32*30+200 {
 		t.Errorf("after %d ticks: %v", world.Tick-start, world.Stock)
 	}
 	if began := only(told, PrinterBegan); len(began) != 1 || began[0].Recipe != SteelRecipe {
@@ -242,7 +260,7 @@ func TestACubeIsTakenAndPutInATick(t *testing.T) {
 // 24 robots and four places at each input: checkCubes holds the limit at each tick.
 func TestNobodySetsOutForAFullInput(t *testing.T) {
 	world := shop(t, 2, aReserve, aPrinter)
-	world.Stock = []int{100, 100, 0}
+	world.Stock = kept(map[Material]int{IronOre: 100, Coal: 100})
 	for i := range world.Crew {
 		world.Crew[i].Left = 1
 	}
@@ -298,6 +316,7 @@ func TestARecipeForNothing(t *testing.T) {
 		"a reserve":        {world, Order{Kind: SetRecipe, At: aReserve.At, Recipe: SteelRecipe}},
 		"already none":     {world, Order{Kind: SetRecipe, At: aPrinter.At}},
 		"unknown":          {world, Order{Kind: SetRecipe, At: aPrinter.At, Recipe: "bread"}},
+		"no software":      {world, Order{Kind: SetRecipe, At: aPrinter.At, Recipe: PlasticRecipe}},
 		"to be taken away": {leaving, Order{Kind: SetRecipe, At: aPrinter.At, Recipe: SteelRecipe}},
 	} {
 		if next, told := Step(c.world, Input{Orders: []Order{c.order}}); len(only(told, RecipeSet)) != 0 || len(next.Printers) == 1 && next.Printers[0].Recipe != "" {
@@ -494,7 +513,7 @@ func TestAnyTargetIsReachedWithCubes(t *testing.T) {
 
 func anyTargetWithCubes(t *testing.T, seed uint64) {
 	world, _ := NewWorld(seed)
-	world.Stock = []int{1000, 1000, 0}
+	world.Stock = kept(map[Material]int{IronOre: 1000, Coal: 1000})
 	draw, refused, waited, longest, gaps := lot(seed+40), 0, 0, 0, 0
 	for tries := range 60 {
 		// Always in the same places, so that they are in the way of each other.
@@ -602,7 +621,7 @@ func BenchmarkPrinters(b *testing.B) {
 	for !world.Deck.same(plan) {
 		world, _ = Step(world, Input{})
 	}
-	world.Stock = []int{1 << 30, 1 << 30, 0}
+	world.Stock = kept(map[Material]int{IronOre: 1 << 30, Coal: 1 << 30})
 	world, _ = Step(world, Input{})
 	var at []Cell
 	for _, p := range world.Printers {

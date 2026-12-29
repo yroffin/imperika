@@ -10,7 +10,11 @@ const CUT = 0.14
 /** Its edges are darker, so that a cube is told from the one below. */
 const EDGE = 0.55
 /** How each takes the light (ADR 0017). */
-const FINISHES: Readonly<Record<Material, Finish>> = { iron_ore: [0.8, 0.15, 0], coal: [0.42, 0.1, 0], steel: [0.35, 0.45, 0] }
+const FINISHES: Readonly<Record<Material, Finish>> = {
+  iron_ore: [0.8, 0.15, 0], coal: [0.42, 0.1, 0], steel: [0.35, 0.45, 0], copper_ore: [0.7, 0.25, 0], ice: [0.12, 0.05, 0], lithium: [0.5, 0.35, 0],
+  plastic: [0.45, 0, 0], battery: [0.4, 0.1, 0], motor: [0.38, 0.4, 0], drill: [0.55, 0.05, 0],
+}
+const MATERIALS = Object.keys(FINISHES) as Material[]
 
 /** All the cubes in sight, in one draw call: first those of the printers and of the capsules on their cradle, which stay as they are
  * from one news to the next, then those in the air and on robots, put again at each image. */
@@ -24,7 +28,7 @@ export class CubesMesh {
 
   /** Around is what they reflect, and robots how many may carry one. */
   constructor(around: Texture, paint: Paint, robots: number) {
-    this.#colours = { iron_ore: paint('cube-iron_ore'), coal: paint('cube-coal'), steel: paint('cube-steel') }
+    this.#colours = Object.fromEntries(MATERIALS.map((of) => [of, paint(`cube-${of}`)])) as Record<Material, Color>
     this.mesh = cubes(shining(around), MOST_THINGS * (THING_WIDE + 1) * MOST_CUBES + robots)
     this.mesh.count = 0
   }

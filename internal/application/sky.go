@@ -91,7 +91,7 @@ func describe() []KnownSystem {
 		known[i] = KnownSystem{System: name, LightYears: math.Round(s.parsecs*lightYears*10) / 10, SunSeen: s.sun() < faintest,
 			Planets: make([]KnownPlanet, len(name.Planets()))}
 		for j, p := range name.Planets() {
-			known[i].Planets[j] = KnownPlanet{Planet: p, Rank: j + 1, Size: s.orbits[p].radius, Holds: name.Holds(p)}
+			known[i].Planets[j] = KnownPlanet{Planet: p, Rank: j + 1, Size: s.orbits[p].radius, Holds: name.Holds(p), Forgotten: name.Forgotten(p)}
 		}
 	}
 	return known

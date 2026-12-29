@@ -99,6 +99,8 @@ type KnownPlanet struct {
 	Size float64 `json:"size"`
 	// Holds is what the capsules can gather there.
 	Holds []domain.Material `json:"holds"`
+	// Forgotten is true where people once lived. What they left is not told before it is found, see SeenSoftware.
+	Forgotten bool `json:"forgotten"`
 }
 
 // SeenVoyage tells where the ark is.
@@ -140,10 +142,37 @@ type Welcome struct {
 	Printers []SeenPrinter `json:"printers"`
 	// Capsules are those that can be used, away or not.
 	Capsules []SeenCapsule `json:"capsules"`
-	// Stock has all the materials, those there are none of too.
+	// Stock has the materials that count for the ark, the raw ones first, those there are none of now too.
 	Stock []SeenStock `json:"stock"`
-	// Recipes are all those a printer may follow. A recipe takes a cube at each input, in their order.
+	// Software is what the ark can make, and what it found.
+	Software SeenSoftware `json:"software"`
+}
+
+// SeenSoftware is the software aboard. Of what is still to be found, it only tells how many there are.
+type SeenSoftware struct {
+	// Recipes are those a printer may follow. A recipe takes a cube at each input, in their order.
 	Recipes []domain.Recipe `json:"recipes"`
+	// ToFind counts the software that is not aboard.
+	ToFind int `json:"toFind"`
+	// Searched lists the forgotten worlds searched, with the recipe that each gave.
+	Searched []domain.ForgottenWorld `json:"searched"`
+}
+
+func seeSoftware(w domain.World) SeenSoftware {
+	searched, left := w.Searched()
+	if searched == nil {
+		searched = []domain.ForgottenWorld{} // the pages expect a list
+	}
+	return SeenSoftware{Recipes: w.Known(), ToFind: left, Searched: searched}
+}
+
+// learned gives the software, only if some was found since some ticks before.
+func learned(before, after domain.World) *SeenSoftware {
+	if slices.Equal(before.Software, after.Software) {
+		return nil
+	}
+	software := seeSoftware(after)
+	return &software
 }
 
 // News is sent after each tick.
@@ -163,6 +192,8 @@ type News struct {
 	Dismantled []domain.Cell `json:"dismantled"`
 	// Stock is null but when it changed.
 	Stock *[]SeenStock `json:"stock"`
+	// Software is null but when some was found.
+	Software *SeenSoftware `json:"software"`
 	// Built is what changed of the deck since the last news, most often nothing.
 	Built []domain.Strip `json:"built"`
 	// Things are all those on the deck, null but when one came or went.
@@ -366,6 +397,10 @@ type SeenCapsule struct {
 	State   domain.Gathering `json:"state"`
 	Stopped bool             `json:"stopped"`
 	Held    bool             `json:"held"`
+	// Search tells whether a player may have it search the world beside the ark, or why not, and Searching whether the trip under way is a
+	// search.
+	Search    domain.Searching `json:"search"`
+	Searching bool             `json:"searching"`
 	// Planet is where it goes or comes back from, Left the ticks before it is back, and Flight those that part it from its cradle, on its
 	// way out or back. All are null when it is there.
 	Planet *domain.Planet `json:"planet"`
@@ -379,7 +414,7 @@ type SeenCapsule struct {
 func seeCapsules(w domain.World) []SeenCapsule {
 	out := make([]SeenCapsule, len(w.Capsules)) // never nil: the pages expect a list
 	for i, c := range w.Capsules {
-		out[i] = SeenCapsule{At: c.At, State: w.Gathering(c), Stopped: c.Stopped, Held: !w.Keeps(c), Cubes: c.Loaded(w.Tick)}
+		out[i] = SeenCapsule{At: c.At, State: w.Gathering(c), Stopped: c.Stopped, Held: !w.Keeps(c), Search: w.Searching(c), Searching: c.Searches(), Cubes: c.Loaded(w.Tick)}
 		if c.Of != "" {
 			out[i].Material = &c.Of
 		}
@@ -393,8 +428,9 @@ func seeCapsules(w domain.World) []SeenCapsule {
 }
 
 func seeStock(w domain.World) []SeenStock {
-	out := make([]SeenStock, len(domain.Materials))
-	for i, m := range domain.Materials {
+	listed := w.Listed()
+	out := make([]SeenStock, len(listed))
+	for i, m := range listed {
 		stock, printers, capsules, robots := w.Aboard(m)
 		out[i] = SeenStock{Material: m, Stock: stock, Printers: printers, Capsules: capsules, Robots: robots, Total: stock + printers + capsules + robots}
 	}
@@ -471,7 +507,7 @@ type Told struct {
 	Choice *Choice `json:"choice"`
 	// Who is whose morale changed, or who goes to work or to carry. Null for the rest.
 	Who *domain.Who `json:"who"`
-	// Planet is the one left, reached, chosen or no longer chosen, to leave for, or where a capsule was. Null for the rest.
+	// Planet is the one left, reached, chosen or no longer chosen, to leave for, to search, or where a capsule was. Null for the rest.
 	Planet *domain.Planet `json:"planet"`
 	// System is the one of the planet, or the one to reach for a jump prepared or called off. Null for the rest.
 	System *domain.System `json:"system"`
@@ -488,6 +524,8 @@ type Told struct {
 	Recipe   *domain.RecipeKind `json:"recipe"`
 	Material *domain.Material   `json:"material"`
 	Cubes    *int               `json:"cubes"`
+	// Software is the one found, null for the rest.
+	Software *domain.RecipeKind `json:"software"`
 }
 
 // Choice is the room someone goes to.
@@ -518,6 +556,10 @@ func tell(events []domain.Event) []Told {
 			}
 		case domain.CapsuleStopped, domain.CapsuleFreed:
 			out[i].At = &e.At
+		case domain.SearchAsked:
+			out[i].At, out[i].Planet, out[i].System = &e.At, &e.Planet, &e.System
+		case domain.SoftwareFound:
+			out[i].At, out[i].Planet, out[i].System, out[i].Software = &e.At, &e.Planet, &e.System, &e.Software
 		case domain.CapsuleBack:
 			out[i].At, out[i].Planet, out[i].System, out[i].Cubes = &e.At, &e.Planet, &e.System, &e.Cubes
 			if e.Material != "" {
