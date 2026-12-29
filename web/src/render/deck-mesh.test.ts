@@ -12,7 +12,7 @@ vi.mock('./palette', () => ({
   },
 }))
 
-const plan = (...rows: string[]): Deck => ({ width: rows[0]?.length ?? 0, depth: rows.length, rows })
+const plan = (...rows: string[]): Deck => ({ width: rows[0]?.length ?? 0, depth: rows.length, rows, things: [] })
 const deck = plan(' HHH', '#D+#')
 
 function boxes(mesh: InstancedMesh) {
@@ -78,4 +78,15 @@ it('makes the lines again when a wall comes or goes, and gives the old ones back
   const fresh = new DeckMesh(plan('H.#.H'))
   expect(mesh.lines.map(({ geometry }) => geometry.getAttribute('position').array)).toEqual(fresh.lines.map(({ geometry }) => geometry.getAttribute('position').array))
   expect(boxes(mesh.boxes)).toEqual(boxes(fresh.boxes))
+})
+
+it('puts a low block under each cell of a thing, and no line', () => {
+  const before = plan('HHH', 'H.H', 'HHH')
+  const mesh = new DeckMesh(before)
+  const lines = () => mesh.lines.reduce((sum, { geometry }) => sum + geometry.getAttribute('position').count, 0)
+  expect([boxes(mesh.boxes)[4]?.top, lines()]).toEqual([0, 4])
+  mesh.build(plan('HHH', 'HTH', 'HHH'))
+  expect(boxes(mesh.boxes)[4]).toMatchObject({ colour: 'thing' })
+  expect(boxes(mesh.boxes)[4]?.top).toBeCloseTo(0.12)
+  expect(lines()).toBe(0)
 })

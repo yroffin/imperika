@@ -16,8 +16,24 @@ func (d Deck) Differs(other Deck) []Strip {
 	if d.same(other) {
 		return []Strip{}
 	}
-	return other.strips(func(c Cell) bool { return other.Rows[c.Z][c.X] != d.Rows[c.Z][c.X] })
+	return other.strips(func(c Cell) bool { return d.differs(other, c) })
 }
+
+// differs tells whether a cell is another one in another plan of the same size: also when it is of another thing.
+func (d Deck) differs(other Deck, c Cell) bool {
+	sign := d.Rows[c.Z][c.X]
+	if sign != other.Rows[c.Z][c.X] {
+		return true
+	}
+	if sign != occupied {
+		return false
+	}
+	one, _ := d.thingOn(c)
+	another, _ := other.thingOn(c)
+	return one != another
+}
+
+var occupied = Occupied.sign()
 
 // Cells counts those of the strips.
 func Cells(strips []Strip) (count int) {
@@ -27,7 +43,9 @@ func Cells(strips []Strip) (count int) {
 	return count
 }
 
-func (d Deck) same(other Deck) bool { return slices.Equal(d.Rows, other.Rows) }
+func (d Deck) same(other Deck) bool {
+	return slices.Equal(d.Rows, other.Rows) && slices.Equal(d.Things, other.Things)
+}
 
 // strips joins the cells wanted that follow each other in a row, and are the same place.
 func (d Deck) strips(wanted func(Cell) bool) []Strip {
@@ -59,11 +77,11 @@ func (d Deck) with(c Cell, p Place) Deck {
 // fixed lists what no works change: a target has them on the same cells as the deck.
 var fixed = []Place{Void, Hull}
 
-// MayBecome tells whether a plan can be a target for this deck: of the same size, drawn with the signs known, and with
-// the same cells for what is fixed. It does not tell whether one can live there: see Refuses.
+// MayBecome tells whether a plan can be a target for this deck: of the same size, drawn with the signs known, with
+// the same cells for what is fixed, and with its things whole. It does not tell whether one can live there: see Refuses.
 func (d Deck) MayBecome(target Deck) bool {
 	read, err := ParseDeck(target.Rows...)
-	if err != nil || read.Width != d.Width || read.Depth != d.Depth || target.Width != d.Width || target.Depth != d.Depth {
+	if err != nil || read.Width != d.Width || read.Depth != d.Depth || target.Width != d.Width || target.Depth != d.Depth || !target.fitted() {
 		return false
 	}
 	for _, s := range d.Differs(target) {
@@ -83,11 +101,19 @@ type Refused string
 const (
 	CutOff   Refused = "cut_off"   // the floor is in several pieces
 	TooSmall Refused = "too_small" // a room that everyone needs has not a cell for each
-	NoDoor   Refused = "no_door"   // a door drawn does not fit there: only for a draft
+	NoDoor   Refused = "no_door"   // a door drawn does not fit there: only for a draft, as the two below
+	// NoFloor is a mark painted where nobody can walk, TooManyMarks one past MostMarks.
+	NoFloor      Refused = "no_floor"
+	TooManyMarks Refused = "too_many_marks"
+	// NoRoom is a thing placed on something else than floor, TooManyThings one past MostThings: only for a draft too.
+	NoRoom        Refused = "no_room"
+	TooManyThings Refused = "too_many_things"
+	NoAccess      Refused = "no_access"  // a printer or a reserve that nobody could use
+	NoReserve     Refused = "no_reserve" // a printer, and no way into the stock
 )
 
 // Reasons lists them all.
-var Reasons = []Refused{CutOff, TooSmall, NoDoor}
+var Reasons = []Refused{CutOff, TooSmall, NoDoor, NoFloor, TooManyMarks, NoRoom, TooManyThings, NoAccess, NoReserve}
 
 // Refusal is a reason, and where.
 type Refusal struct {
@@ -95,7 +121,8 @@ type Refusal struct {
 	// Room is the one too small, which should have Least cells. For TooSmall only.
 	Room  Place
 	Least int
-	// Strips are the pieces that cannot be reached from the largest one, what the room has, or the cell of the door.
+	// Strips are the pieces that cannot be reached from the largest one, what the room has, the cell of the door,
+	// those where nobody can walk under a mark, or before a thing, those in the way of a thing, or the printers.
 	Strips []Strip
 }
 
@@ -114,7 +141,7 @@ func (d Deck) Refuses(people int) (Refusal, bool) {
 				Strips: d.strips(func(c Cell) bool { return d.Under(c) == room })}, true
 		}
 	}
-	return Refusal{}, false
+	return d.unusable()
 }
 
 // Refuses judges a plan for those aboard now: the same way for a draft and for an order. Besides, they must be able to

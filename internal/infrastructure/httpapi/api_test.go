@@ -90,7 +90,7 @@ func works(target domain.Deck) string {
 // strokes is the body of a draft, each stroke as long to write as it may be.
 func strokes(count int) string {
 	corner := domain.Cell{X: 79, Z: 47}
-	body, _ := json.Marshal(DraftRequest{Strokes: slices.Repeat([]domain.Stroke{{As: domain.Greenhouse, From: corner, To: corner}}, count)})
+	body, _ := json.Marshal(DraftRequest{Strokes: slices.Repeat([]domain.Gesture{{Stroke: &domain.Stroke{As: domain.Greenhouse, From: corner, To: corner}}}, count)})
 	return string(body)
 }
 
@@ -122,13 +122,16 @@ func TestWhoMayCallWhat(t *testing.T) {
 		{"POST", "/orders", strings.Repeat(" ", maxOrder) + works(plan("C")), 400, 400},
 		{"POST", "/admin/orders", works(plan("C")), 403, 400},
 		{"POST", "/draft", `{"strokes":[]}`, 200, 200},
-		{"POST", "/draft", `{"strokes":[{"as":"common","from":{"x":30,"z":24},"to":{"x":39,"z":24}}]}`, 200, 200},
-		{"POST", "/draft", `{"strokes":[{"as":"wall","from":{"x":30,"z":24},"to":{"x":39,"z":24}}]}`, 200, 200},
-		{"POST", "/draft", `{"strokes":[{"as":"wall","from":{"x":30,"z":24},"to":{"x":39,"z":25}}]}`, 400, 400},
-		{"POST", "/draft", `{"strokes":[{"as":"door","from":{"x":30,"z":24},"to":{"x":30,"z":24}}]}`, 200, 200},
-		{"POST", "/draft", `{"strokes":[{"as":"hull","from":{"x":30,"z":24},"to":{"x":39,"z":24}}]}`, 400, 400},
-		{"POST", "/draft", `{"strokes":[{"as":"common","from":{"x":30,"z":24},"to":{"x":80,"z":24}}]}`, 400, 400},
-		{"POST", "/draft", `{"strokes":[{"as":"common","from":{"x":0.5,"z":24},"to":{"x":39,"z":24}}]}`, 400, 400},
+		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"common","from":{"x":30,"z":24},"to":{"x":39,"z":24}}}]}`, 200, 200},
+		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"wall","from":{"x":30,"z":24},"to":{"x":39,"z":24}}}]}`, 200, 200},
+		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"wall","from":{"x":30,"z":24},"to":{"x":39,"z":25}}}]}`, 400, 400},
+		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"door","from":{"x":30,"z":24},"to":{"x":30,"z":24}}}]}`, 200, 200},
+		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"hull","from":{"x":30,"z":24},"to":{"x":39,"z":24}}}]}`, 400, 400},
+		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"common","from":{"x":30,"z":24},"to":{"x":80,"z":24}}}]}`, 400, 400},
+		{"POST", "/draft", `{"strokes":[{"stroke":{"as":"common","from":{"x":0.5,"z":24},"to":{"x":39,"z":24}}}]}`, 400, 400},
+		{"POST", "/draft", `{"strokes":[{"mark":{"kind":"arrow","from":{"x":30,"z":24},"to":{"x":33,"z":25},"way":"bow"}},{"rub":{"from":{"x":30,"z":24},"to":{"x":30,"z":24}}}]}`, 200, 200},
+		{"POST", "/draft", `{"strokes":[{"mark":{"kind":"arrow","from":{"x":30,"z":24},"to":{"x":33,"z":25},"way":""}}]}`, 400, 400},
+		{"POST", "/draft", `{"strokes":[{}]}`, 400, 400},
 		{"POST", "/draft", strokes(domain.LongestDraft), 200, 200},
 		{"POST", "/draft", strokes(domain.LongestDraft + 1), 400, 400},
 		{"POST", "/draft", strings.Repeat(" ", maxOrder) + `{"strokes":[]}`, 400, 400},
@@ -273,10 +276,39 @@ func TestAPlayerOrdersWorks(t *testing.T) {
 	}
 }
 
+// The largest order there may be: a whole plan, and as many marks and things as it may hold, each as long to write as it may be.
+func TestTheLargestOrderGoesThrough(t *testing.T) {
+	s := newSite(t)
+	var things []domain.Gesture
+	for i := range domain.MostThings {
+		x, z := []int{10, 15, 20, 25, 30, 45, 50, 55}[i%8], []int{8, 13, 32, 37}[i/8]
+		things = append(things, domain.Gesture{Thing: &domain.Thing{Kind: domain.Printer, At: domain.Cell{X: x, Z: z}, Way: domain.Starboard}})
+	}
+	things[0].Thing.Kind, things[0].Thing.Way = domain.Reserve, domain.NoWay
+	target, _, _, err := domain.FirstDeck().Sketch(nil, things)
+	if err != nil || len(target.Things) != domain.MostThings {
+		t.Fatalf("%d things, %v", len(target.Things), err)
+	}
+	mark := domain.Mark{Kind: domain.Arrow, From: domain.Cell{X: 76, Z: 24}, To: domain.Cell{X: 77, Z: 27}, Way: domain.Starboard}
+	order := func(marks int) (string, int) {
+		body, _ := json.Marshal(DecisionRequest{Kind: domain.OrderWorks, Target: &target, Marks: slices.Repeat([]domain.Mark{mark}, marks)})
+		return string(body), s.call("player", "POST", "/orders", string(body)).StatusCode
+	}
+	if _, got := order(domain.MostMarks + 1); got != 400 {
+		t.Errorf("one mark too many: %d", got)
+	}
+	if body, got := order(domain.MostMarks); got != 202 {
+		t.Errorf("%d bytes: %d", len(body), got)
+	}
+	if s.world.Advance(start.Add(time.Second)); len(s.world.Copy().Marks) != domain.MostMarks || len(s.world.Copy().Target.Things) != domain.MostThings {
+		t.Errorf("%d marks, %d things", len(s.world.Copy().Marks), len(s.world.Copy().Target.Things))
+	}
+}
+
 // The page sends the target of the draft back with the order, as it received it.
 func TestTheTargetOfADraftIsWhatOneOrders(t *testing.T) {
 	s := newSite(t)
-	res := s.call("player", "POST", "/draft", `{"strokes":[{"as":"common","from":{"x":39,"z":24},"to":{"x":30,"z":24}}]}`)
+	res := s.call("player", "POST", "/draft", `{"strokes":[{"stroke":{"as":"common","from":{"x":39,"z":24},"to":{"x":30,"z":24}}}]}`)
 	var draft struct {
 		Target  json.RawMessage `json:"target"`
 		Changes json.RawMessage `json:"changes"`

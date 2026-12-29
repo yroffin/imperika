@@ -14,9 +14,9 @@ vi.mock('./palette', () => ({
 }))
 beforeEach(() => { names.length = 0 })
 
-const deckOf = (...rows: string[]): Deck => ({ width: rows[0]?.length ?? 0, depth: rows.length, rows })
+const deckOf = (...rows: string[]): Deck => ({ width: rows[0]?.length ?? 0, depth: rows.length, rows, things: [] })
 const deck = deckOf(' HHHHH', ' H...H', ' HHHHH')
-const planOf = (target: Deck, more: Partial<Plan> = {}): Plan => ({ target, changes: [], refused: [], shape: 'rectangle', ...more })
+const planOf = (target: Deck, more: Partial<Plan> = {}): Plan => ({ target, changes: [], refused: [], shape: 'rectangle', tool: 'common', way: 'bow', marks: [], ...more })
 
 /** What a mesh lights: its colour, by cell. */
 function lit(mesh: InstancedMesh | undefined): Record<string, string | undefined> {
@@ -109,4 +109,21 @@ it('marks the walls to come on their top, and those to go on the floor', () => {
   const [matrix, at] = [new Matrix4(), new Vector3()]
   const heights = Array.from({ length: marks.count }, (_, i) => { marks.getMatrixAt(i, matrix); return [Math.floor(at.setFromMatrixPosition(matrix).x / CELL), at.y > 0.5] })
   expect(heights).toEqual([[2, true], [3, false], [4, false]])
+})
+
+it('marks the cells of a thing only turned, on top of it', () => {
+  const thing = { kind: 'printer', at: { x: 1, z: 1 }, way: 'bow' } as const
+  const rows = ['HHHHHH', ...Array.from({ length: 4 }, () => 'HTTTTH'), 'HHHHHH']
+  const [built, turned]: Deck[] = [{ width: 6, depth: 6, rows, things: [thing] }, { width: 6, depth: 6, rows, things: [{ ...thing, way: 'port' }] }]
+  if (!built || !turned) throw new Error('two decks')
+  const scene = new Scene()
+  const mesh = new PlanMesh(scene, 36)
+  mesh.show(built, planOf(built))
+  const marks = scene.children[0] as InstancedMesh
+  expect(marks.count).toBe(0)
+  mesh.show(built, planOf(turned))
+  expect(marks.count).toBe(16)
+  const matrix = new Matrix4()
+  marks.getMatrixAt(0, matrix)
+  expect(new Vector3().setFromMatrixPosition(matrix).y).toBeGreaterThan(0.6)
 })

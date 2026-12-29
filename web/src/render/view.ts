@@ -2,7 +2,8 @@ import { AmbientLight, Box3, type BufferGeometry, DirectionalLight, Group, Insta
 import crewFile from './crew.glb?url'
 import skyOfHD110067 from './sky.bin?url'
 import skyOfHD136352 from './sky-hd136352.bin?url'
-import { type Cell, CELLS_PER_TILE, type Deck, type Planet, type Seen, type SeenPerson, type SeenSky, type System } from '../api/contract'
+import { type Cell, CELLS_PER_TILE, type Deck, type Mark, type Planet, type Seen, type SeenPerson, type SeenSky, type System } from '../api/contract'
+import { markOf, thingOf } from '../api/tools'
 import { insist } from '../retry'
 import { cellAt, stroked } from './aim'
 import { aim } from './camera'
@@ -14,6 +15,7 @@ import { Fade, FADES } from './fade'
 import { type Axis, awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameAbove, frameDeck, HALF, hold, orbit, type Pointer, slide, zoom } from './framing'
 import { hullGeometry } from './hull'
 import { glide, hides, lookAt, type Panel, type Scenery, shapeOf, SUN } from './look'
+import { MarksMesh } from './marks-mesh'
 import { themeColour } from './palette'
 import { bringPeople, type Clothed } from './people'
 import { nearest } from './pick'
@@ -22,6 +24,7 @@ import { Planets, SMALLEST } from './planets'
 import { Portrait } from './portrait'
 import { reflections, shining } from './shine'
 import { bringSky, type Stars } from './sky'
+import { frontsOf, ThingsMesh } from './things-mesh'
 import { VigilMesh } from './vigil-mesh'
 
 /** The stars of each system. */
@@ -32,6 +35,8 @@ const SYSTEMS = Object.keys(SKIES) as System[]
 const STILL = 5
 /** Pixels around a body that still choose it: they are small on the screen. */
 const REACH = 12
+
+const NONE: readonly Mark[] = []
 
 /** What the view turns to: a planet of the system, or the Sun. */
 export type Target = Planet | 'sun'
@@ -81,6 +86,11 @@ export class View {
   readonly #planets = new Planets(themeColour)
   readonly #drift = new Drift()
   readonly #deck: DeckMesh
+  /** Those on the floors, and the one a tool is about to paint. */
+  readonly #marks = new MarksMesh()
+  readonly #next = new MarksMesh()
+  /** The things on the deck, and the one a tool is about to place. */
+  readonly #things: ThingsMesh
   /** What the builder shows, and whether it is open: null when it is not. */
   readonly #planned: PlanMesh
   #plan: Plan | null = null
@@ -89,6 +99,8 @@ export class View {
   /** Where the stroke under way began, null when there is none, and the cells aimed at, from corner to corner. */
   #from: Cell | null = null
   #aimed: readonly [from: Cell, to: Cell] | null = null
+  /** Where the pointer was last seen on the canvas, null when it is not. */
+  #pointed: Pointer | null = null
   /** Whether Space is held: the left button moves the deck, also with a tool. */
   #space = false
   readonly #vigil: VigilMesh
@@ -144,7 +156,8 @@ export class View {
     const hull = new Mesh(hullGeometry(deck, themeColour), shining(this.#reflections.texture))
     // After the hull: what is made first is drawn first, and from below the hull hides the deck.
     this.#deck = new DeckMesh(deck)
-    this.#scene.add(this.#dust.mesh, hull, this.#deck.boxes, ...this.#deck.lines, this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
+    this.#things = new ThingsMesh(this.#reflections.texture, themeColour)
+    this.#scene.add(this.#dust.mesh, hull, this.#deck.boxes, this.#marks.mesh, this.#next.mesh, ...this.#things.meshes, ...this.#deck.lines, this.#vigil.mesh, this.#crew.mark, this.#crew.robots, sun, new AmbientLight(themeColour('ambient'), 1.6))
     this.#planned = new PlanMesh(this.#scene, this.#deck.boxes.count)
     this.#sky.around.add(this.#planets.mesh)
     this.#ship = around(hull.geometry)
@@ -186,15 +199,18 @@ export class View {
 
   /** Shows the deck as it is now, cell by cell: nothing else is made again. While the builder is open, it is the plan being
    * drawn, with what is not there yet. Once it is closed, a stroke under way is lost. */
-  build(deck: Deck, plan: Plan | null): void {
+  build(deck: Deck, painted: readonly Mark[], plan: Plan | null): void {
     this.#shownDeck = plan?.target ?? deck
     this.#deck.build(this.#shownDeck)
+    this.#marks.show(plan?.marks ?? painted)
     if (plan !== this.#plan) {
       this.#plan = plan
       if (!plan?.shape) this.#aim(null)
+      else if (this.#pointed) this.#aim(this.#pointed) // an arrow or a printer turns under a pointer that does not move
       if (!plan && this.#named.body === 0) this.#turning = null // the camera stays where it is, unless it goes to a planet
       this.#canvas.classList.toggle('draws', this.#draws())
     }
+    this.#things.show(this.#shownDeck)
     this.#planned.show(deck, plan)
   }
 
@@ -214,11 +230,16 @@ export class View {
   /** Aims at the cell under the pointer, or at those from the beginning of the stroke. Without a pointer, the stroke under way is
    * lost. Where there is no cell, it stays as it was. */
   #aim(pointer: Pointer | null): void {
+    this.#pointed = pointer
     if (!pointer) this.#from = null
     const cell = pointer && (this.#from || this.#draws()) ? cellAt(this.#shownDeck, this.#shown(), this.#aspect(), pointer) : null
     if (!cell && this.#from) return
     this.#aimed = cell && stroked(this.#plan?.shape ?? 'cell', this.#shownDeck, this.#from ?? cell, cell)
-    this.#planned.aim(this.#aimed)
+    const mark = this.#aimed && this.#plan ? markOf(this.#plan.tool, this.#plan.way, ...this.#aimed) : null
+    const thing = this.#aimed && this.#plan ? thingOf(this.#plan.tool, this.#plan.way, this.#aimed[0]) : null
+    this.#planned.aim(mark || thing ? null : this.#aimed) // the mark or the thing shows by itself: lit, it would be pale
+    this.#next.show(mark ? [mark] : thing ? frontsOf(thing) : NONE)
+    this.#things.aim(thing)
   }
 
   #aspect(): number {

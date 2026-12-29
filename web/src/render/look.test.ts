@@ -10,7 +10,7 @@ const rows = Array.from({ length: 48 }, (_, z) => {
   const cut = Math.max(0, 10 - Math.min(z, 47 - z))
   return ' '.repeat(cut) + '#'.repeat(80 - 2 * cut) + ' '.repeat(cut)
 })
-const deck: Deck = { width: 80, depth: 48, rows }
+const deck: Deck = { width: 80, depth: 48, rows, things: [] }
 const geometry = hullGeometry(deck, () => new Color(1, 1, 1))
 const mesh = new Mesh(geometry, new MeshBasicMaterial())
 const hull = shapeOf(geometry.getAttribute('position').array)

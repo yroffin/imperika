@@ -16,11 +16,13 @@
 
 - The deck comes to its target by the works of those aboard (`crew.md`): under the Vigil, on the way and during a jump, whether someone watches or not. What is left to do is always what differs between the two plans: no list
   is kept. A server that comes back lives the works it missed.
-- A player orders a target, most often the one of a draft (`deck.md`), at any time. It is obeyed at the next tick and changes nothing of the deck by itself. The last one wins, as a whole: the works of the one before that are no longer needed are not done, and those already done
+- A player orders a target, most often the one of a draft (`deck.md`), at any time. It is obeyed at the next tick and changes nothing of the deck by itself. It holds the things too, which are built and taken away like walls. The last one wins, as a whole: the works of the one before that are no longer needed are not done, and those already done
   are undone if the new one wants it.
-- An order whose target cannot be one for this deck is refused at once. One that is refused by the rules of `deck.md`, or that is the present target, changes nothing and leaves no event.
+- The order holds the marks on the floor too, all of them, and the last one wins for them as well. Nobody paints them: they are there at once, or as soon as their floor is. An order that only changes marks starts no works, and does not tell their end.
+- An order whose target or marks cannot be for this deck is refused at once. One that is refused by the rules of `deck.md`, or that changes neither the target nor the marks, changes nothing and leaves no event.
 - Nothing limits the works: neither resources, nor a number of cells. A zone of 100 cells takes a little more than a minute of real time, and the same one with walls and a door around, two.
-- The order is an event, with the player, the target and the number of cells by which it differs from the one before. So is the end of the works, at the tick when the deck becomes the target.
+- The order is an event, with the player, the target, the number of cells by which it differs from the one before, the marks, and how many were painted and rubbed out. So is the end of the works, at the tick when the deck becomes the target.
+- The ark has a stock of cubes, which nothing uses yet: 32 of iron ore and 32 of coal, in a new world as in one saved before.
 - What is taken away can be made again, and nobody can be hurt: the works do not ask the Vigil.
 
 ## Voyage

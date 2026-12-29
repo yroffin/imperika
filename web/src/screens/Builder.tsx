@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react'
-import { LONGEST_DRAFT, type Place, ZONES } from '../api/contract'
+import { LONGEST_DRAFT, MOST_MARKS, MOST_THINGS } from '../api/contract'
 import type { Drafted } from '../api/draft'
+import { PAINTS, PLACES, THINGS, type Tool, turns } from '../api/tools'
 import { t } from '../i18n'
 
-/** The zones, then what separates them, then what clears all of it. */
-const TOOLS: readonly Place[] = [...ZONES.filter((zone) => zone !== 'corridor'), 'wall', 'door', 'corridor']
-
 /** The tools to draw a target, and the order to build it (ADR 0029). The server says what the draft gives, and whether one could live there. */
-export function Builder({ drafted, tool, connected, onTool, onUndo, onDrop, onOrder, onClose }: {
+export function Builder({ drafted, tool, connected, onTool, onTurn, onUndo, onDrop, onOrder, onClose }: {
   drafted: Drafted
-  tool: Place
+  tool: Tool
   connected: boolean
-  onTool: (tool: Place) => void
+  onTool: (tool: Tool) => void
+  /** Turns the arrow or the printer by a quarter. */
+  onTurn: () => void
   onUndo: () => void
   onDrop: () => void
   onOrder: () => void
@@ -21,7 +21,7 @@ export function Builder({ drafted, tool, connected, onTool, onUndo, onDrop, onOr
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
   const full = strokes.length >= LONGEST_DRAFT
-  const unchanged = answer !== null && answer.changes.length === 0
+  const unchanged = answer !== null && answer.unchanged
   const refusals = [missed, answer?.refusal ?? null].flatMap((refusal) => (refusal ? [t.builder.refused(refusal, answer?.areas ?? [])] : []))
   return (
     <section ref={panel} className="panel builder" tabIndex={-1} aria-label={t.builder.title}>
@@ -30,7 +30,7 @@ export function Builder({ drafted, tool, connected, onTool, onUndo, onDrop, onOr
         <button type="button" onClick={onClose}>{t.builder.close}</button>
       </header>
       <div className="tools" role="group" aria-label={t.builder.tools}>
-        {TOOLS.map((place) => {
+        {PLACES.map((place) => {
           const area = answer?.areas.find((one) => one.place === place)
           return (
             <button key={place} type="button" aria-pressed={tool === place} disabled={full} onClick={() => onTool(place)}>
@@ -40,6 +40,26 @@ export function Builder({ drafted, tool, connected, onTool, onUndo, onDrop, onOr
           )
         })}
       </div>
+      <h3>{t.builder.things}{answer && <span className="quiet figures">{t.builder.placed(answer.target.things.length, MOST_THINGS)}</span>}</h3>
+      <div className="tools things" role="group" aria-label={t.builder.things}>
+        {THINGS.map((thing) => (
+          <button key={thing} type="button" aria-pressed={tool === thing} disabled={full} onClick={() => onTool(thing)}>
+            <span className="swatch" style={{ background: `var(--color-${thing === 'reserve' ? 'reserve-light' : thing})` }} />
+            <span className="known"><strong>{t.builder.thing(thing)}</strong><span className="quiet figures">{t.builder.thingSize}</span></span>
+          </button>
+        ))}
+      </div>
+      <h3>{t.builder.paint}{answer && <span className="quiet figures">{t.builder.marks(answer.marks.length, MOST_MARKS)}</span>}</h3>
+      <div className="tools paint" role="group" aria-label={t.builder.paint}>
+        {PAINTS.map((paint) => (
+          <button key={paint} type="button" aria-pressed={tool === paint} disabled={full} onClick={() => onTool(paint)}>
+            <span className="swatch" style={{ background: `var(--color-paint-${paint === 'arrow' || paint === 'walkway' ? 'white' : 'yellow'})` }} />
+            <span className="known"><strong>{t.builder.paints[paint]}</strong><span className="quiet figures">{t.builder.sizes[paint]}</span></span>
+          </button>
+        ))}
+        <button type="button" aria-pressed={tool === 'rub'} disabled={full} onClick={() => onTool('rub')}><strong>{t.builder.rub}</strong></button>
+      </div>
+      <button type="button" disabled={full || !turns(tool)} onClick={onTurn}>{t.builder.turn}</button>
       <p role="status">{refusals.length > 0 ? refusals.join(' ') : unchanged && strokes.length > 0 ? t.builder.unchanged : ''}</p>
       <p className="quiet">{full && t.builder.full(LONGEST_DRAFT)}</p>
       <div className="actions">

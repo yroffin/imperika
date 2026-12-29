@@ -30,7 +30,7 @@ const (
 var (
 	// ErrUnknownOrder refuses an order that does not exist, or that is not theirs to give.
 	ErrUnknownOrder = errors.New("unknown order")
-	// ErrTarget refuses a target that could not be one for this deck, whatever is ordered before it.
+	// ErrTarget refuses a target that could not be one for this deck, or marks that could not be on it, whatever is ordered before it.
 	ErrTarget = errors.New("not a plan for this deck")
 )
 
@@ -89,8 +89,9 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	l.orders = nil
 	l.at = l.at.Add(time.Duration(lived) * TickLasts)
 	l.unsaved = append(l.unsaved, events...)
-	built, target := rebuilt(before, l.world)
-	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(events), Crew: changed(before, l.world, lived), Built: built, Target: target})
+	built, things, target := rebuilt(before, l.world)
+	marks, painted := repainted(before, l.world)
+	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(events), Crew: changed(before, l.world, lived), Built: built, Things: things, Target: target, Marks: marks, Painted: painted})
 	return lived, due > lived
 }
 
@@ -113,7 +114,7 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	defer l.mu.Unlock()
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
-	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Systems: describe(), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world)}, page, func() {
+	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Marks: listed(l.world.Marks), Painted: listed(l.world.Painted()), Systems: describe(), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world)}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if _, open := l.pages[page]; open {
@@ -142,7 +143,7 @@ func (l *LivingWorld) ask(order domain.Order, theirs []domain.OrderKind) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if order.Kind == domain.OrderWorks && !l.world.Deck.MayBecome(order.Target) {
+	if order.Kind == domain.OrderWorks && (!l.world.Deck.MayBecome(order.Target) || !order.Target.MayBear(order.Marks)) {
 		return ErrTarget
 	}
 	l.orders = append(l.orders, order)

@@ -96,7 +96,7 @@ it.each([[1920, 1080], [1920, 940], [1400, 850], [2560, 1080]])('shows the plane
   for (const { x, y } of edge) expect(x > 0 && x < width && y > 75 && y < height - 40, `${x}, ${y}`).toBe(true)
   const centre = onScreen(way.clone().add(camera.position))
   const largest = Math.max(...edge.map(({ x, y }) => Math.hypot(x - centre.x, y - centre.y)))
-  const hull = hullGeometry({ width: 80, depth: 48, rows }, () => new Color()).getAttribute('position')
+  const hull = hullGeometry({ width: 80, depth: 48, rows, things: [] }, () => new Color()).getAttribute('position')
   let closest = Infinity
   const point = new Vector3()
   for (let i = 0; i < hull.count; i++) {

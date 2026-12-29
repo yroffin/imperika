@@ -1,8 +1,10 @@
 import { type Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, type Scene } from 'three'
-import type { Cell, Deck, Strip } from '../api/contract'
-import type { Shape } from './aim'
+import type { Cell, Deck, Mark, Strip, Way } from '../api/contract'
+import { differs } from '../api/deck'
+import type { Shape, Tool } from '../api/tools'
 import { CELL, high, placeOf, WALL } from './deck-mesh'
 import { themeColour } from './palette'
+import { THING } from './things-mesh'
 
 /** What is drawn on the deck while the builder is open. The same object until something changes. */
 export interface Plan {
@@ -14,6 +16,11 @@ export interface Plan {
   readonly refused: readonly Strip[]
   /** What a stroke draws, null when none may be drawn. */
   readonly shape: Shape | null
+  /** The tool that draws it, and the way of an arrow or of a printer. */
+  readonly tool: Tool
+  readonly way: Way
+  /** The marks on the plan, shown instead of those of the deck. */
+  readonly marks: readonly Mark[]
 }
 
 /** Over the lines of the floor, the marks first. */
@@ -72,8 +79,8 @@ export class PlanMesh {
       }
     target.rows.forEach((row, z) => {
       const built = deck.rows[z]
-      if (row === built) return
-      for (let x = 0; x < row.length; x++) if (row[x] !== built?.[x] && !drafted.has(z * target.width + x)) marks.put(x, z, target, 'ordered')
+      if (row === built && target.things.length === 0) return
+      for (let x = 0; x < row.length; x++) if (differs(target, deck, x, z) && !drafted.has(z * target.width + x)) marks.put(x, z, target, 'ordered')
     })
     marks.end()
   }
@@ -132,7 +139,7 @@ class Squares {
     const side = CELL * this.#share
     const colour = this.#colours.get(name) ?? themeColour(name)
     this.#colours.set(name, colour)
-    this.mesh.setMatrixAt(this.mesh.count, this.#matrix.makeScale(side, 1, side).setPosition((x + 0.5) * CELL, (high(place) ? WALL : 0) + this.#lift, (z + 0.5) * CELL))
+    this.mesh.setMatrixAt(this.mesh.count, this.#matrix.makeScale(side, 1, side).setPosition((x + 0.5) * CELL, (high(place) ? WALL : place === 'thing' ? THING : 0) + this.#lift, (z + 0.5) * CELL))
     this.mesh.setColorAt(this.mesh.count++, colour)
   }
 

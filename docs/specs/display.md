@@ -2,6 +2,9 @@
 
 - **View**: the deck in perspective, without roof, on a sky of real stars. Walls are low.
   Each kind of cell has its colour, the hull that of the walls inside. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
+- **Marks**: painted flat on the floors, under the feet of everyone, the lines of the cells in sight on them. All have a thin dark edge, so that they are seen on any floor. An arrow is plain and white; a line is a yellow band 12 cm wide
+  in the middle of its cells; a walkway has white stripes 50 cm wide, one cell out of two from the first, each from one long side to the other, a square being long along the ship; a landing pad is yellow, a circle with a cross in its middle and its four corners marked.
+- **Things**: a printer is an ivory machine, with four open lanes on the side where it takes and one where it gives; a reserve is a dark frame around a faint light. They are lower than the walls. One that is not whole is a low block on each of its cells there.
 - **Works**: the deck is shown as it is, and changes cell by cell under the hands of those who work, for all the pages at once. Nothing marks what is still to come, but in the builder. Neither the camera, nor the people, nor the rest of the
   ship move for it. Who works stands beside their cell and turns towards it, without a gesture. The panel at the top tells how many cells are left, and how many people are at it or on their way.
 - **Hull**: a smooth hull of metal plates goes around the ship, whatever its plan: a rounded rim on the outer walls, a belt
@@ -96,17 +99,20 @@
 - When the course is too high for the window, only the list of the planets scrolls: the speeds and the buttons stay in sight. In a window less than
   560 pixels high or 640 wide, such as a phone, there is no room for both: all of it scrolls.
 - The course works with the keyboard and on a small screen. Escape closes it.
-- **Builder**: "Aménager", in the panel at the top, or B, opens the tools at the right: the six zones, each with its colour and its square metres in the plan drawn, "Mur", "Porte", and "Effacer", which puts the corridor back in place of zones, walls and doors. The view goes
+- **Builder**: "Aménager", in the panel at the top, or B, opens the tools at the right: the six zones, each with its colour and its square metres in the plan drawn, "Mur", "Porte", and "Effacer", which puts the corridor back in place of zones, walls, doors and things. The view goes
   straight above the deck, the bow to the right, the whole deck beside the tools, or in the whole window when they take more than half of it. The way is animated, or at once with reduced motion. Closing leaves the
   camera where it is.
 - One draws by dragging: a rectangle from the cell taken to the one under the pointer, cut at the edges of the grid. A wall is a line from the first cell, along the longer of the two sides. A door goes where the pointer is when the button is released: a click on a wall, or in an opening, is enough. The cells light up at once, and so does the one under the pointer before that. The cell aimed at is the
   one seen: the top of a wall when there is one. In the sky and from below, there is none. The right button turns and the wheel zooms as elsewhere. The middle button, or the left one with Space held, moves the
   deck; Space then does nothing else. A click chooses nobody.
-- While it is open, the deck shown is the plan drawn. A small square marks each cell that is not so yet: yellow when it is ordered, pink when it is only drawn, on top of the walls to come. The yellow ones go as the works go on. The cells for which a plan
-  is refused are red, and the panel says why. A door that does not fit goes out of the draft by itself: its cell stays red, and the reason written, until the next stroke.
-- "Lancer les travaux" orders that plan. It waits for the answer of the server, and is not possible when the draft changes nothing, is refused, or when the link is lost. The strokes then go: they are the target of
+- "Équipements", under those tools, has "Réserve" and "Imprimante", with the number of things out of 32. The thing follows the pointer, whole, and is placed where the button is released: a click is enough. T, or a button, turns a printer by a quarter, and two arrows on the floor show where it takes and gives until it is placed.
+- "Peinture au sol", under them, has the four marks and "Gommer", which rubs out, with the number of marks out of 500. An arrow or a landing pad follows the pointer, whole, and is painted where the button is released: a click is enough. T, or a button,
+  turns the arrow by a quarter. A line, a walkway and "Gommer" are drawn by dragging, and a line or a walkway shows as it will be; one too short draws nothing. The cells are not lit under a mark about to be painted.
+- While it is open, the deck shown is the plan drawn, with its things, whole, and its marks. Nothing tells the marks already ordered from those only drawn. A small square marks each cell that is not so yet: yellow when it is ordered, pink when it is only drawn, on top of the walls and things to come. A printer only turned has them on all its cells. The yellow ones go as the works go on. The cells for which a plan
+  is refused are red, and the panel says why. A door, a mark or a thing that does not fit goes out of the draft by itself: the cells at fault stay red, and the reason written, until the next stroke.
+- "Lancer les travaux" orders that plan and its marks, also when only marks change. It waits for the answer of the server, and is not possible when the draft changes nothing, is refused, or when the link is lost. The strokes then go: they are the target of
   all. If the order does not leave, they stay, and a message says to try again. The last stroke can be taken back, or all of them. After 100, one can only order or take back.
-- The draft and the tool stay while the page is open, also when the builder is closed. When another player orders, the same strokes are drawn again on their target.
+- The draft, the tool and the way of the arrow and of the printer stay while the page is open, also when the builder is closed. When another player orders, the same strokes are drawn again on their target.
 - The builder, the course and the panel of someone aboard are never open together. Escape, B, V and the course close the builder, and a stroke under way is lost. Where the main pointer is a finger, there is no builder.
 - **Link**: the page opens on the panels, and the deck shows once the server has answered. When the link is
   lost, the last world stays on screen, still, and a message says so. The page tries again by itself, after 1

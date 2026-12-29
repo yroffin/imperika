@@ -1,16 +1,20 @@
 import { waitAfter } from '../retry'
-import { type Deck, type Draft, LONGEST_DRAFT, type SeenRefusal, type Stroke } from './contract'
+import { type Deck, type Draft, type Gesture, LONGEST_DRAFT, type Mark, type Refused, type SeenRefusal } from './contract'
 import { same } from './deck'
+import { sameMarks } from './tools'
 
 /** Ticks to wait for the target ordered to come in the news. Past them, it was refused, or replaced. */
 const COMES_WITHIN = 3
+/** Why the last thing drawn does not fit: nothing drawn later can mend it, so it goes. */
+const MISSES: readonly Refused[] = ['no_door', 'no_floor', 'too_many_marks', 'no_room', 'too_many_things']
+const NONE: readonly Mark[] = []
 
 /** The draft of a player, as the page shows it. The same object until something changes. */
 export interface Drafted {
-  readonly strokes: readonly Stroke[]
+  readonly strokes: readonly Gesture[]
   /** The last answer of the server, null before the first one. */
   readonly answer: Draft | null
-  /** Why the last door drawn does not fit, until the next move. Its stroke is already out: kept, it would stop those after it. */
+  /** Why the last door, mark or thing drawn does not fit, until the next move. Its stroke is already out: kept, it would stop those after it. */
   readonly missed: SeenRefusal | null
   /** Whether that answer is the one of these strokes, on the present target. */
   readonly known: boolean
@@ -22,8 +26,8 @@ export interface Drafted {
 
 export interface DraftCalls {
   /** Asks the server what the strokes give. */
-  readonly bring: (strokes: readonly Stroke[]) => Promise<Draft>
-  readonly order: (target: Deck) => Promise<void>
+  readonly bring: (strokes: readonly Gesture[]) => Promise<Draft>
+  readonly order: (target: Deck, marks: readonly Mark[]) => Promise<void>
   /** Says when the session is no longer worth anything, and does what is to be done then. */
   readonly refused: (error: unknown) => boolean
 }
@@ -36,6 +40,7 @@ export class Drafting {
   readonly #followers = new Set<() => void>()
   #open = false
   #target: Deck | null = null
+  #marks: readonly Mark[] = NONE
   #tick = 0
   /** The tick after which the target ordered is no longer waited for, null when none is. */
   #awaited: number | null = null
@@ -55,12 +60,13 @@ export class Drafting {
     return () => this.#followers.delete(onChange)
   }
 
-  /** What goes on around the draft: whether the builder is open, the target there is, and the tick. Works going on ask nothing. */
-  follow(open: boolean, target: Deck | null, tick: number): void {
+  /** What goes on around the draft: whether the builder is open, the target there is with its marks, and the tick. Works going on ask nothing. */
+  follow(open: boolean, target: Deck | null, marks: readonly Mark[], tick: number): void {
     const opens = open && !this.#open
-    const another = target !== this.#target
+    const another = target !== this.#target || marks !== this.#marks
     this.#open = open
     this.#target = target
+    this.#marks = marks
     this.#tick = tick
     const waited = this.#awaited !== null && (another || tick >= this.#awaited)
     if (waited) this.#awaited = null
@@ -69,7 +75,7 @@ export class Drafting {
     if (opens || another || waited) this.#ask()
   }
 
-  draw(stroke: Stroke): void {
+  draw(stroke: Gesture): void {
     if (this.#state.strokes.length >= LONGEST_DRAFT) return
     this.#change([...this.#state.strokes, stroke])
   }
@@ -82,32 +88,33 @@ export class Drafting {
     this.#change([])
   }
 
-  #change(strokes: readonly Stroke[]): void {
+  #change(strokes: readonly Gesture[]): void {
     this.#set({ strokes, missed: null, failed: false })
     this.#ask()
   }
 
-  /** Sends the target of the last answer. Its strokes go once it is taken: they are the target of the world now. */
+  /** Sends the target of the last answer, with its marks. Its strokes go once it is taken: they are the target of the world now. */
   async order(): Promise<void> {
     const { answer, known, ordering, strokes } = this.#state
     if (!answer || !known || ordering) return
     this.#set({ ordering: true, missed: null, failed: false })
     try {
-      await this.#calls.order(answer.target)
+      await this.#calls.order(answer.target, answer.marks)
     } catch (error) {
       return this.#set({ ordering: false, failed: !this.#calls.refused(error) })
     }
     this.#set({ ordering: false, strokes: this.#state.strokes.slice(strokes.length), known: false })
     // The news may have been quicker than the answer.
-    if (this.#target && same(this.#target, answer.target)) this.#ask()
+    if (this.#target && same(this.#target, answer.target) && sameMarks(this.#marks, answer.marks)) this.#ask()
     else this.#awaited = this.#tick + COMES_WITHIN
   }
 
-  /** Takes the last door asked about out of the draft when it does not fit, and asks again: what was there stays shown. */
-  #withoutDoor(asked: readonly Stroke[], { refusal }: Draft): boolean {
+  /** Takes the last door, mark or thing asked about out of the draft when it does not fit, and asks again: what was there stays shown. */
+  #withoutLast(asked: readonly Gesture[], { refusal }: Draft): boolean {
     const at = asked.length - 1
     const { strokes } = this.#state
-    if (refusal?.why !== 'no_door' || asked[at]?.as !== 'door' || strokes[at] !== asked[at]) return false
+    const last = asked[at]
+    if (!refusal || !MISSES.includes(refusal.why) || !(last?.mark || last?.thing || last?.stroke?.as === 'door') || strokes[at] !== last) return false
     this.#stale = true
     this.#set({ strokes: strokes.filter((_, i) => i !== at), missed: refusal, known: false })
     return true
@@ -134,7 +141,7 @@ export class Drafting {
       const { strokes } = this.#state
       const answer = await this.#calls.bring(strokes)
       this.#failures = 0
-      if (this.#awaited === null && !this.#withoutDoor(strokes, answer)) this.#set({ answer, known: !this.#stale })
+      if (this.#awaited === null && !this.#withoutLast(strokes, answer)) this.#set({ answer, known: !this.#stale })
     } catch (error) {
       this.#stale = true
       if (!this.#calls.refused(error)) this.#again = setTimeout(() => void this.#send(), waitAfter(++this.#failures))

@@ -10,7 +10,7 @@ vi.mock('./palette', () => ({ themeColour: () => new Color() }))
 
 /** As large as the first deck, with its hull, a wall along it and others across, one near each end. */
 const deck: Deck = {
-  width: 80, depth: 48,
+  width: 80, depth: 48, things: [],
   rows: Array.from({ length: 48 }, (_, z) => Array.from({ length: 80 }, (_, x) => (x < 2 || x > 77 || z < 2 || z > 45 ? 'H' : x === 5 || x === 39 || x === 74 || z === 19 ? '#' : '.')).join('')),
 }
 const ASPECT = 1.6
@@ -91,5 +91,9 @@ it('makes a line from the first cell, along the longer side, and a single cell w
   expect(stroked('line', deck, { x: 10, z: -3 }, { x: 40, z: 2 })).toBeNull() // all of it is beside the deck
   expect(stroked('cell', deck, first, { x: 12, z: 25 })).toEqual([{ x: 12, z: 25 }, { x: 12, z: 25 }])
   expect(stroked('cell', deck, first, { x: 80, z: 25 })).toBeNull()
+  const arrow = { wide: 4, deep: 2 }
+  expect(stroked(arrow, deck, first, { x: 12, z: 25 })).toEqual([{ x: 10, z: 24 }, { x: 13, z: 25 }])
+  expect(stroked(arrow, deck, first, { x: 0, z: 47 })).toEqual([{ x: 0, z: 46 }, { x: 3, z: 47 }]) // always whole
+  expect(stroked(arrow, deck, first, { x: 80, z: 25 })).toBeNull()
   expect(stroked('rectangle', deck, first, { x: 12, z: 5 })).toEqual([{ x: 10, z: 5 }, { x: 12, z: 20 }])
 })

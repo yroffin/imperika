@@ -21,7 +21,7 @@ export function Course({ seen, systems, speeds, onLook, onClose, onRefused }: {
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
   const send: Send = (kind, more) => {
-    decide({ kind, planet: null, stop: course.stop, speed: null, system: null, target: null, ...more })
+    decide({ kind, planet: null, stop: course.stop, speed: null, system: null, target: null, marks: [], ...more })
       .then(() => setFailed(false), (error: unknown) => (isRefused(error) ? onRefused() : setFailed(true)))
   }
   return (

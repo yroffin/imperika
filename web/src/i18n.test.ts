@@ -89,11 +89,19 @@ it('tells the speeds, and why they cannot change', () => {
   expect(t.course.throttled(course('engines_rest', 'nears_arrival', 10, 200))).toBe('Lente : Les moteurs seront prêts dans 10 s. Rapide : Trop près de l’arrivée, attendez 3 min 20.')
   expect(t.admin.told({ kind: 'speed_set', choice: null, who: null, planet: null, system: null, speed: 'fast', cells: null })).toBe('Vitesse changée : rapide')
 })
+it('says why a mark does not fit', () => {
+  const refusal = { room: null, least: 0, strips: [] } as const
+  expect(t.builder.refused({ ...refusal, why: 'no_floor' }, [])).toBe('Une marque se peint sur du sol, pas sur un mur, la coque ou le vide.')
+  expect(t.builder.refused({ ...refusal, why: 'too_many_marks' }, [])).toBe('Il y a déjà 500 marques : gommez-en d’abord.')
+})
 it('tells the works', () => {
   const event = { choice: null, who: null, planet: null, system: null, speed: null, cells: null } as const
   expect(t.works({ left: 312, hands: 14 })).toBe('Travaux : 312 cellules, 14 au travail')
   expect(t.works({ left: 1, hands: 1 })).toBe('Travaux : 1 cellule, 1 au travail')
   expect(t.admin.told({ ...event, kind: 'works_ordered', cells: 312 })).toBe('Travaux demandés : 312 cellules')
+  expect(t.admin.told({ ...event, kind: 'works_ordered', cells: 312, added: 2, rubbed: 1 })).toBe('Travaux demandés : 312 cellules, 2 marques peintes, 1 marque effacée')
+  expect(t.admin.told({ ...event, kind: 'works_ordered', cells: 0, added: 1, rubbed: 0 })).toBe('Travaux demandés : 1 marque peinte')
+  expect(t.admin.told({ ...event, kind: 'works_ordered', cells: 0, added: 0, rubbed: 0 })).toBe('Travaux demandés : marques dans un autre ordre')
   expect(t.admin.told({ ...event, kind: 'works_done' })).toBe('Les travaux sont finis')
   expect(t.admin.told({ ...event, kind: 'work_taken', who: { name: '', robot: 5 } })).toBe('Robot 5 va travailler')
   expect(t.admin.cause({ why: 'works', by: '' })).toBe('les travaux')
@@ -101,15 +109,22 @@ it('tells the works', () => {
   expect(t.admin.told({ ...event, kind: 'room_chosen', choice: { who: { name: 'Anouk', robot: 0 }, room: 'common' } })).toBe('Anouk choisit la salle commune')
 })
 it('tells the tools, and why a plan is refused', () => {
-  expect((['dormitory', 'greenhouse', 'infirmary', 'engines', 'common', 'brig', 'corridor'] as const).map(t.builder.tool)).toEqual(['Dortoir', 'Serre', 'Infirmerie', 'Machines', 'Salle commune', 'Prison', 'Effacer'])
+  expect((['dormitory', 'greenhouse', 'infirmary', 'engines', 'common', 'brig', 'corridor'] as const).map(t.builder.tool)).toEqual(['Dortoir', 'Serre', 'Infirmerie', 'Moteurs', 'Salle commune', 'Prison', 'Effacer'])
   expect([146.25, 0.75, 0].map((size) => t.builder.area('brig', size))).toEqual(['146 m²', 'moins de 1 m²', '0 m²'])
   expect(t.builder.area('corridor', 152)).toBe('Couloir : 152 m²')
   const areas = [{ place: 'dormitory', squareMetres: 6 }, { place: 'engines', squareMetres: 8.75 }] as const
   const small: SeenRefusal = { why: 'too_small', room: 'dormitory', least: 9, strips: [] }
   expect(t.builder.refused(small, areas)).toBe('Trop petit : le dortoir a 6 m², il en faut 9.')
-  expect(t.builder.refused({ ...small, room: 'engines' }, areas)).toBe('Trop petit : les machines ont 8 m², il en faut 9.')
+  expect(t.builder.refused({ ...small, room: 'engines' }, areas)).toBe('Trop petit : les moteurs ont 8 m², il en faut 9.')
   expect(t.builder.refused({ why: 'cut_off', room: null, least: 0, strips: [] }, areas)).toBe('On ne peut pas aller partout : il manque une porte ou un passage.')
   expect(t.builder.refused({ why: 'no_door', room: null, least: 0, strips: [] }, areas)).toBe('Une porte se pose sur 2 m de mur droit, ou dans une ouverture de 2 m au plus, avec du sol des deux côtés.')
+  const why = (why: SeenRefusal['why']) => t.builder.refused({ why, room: null, least: 0, strips: [] }, areas)
+  expect((['no_room', 'too_many_things', 'no_access', 'no_reserve'] as const).map(why)).toEqual([
+    'Un équipement se pose sur 2 × 2 m de sol libre.',
+    'Il y a déjà 32 équipements : effacez-en d’abord.',
+    'Il faut du sol devant les entrées et la sortie d’une imprimante, et à côté d’une réserve.',
+    'Une imprimante a besoin d’une réserve à bord.',
+  ])
   expect((['wall', 'door'] as const).map(t.builder.tool)).toEqual(['Mur', 'Porte'])
   expect(t.builder.full(100)).toBe('100 traits au plus : lancez les travaux, ou annulez-en.')
 })

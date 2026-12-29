@@ -6,6 +6,17 @@ export const CELLS_PER_TILE = 4
 export const LONGEST_DRAFT = 100
 export const ZONES = ['dormitory', 'greenhouse', 'infirmary', 'engines', 'common', 'brig', 'corridor'] as const
 
+/** The most marks on a deck, and their sizes in cells. */
+export const MOST_MARKS = 500
+export const ARROW_LONG = 4
+export const ARROW_WIDE = 2
+export const LANDING_WIDE = 12
+export const SHORTEST_MARK = 2
+
+/** The most things on a deck, and the cells each takes both ways. */
+export const MOST_THINGS = 32
+export const THING_WIDE = 4
+
 /** What each sign of the rows of a deck means. */
 export const SIGNS: Readonly<Record<string, Place>> = {
   ' ': 'void',
@@ -19,6 +30,7 @@ export const SIGNS: Readonly<Record<string, Place>> = {
   'H': 'hull',
   'C': 'common',
   'P': 'brig',
+  'T': 'thing',
 }
 
 export interface Me {
@@ -98,10 +110,35 @@ export interface Seen {
   readonly works: SeenWorks | null
 }
 
+export type ThingKind = 'reserve' | 'printer'
+
+export interface Cell {
+  readonly x: number
+  readonly z: number
+}
+
+export type Way = '' | 'bow' | 'starboard' | 'stern' | 'port'
+
+export interface Thing {
+  readonly kind: ThingKind
+  readonly at: Cell
+  readonly way: Way
+}
+
 export interface Deck {
   readonly width: number
   readonly depth: number
   readonly rows: readonly string[]
+  readonly things: readonly Thing[]
+}
+
+export type Paint = 'arrow' | 'line' | 'walkway' | 'landing'
+
+export interface Mark {
+  readonly kind: Paint
+  readonly from: Cell
+  readonly to: Cell
+  readonly way: Way
 }
 
 export interface KnownPlanet {
@@ -155,12 +192,7 @@ export interface Who {
 
 export type Activity = 'stays' | 'walks' | 'eats' | 'sleeps' | 'works'
 
-export type Place = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines' | 'hull' | 'common' | 'brig'
-
-export interface Cell {
-  readonly x: number
-  readonly z: number
-}
+export type Place = 'void' | 'wall' | 'door' | 'corridor' | 'dormitory' | 'greenhouse' | 'infirmary' | 'engines' | 'hull' | 'common' | 'brig' | 'thing'
 
 export interface SeenNeeds {
   readonly hunger: number
@@ -184,6 +216,8 @@ export interface Welcome {
   readonly seen: Seen
   readonly deck: Deck
   readonly target: Deck
+  readonly marks: readonly Mark[]
+  readonly painted: readonly Mark[]
   readonly systems: readonly KnownSystem[]
   readonly speeds: readonly KnownSpeed[]
   readonly sky: SeenSky | null
@@ -211,6 +245,8 @@ export interface Told {
   readonly system: System | null
   readonly speed: Speed | null
   readonly cells: number | null
+  readonly added: number | null
+  readonly rubbed: number | null
 }
 
 export interface Strip {
@@ -226,7 +262,10 @@ export interface News {
   readonly events: readonly Told[]
   readonly crew: readonly SeenPerson[]
   readonly built: readonly Strip[]
+  readonly things: readonly Thing[] | null
   readonly target: Deck | null
+  readonly marks: readonly Mark[] | null
+  readonly painted: readonly Mark[] | null
 }
 
 export interface Count {
@@ -254,6 +293,7 @@ export interface DecisionRequest {
   readonly speed: Speed | null
   readonly system: System | null
   readonly target: Deck | null
+  readonly marks: readonly Mark[]
 }
 
 export interface Stroke {
@@ -262,8 +302,20 @@ export interface Stroke {
   readonly to: Cell
 }
 
+export interface Rub {
+  readonly from: Cell
+  readonly to: Cell
+}
+
+export interface Gesture {
+  readonly stroke: Stroke | null
+  readonly mark: Mark | null
+  readonly rub: Rub | null
+  readonly thing: Thing | null
+}
+
 export interface DraftRequest {
-  readonly strokes: readonly Stroke[]
+  readonly strokes: readonly Gesture[]
 }
 
 export interface Area {
@@ -271,7 +323,7 @@ export interface Area {
   readonly squareMetres: number
 }
 
-export type Refused = 'cut_off' | 'too_small' | 'no_door'
+export type Refused = 'cut_off' | 'too_small' | 'no_door' | 'no_floor' | 'too_many_marks' | 'no_room' | 'too_many_things' | 'no_access' | 'no_reserve'
 
 export interface SeenRefusal {
   readonly why: Refused
@@ -282,6 +334,8 @@ export interface SeenRefusal {
 
 export interface Draft {
   readonly target: Deck
+  readonly marks: readonly Mark[]
+  readonly unchanged: boolean
   readonly changes: readonly Strip[]
   readonly areas: readonly Area[]
   readonly refusal: SeenRefusal | null

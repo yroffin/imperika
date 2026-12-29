@@ -21,8 +21,8 @@ const Prefix = "/api/imperika"
 
 const (
 	maxBody = 4 << 10
-	// maxOrder is for the orders of the players, one of them holds a whole plan, and for the drafts.
-	maxOrder     = 16 << 10
+	// maxOrder is for the orders of the players, one of them holds a whole plan with all its marks, and for the drafts.
+	maxOrder     = 64 << 10
 	pageOfEvents = 200
 	// writeWithin cuts a page that takes nothing any more.
 	writeWithin = 20 * time.Second
@@ -177,6 +177,8 @@ type DecisionRequest struct {
 	System *domain.System `json:"system"`
 	// Target is the plan wanted, whole. It is null for all but the works.
 	Target *domain.Deck `json:"target"`
+	// Marks are all those wanted on it. Not used for the rest.
+	Marks []domain.Mark `json:"marks"`
 }
 
 func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
@@ -195,14 +197,14 @@ func (a API) decide(w http.ResponseWriter, r *http.Request, me application.Me) {
 		order.System = *body.System
 	}
 	if body.Target != nil {
-		order.Target = *body.Target
+		order.Target, order.Marks = *body.Target, body.Marks
 	}
 	accept(w, a.World.Decide(order))
 }
 
 // DraftRequest is the body of a draft: what to change of the target there is.
 type DraftRequest struct {
-	Strokes []domain.Stroke `json:"strokes"`
+	Strokes []domain.Gesture `json:"strokes"`
 }
 
 func (a API) draft(w http.ResponseWriter, r *http.Request, _ application.Me) {

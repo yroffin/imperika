@@ -1,11 +1,19 @@
 package application
 
-import "github.com/yroffin/imperika/internal/domain"
+import (
+	"slices"
+
+	"github.com/yroffin/imperika/internal/domain"
+)
 
 // Draft is a target tried, and not ordered yet.
 type Draft struct {
 	// Target is the plan after the strokes: the one to send with the order. It is given all the same when refused.
 	Target domain.Deck `json:"target"`
+	// Marks are those on it after the strokes, to send with the order too.
+	Marks []domain.Mark `json:"marks"`
+	// Unchanged tells that there is nothing to order: neither the plan nor the marks change.
+	Unchanged bool `json:"unchanged"`
 	// Changes is what the strokes change of the present target.
 	Changes []domain.Strip `json:"changes"`
 	// Areas has what a stroke may paint, the bare floor included.
@@ -30,13 +38,14 @@ type SeenRefusal struct {
 }
 
 // Draft tries strokes on the present target. It changes nothing, and is not a presence.
-func (l *LivingWorld) Draft(strokes []domain.Stroke) (Draft, error) {
+func (l *LivingWorld) Draft(strokes []domain.Gesture) (Draft, error) {
 	world := l.Copy() // the world goes on meanwhile
-	target, refusal, err := world.Target.Draw(strokes)
+	target, marks, refusal, err := world.Target.Sketch(world.Marks, strokes)
 	if err != nil {
 		return Draft{}, err
 	}
-	draft := Draft{Target: target, Changes: world.Target.Differs(target), Areas: make([]Area, len(domain.Zones))}
+	changes := world.Target.Differs(target)
+	draft := Draft{Target: target, Marks: listed(marks), Unchanged: len(changes) == 0 && slices.Equal(marks, world.Marks), Changes: changes, Areas: make([]Area, len(domain.Zones))}
 	for i, zone := range domain.Zones {
 		draft.Areas[i] = Area{Place: zone, SquareMetres: squareMetres(target.Count(zone))}
 	}
@@ -45,7 +54,7 @@ func (l *LivingWorld) Draft(strokes []domain.Stroke) (Draft, error) {
 		refusal, refused = world.Refuses(target)
 	}
 	if refused {
-		draft.Refusal = &SeenRefusal{Why: refusal.Why, Least: squareMetres(refusal.Least), Strips: refusal.Strips}
+		draft.Refusal = &SeenRefusal{Why: refusal.Why, Least: squareMetres(refusal.Least), Strips: append([]domain.Strip{}, refusal.Strips...)}
 		if refusal.Room != "" {
 			draft.Refusal.Room = &refusal.Room
 		}

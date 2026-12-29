@@ -25,7 +25,9 @@ const (
 	//   7: a speed
 	//   8: a system; without the fields of a jump, none is asked and the engines are ready
 	//   9: a hull apart from the walls, a target, and who works
-	format = 9
+	//   10: marks on the floor; without the field, there is none
+	//   11: things on the deck, and a stock
+	format = 11
 	// longestJournal is the number of events kept, the oldest go first. The choices, of a room or of a work, have as many
 	// for themselves, or they would push the rest out in three days (ADR 0014).
 	longestJournal = 100_000
@@ -76,6 +78,10 @@ func (s Store) Load(context.Context) (domain.Saved, bool, error) {
 	if found < 8 {
 		saved.World.System = domain.HD110067 // the only one there was
 	}
+	if found < 11 {
+		saved.World.Deck.Things, saved.World.Target.Things = []domain.Thing{}, []domain.Thing{} // nobody could place any
+		saved.World.Stock = domain.FirstStock()
+	}
 	// Kept as text: a date field of PocketBase is cut to the millisecond.
 	saved.At, err = time.Parse(time.RFC3339Nano, record.GetString("reached"))
 	return saved, err == nil, err
@@ -121,6 +127,9 @@ func (s Store) Save(_ context.Context, saved domain.Saved, events []domain.Event
 			line.Set("cells", e.Cells)
 			if e.Kind == domain.WorksOrdered {
 				line.Set("target", e.Target)
+				line.Set("marks", e.Marks)
+				line.Set("added", e.Added)
+				line.Set("rubbed", e.Rubbed)
 			}
 			if err := tx.Save(line); err != nil {
 				return fmt.Errorf("event %d: %w", e.Seq, err)
@@ -176,6 +185,12 @@ func (s Store) Events(_ context.Context, before int64, limit int, withChoices bo
 		if events[i].Kind == domain.WorksOrdered {
 			if err := r.UnmarshalJSONField("target", &events[i].Target); err != nil {
 				return nil, fmt.Errorf("event %d: %w", events[i].Seq, err)
+			}
+			events[i].Added, events[i].Rubbed = r.GetInt("added"), r.GetInt("rubbed")
+			if raw := r.GetString("marks"); raw != "" && raw != "null" && raw != "[]" { // there may be none, or the line is older than the marks
+				if err := r.UnmarshalJSONField("marks", &events[i].Marks); err != nil {
+					return nil, fmt.Errorf("event %d: %w", events[i].Seq, err)
+				}
 			}
 		}
 	}

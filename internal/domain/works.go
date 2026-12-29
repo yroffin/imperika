@@ -10,23 +10,32 @@ const (
 	// and to make one there.
 	AwayLasts = 2
 	MakeLasts = 4
-	// WallAwayLasts and WallMakeLasts are the same for a wall and for a door.
+	// WallAwayLasts and WallMakeLasts are the same for a wall, a door and a cell of a thing.
 	WallAwayLasts = 15
 	WallMakeLasts = 30
 )
 
-// order gives the deck another target, the one of a player. The deck itself does not change yet.
+// order gives the deck another target and other marks, those of a player. The deck itself does not change yet. Marks are no
+// work: they are there at once, or as soon as their floor is.
 func (t *turn) order(o Order) {
-	if !t.Deck.MayBecome(o.Target) || t.Target.same(o.Target) {
+	o.Target.Things = inOrder(o.Target.Things) // the same world, whatever the order they come in
+	rebuilds := !t.Target.same(o.Target)
+	if !rebuilds && slices.Equal(t.Marks, o.Marks) || !t.Deck.MayBecome(o.Target) || !o.Target.MayBear(o.Marks) {
 		return
 	}
 	if _, refused := t.Refuses(o.Target); refused {
 		return
 	}
 	cells := Cells(t.Target.Differs(o.Target))
-	t.Target = o.Target
-	t.record(Event{Kind: WorksOrdered, Why: ByPlayer, By: o.By, Target: o.Target, Cells: cells})
-	t.end()
+	if len(o.Marks) == 0 {
+		o.Marks = nil // the same world, whoever says that there is none
+	}
+	added, rubbed := newMarks(o.Marks, t.Marks), newMarks(t.Marks, o.Marks)
+	t.Target, t.Marks = o.Target, o.Marks
+	t.record(Event{Kind: WorksOrdered, Why: ByPlayer, By: o.By, Target: o.Target, Cells: cells, Marks: o.Marks, Added: added, Rubbed: rubbed})
+	if rebuilds {
+		t.end()
+	}
 }
 
 // end tells the end of the works, once the deck is its target.
@@ -37,7 +46,7 @@ func (t *turn) end() {
 }
 
 // differs tells whether a cell of the deck is to be changed.
-func (t *turn) differs(c Cell) bool { return t.Target.Rows[c.Z][c.X] != t.Deck.Rows[c.Z][c.X] }
+func (t *turn) differs(c Cell) bool { return t.Deck.differs(t.Target, c) }
 
 // next is what to make on a cell that differs, empty when what is there must be taken away first: nothing is ever made
 // over something else.
@@ -55,7 +64,7 @@ func (t *turn) lasts(p *Person) int {
 	if away {
 		what = t.Deck.Under(p.Site)
 	}
-	switch heavy := what == Wall || what == Door; {
+	switch heavy := what == Wall || what == Door || what == Occupied; {
 	case heavy && away:
 		return WallAwayLasts
 	case heavy:
@@ -67,10 +76,12 @@ func (t *turn) lasts(p *Person) int {
 }
 
 // useful tells whether the work of someone still is: the target may have changed since they took it.
-func (t *turn) useful(p *Person) bool { return t.differs(p.Site) && t.next(p.Site) == p.Making }
+func (t *turn) useful(p *Person) bool {
+	return t.differs(p.Site) && t.next(p.Site) == p.Making && (p.Making != Occupied || t.cleared(p.Site))
+}
 
 // change ends the work of someone. The floor never changes under anybody: it is false while there is someone. Those whose
-// way goes through a new wall get another one: the floor is still in one piece.
+// way goes through a new wall or thing get another one: the floor is still in one piece.
 func (t *turn) change(p *Person) bool {
 	if t.taken(nil, p.Site) {
 		return false
@@ -79,8 +90,15 @@ func (t *turn) change(p *Person) bool {
 	if as == "" {
 		as = Corridor
 	}
+	thing, stood := t.Deck.thingOn(p.Site)
+	if as == Occupied {
+		thing, stood = t.Target.thingOn(p.Site)
+	}
 	t.Deck = t.Deck.with(p.Site, as)
-	if as == Wall {
+	if stood {
+		t.Deck = t.Deck.noted(thing)
+	}
+	if !as.Walkable() {
 		for i := range t.Crew {
 			if other := &t.Crew[i]; slices.Contains(other.Path, p.Site) {
 				other.Path = t.Deck.Path(other.At, other.stop())
@@ -92,7 +110,7 @@ func (t *turn) change(p *Person) bool {
 }
 
 // takeWork sends someone to the nearest work that can be done: nobody else stands on the cell, will stop there or works on
-// it, and there is a cell beside it where they can stand. A wall must also leave the floor in one piece, those that others
+// it, and there is a cell beside it where they can stand. A wall or a thing must also leave the floor in one piece, what others
 // are making being there already. It is false when there is none.
 func (t *turn) takeWork(p *Person) bool {
 	if t.Deck.same(t.Target) {
@@ -103,15 +121,15 @@ func (t *turn) takeWork(p *Person) bool {
 	wide := t.Deck.Width
 	number := func(c Cell) int { return c.Z*wide + c.X }
 	busy, seen := make([]bool, wide*t.Deck.Depth), make([]bool, wide*t.Deck.Depth)
-	var walls []Cell
-	var cuts []bool // only looked for when a wall may close a way
+	var closed []Cell
+	var cuts []bool // only looked for when a cell may close a way
 	for i := range t.Crew {
 		if other := &t.Crew[i]; other != p {
 			busy[number(other.stop())] = true
 			if other.Task == Works {
 				busy[number(other.Site)] = true
-				if other.Making == Wall {
-					walls = append(walls, other.Site)
+				if !other.Making.Walkable() {
+					closed = append(closed, other.Site)
 				}
 			}
 		}
@@ -126,9 +144,13 @@ func (t *turn) takeWork(p *Person) bool {
 			if busy[number(at)] || busy[number(cell)] || !t.differs(cell) {
 				continue
 			}
-			if t.next(cell) == Wall && !t.Deck.joined(cell, walls) {
+			making := t.next(cell)
+			if making == Occupied && !t.cleared(cell) {
+				continue
+			}
+			if !making.Walkable() && !t.Deck.joined(cell, closed) {
 				if cuts == nil {
-					cuts = t.Deck.cuts(walls)
+					cuts = t.Deck.cuts(closed)
 				}
 				if cuts[number(cell)] {
 					continue

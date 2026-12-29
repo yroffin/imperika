@@ -29,8 +29,8 @@ var Zones = []Place{Dormitory, Greenhouse, Infirmary, Engines, Common, Brig, Cor
 // ErrDraft refuses strokes that no page should send. A plan where nobody could live is not one: see Refuses.
 var ErrDraft = errors.New("not a draft for this deck")
 
-// Draw gives the plan after some strokes, in order. A zone only paints the floor. The corridor and a wall replace all but
-// hull and void. A door that does not fit is a refusal: it stops there, and the plan has only the strokes before.
+// Draw gives the plan after some strokes, in order. A zone only paints the floor. A wall replaces all but hull, void and
+// things. The corridor clears things too, each one whole. A door that does not fit is a refusal: it stops there, and the plan has only the strokes before.
 func (d Deck) Draw(strokes []Stroke) (Deck, Refusal, error) {
 	if len(strokes) > LongestDraft {
 		return Deck{}, Refusal{}, fmt.Errorf("%w: %d strokes", ErrDraft, len(strokes))
@@ -47,6 +47,12 @@ func (d Deck) Draw(strokes []Stroke) (Deck, Refusal, error) {
 	var refusal Refusal
 	for _, s := range strokes {
 		from, to := s.From, s.To
+		if s.As == Corridor && len(d.Things) > 0 {
+			d = d.clear(corners(from, to))
+			for z, row := range d.Rows {
+				plan[z] = []byte(row)
+			}
+		}
 		if s.As == Door {
 			var fits bool
 			if from, to, fits = plan.door(s.From); !fits {
@@ -56,7 +62,7 @@ func (d Deck) Draw(strokes []Stroke) (Deck, Refusal, error) {
 		}
 		plan.put(s.As, from, to)
 	}
-	drawn := Deck{Width: d.Width, Depth: d.Depth, Rows: make([]string, len(plan))}
+	drawn := Deck{Width: d.Width, Depth: d.Depth, Rows: make([]string, len(plan)), Things: d.Things}
 	for z, row := range plan {
 		drawn.Rows[z] = string(row)
 	}
@@ -92,7 +98,7 @@ func (s sketch) put(as Place, from, to Cell) {
 	paints := slices.Contains(Zones, as) && as != Corridor
 	var over [256]bool
 	for i, place := range Places {
-		over[Signs[i]] = slices.Contains(Zones, place) || !paints && !slices.Contains(fixed, place)
+		over[Signs[i]] = slices.Contains(Zones, place) || !paints && place != Occupied && !slices.Contains(fixed, place)
 	}
 	sign := as.sign()
 	for z := min(from.Z, to.Z); z <= max(from.Z, to.Z); z++ {

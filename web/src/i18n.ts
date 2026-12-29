@@ -1,4 +1,5 @@
-import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Place, Planet, SeenCourse, SeenJump, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, Told, Who } from './api/contract'
+import { MOST_MARKS, MOST_THINGS } from './api/contract'
+import type { Activity, Area, Cause, EventKind, KnownPlanet, KnownSystem, Paint, Place, Planet, SeenCourse, SeenJump, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, System, Throttle, ThingKind, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French. Code stays in English.
 
@@ -60,16 +61,22 @@ const places: Record<Place, readonly [string, string]> = {
   dormitory: ['Dortoir', 'le dortoir'],
   greenhouse: ['Serre', 'la serre'],
   infirmary: ['Infirmerie', 'l’infirmerie'],
-  engines: ['Machines', 'les machines'],
+  engines: ['Moteurs', 'les moteurs'],
   hull: ['Coque', 'la coque'],
   common: ['Salle commune', 'la salle commune'],
   brig: ['Prison', 'la prison'],
+  thing: ['Équipement', 'l’équipement'],
 }
+const things: Record<ThingKind, string> = { reserve: 'Réserve', printer: 'Imprimante' }
 const speeds: Record<Speed, string> = { slow: 'Lente', cruise: 'Croisière', fast: 'Rapide', ultra: 'Ultra' }
 const systems: Record<System, string> = { hd110067: 'HD 110067', hd136352: 'HD 136352' }
 /** The planets have no name of ours: their star, then their letter. */
 const planetName = (system: System, planet: Planet) => `${systems[system]} ${planet}`
 const cells = (number: number) => `${count.format(number)} ${number > 1 ? 'cellules' : 'cellule'}`
+const several = (number: number, one: string, more: string) => `${count.format(number)} ${number > 1 ? more : one}`
+/** What an order changes: the cells to build, then the marks. */
+const ordered = (built: number, added: number, rubbed: number) =>
+  [built > 0 && cells(built), added > 0 && several(added, 'marque peinte', 'marques peintes'), rubbed > 0 && several(rubbed, 'marque effacée', 'marques effacées')].filter(Boolean).join(', ') || 'marques dans un autre ordre'
 /** Rounded down: a room a little too small must not look large enough. */
 const area = (squareMetres: number) => (squareMetres > 0 && squareMetres < 1 ? 'moins de 1 m²' : `${count.format(Math.floor(squareMetres))} m²`)
 const worksLeft = ({ left, hands }: SeenWorks) => `${cells(left)}, ${count.format(hands)} au travail`
@@ -165,9 +172,25 @@ export const t = {
     /** What a tool paints. The last one clears: the bare floor is the corridor. */
     tool: (place: Place) => (place === 'corridor' ? 'Effacer' : places[place][0]),
     area: (place: Place, squareMetres: number) => (place === 'corridor' ? `${places.corridor[0]} : ${area(squareMetres)}` : area(squareMetres)),
+    things: 'Équipements',
+    thing: (kind: ThingKind) => things[kind],
+    thingSize: '2 × 2 m',
+    placed: (number: number, most: number) => `${several(number, 'équipement', 'équipements')} sur ${count.format(most)}`,
+    paint: 'Peinture au sol',
+    paints: { arrow: 'Flèche', line: 'Ligne', walkway: 'Passage piéton', landing: 'Atterrissage' } satisfies Record<Paint, string>,
+    sizes: { arrow: '1 × 2 m', line: '1 m ou plus', walkway: '1 × 1 m ou plus', landing: '6 × 6 m' } satisfies Record<Paint, string>,
+    marks: (marks: number, most: number) => `${several(marks, 'marque', 'marques')} sur ${count.format(most)}`,
+    rub: 'Gommer',
+    turn: 'Tourner (T)',
     /** Why the target may not be ordered. */
     refused: ({ why, room, least }: SeenRefusal, areas: readonly Area[]) => {
       if (why === 'no_door') return 'Une porte se pose sur 2 m de mur droit, ou dans une ouverture de 2 m au plus, avec du sol des deux côtés.'
+      if (why === 'no_floor') return 'Une marque se peint sur du sol, pas sur un mur, la coque ou le vide.'
+      if (why === 'too_many_marks') return `Il y a déjà ${MOST_MARKS} marques : gommez-en d’abord.`
+      if (why === 'no_room') return 'Un équipement se pose sur 2 × 2 m de sol libre.'
+      if (why === 'too_many_things') return `Il y a déjà ${MOST_THINGS} équipements : effacez-en d’abord.`
+      if (why === 'no_access') return 'Il faut du sol devant les entrées et la sortie d’une imprimante, et à côté d’une réserve.'
+      if (why === 'no_reserve') return 'Une imprimante a besoin d’une réserve à bord.'
       if (why === 'cut_off' || !room) return 'On ne peut pas aller partout : il manque une porte ou un passage.'
       const has = areas.find(({ place }) => place === room)?.squareMetres ?? 0
       return `Trop petit : ${places[room][1]} ${room === 'engines' ? 'ont' : 'a'} ${area(has)}, il en faut ${count.format(Math.ceil(least))}.`
@@ -178,7 +201,7 @@ export const t = {
     drop: 'Abandonner le brouillon',
     order: 'Lancer les travaux',
     failed: 'L’ordre n’est pas parti. Réessayez.',
-    help: 'Glisser : dessiner. Bouton droit : tourner. Molette : zoom. Bouton du milieu, ou Espace et glisser : se déplacer. Échap ou B : fermer.',
+    help: 'Glisser : dessiner. T : tourner la flèche ou l’imprimante. Bouton droit : tourner. Molette : zoom. Bouton du milieu, ou Espace et glisser : se déplacer. Échap ou B : fermer.',
   },
   name,
   crew: {
@@ -256,12 +279,12 @@ export const t = {
     journalFailed: 'Le journal n’a pas pu être lu.',
     choices: 'Montrer aussi qui choisit une pièce ou va travailler',
     kind: (kind: EventKind) => events[kind],
-    told: ({ kind, choice, who, planet, system, speed, cells: changed }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'>) => {
+    told: ({ kind, choice, who, planet, system, speed, cells: changed, added, rubbed }: Pick<Told, 'kind' | 'choice' | 'who' | 'planet' | 'system' | 'speed' | 'cells'> & Partial<Pick<Told, 'added' | 'rubbed'>>) => {
       if (choice) return `${name(choice.who)} choisit ${places[choice.room][1]}`
       if (planet && system) return events[kind].replace('d’une planète', `de ${planetName(system, planet)}`).replace('une planète', planetName(system, planet))
       if (system) return events[kind].replace('un système', systems[system])
       if (speed) return `${events[kind]} : ${speeds[speed].toLowerCase()}`
-      if (changed !== null) return `${events[kind]} : ${cells(changed)}`
+      if (changed !== null) return `${events[kind]} : ${ordered(changed, added ?? 0, rubbed ?? 0)}`
       return who ? events[kind].replace('Quelqu’un', name(who)) : events[kind]
     },
     crew: 'À bord',

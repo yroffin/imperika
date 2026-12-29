@@ -371,7 +371,7 @@ func painted(deck domain.Deck, sign string) domain.Deck {
 	for z := 21; z < 26; z++ {
 		rows[z] = rows[z][:30] + strings.Repeat(sign, 10) + rows[z][40:]
 	}
-	return domain.Deck{Width: deck.Width, Depth: deck.Depth, Rows: rows}
+	return domain.Deck{Width: deck.Width, Depth: deck.Depth, Rows: rows, Things: deck.Things}
 }
 
 // Joining the news to the welcome gives the deck, its target and who works, as they are.
@@ -455,6 +455,111 @@ func TestThePagesFollowTheWorks(t *testing.T) {
 	}
 }
 
+// The things of the deck are told as they come and go, and only then.
+func TestThePagesFollowTheThings(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	welcome, news, stop := l.Follow()
+	defer stop()
+	if welcome.Deck.Things == nil || len(welcome.Deck.Things) != 0 {
+		t.Fatalf("the pages expect an empty list: %+v", welcome.Deck.Things)
+	}
+	reserve := domain.Thing{Kind: domain.Reserve, At: domain.Cell{X: 30, Z: 21}}
+	printer := domain.Thing{Kind: domain.Printer, At: domain.Cell{X: 40, Z: 21}, Way: domain.Bow}
+	alone, err := l.Draft([]domain.Gesture{{Thing: &printer}})
+	if err != nil || alone.Refusal == nil || alone.Refusal.Why != domain.NoReserve || len(alone.Target.Things) != 1 || domain.Cells(alone.Refusal.Strips) != 16 {
+		t.Fatalf("a printer alone: %+v, %v", alone.Refusal, err)
+	}
+	draft, err := l.Draft([]domain.Gesture{{Thing: &printer}, {Thing: &reserve}})
+	if err != nil || draft.Refusal != nil || domain.Cells(draft.Changes) != 32 || draft.Unchanged {
+		t.Fatalf("got %+v, %v", draft.Refusal, err)
+	}
+	if err := l.Decide(domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: draft.Target}); err != nil {
+		t.Fatal(err)
+	}
+	shown, told := welcome.Deck.Things, 0
+	for second := 1; second <= 1000; second++ {
+		l.Advance(after(second))
+		got, world := <-news, l.Copy()
+		if got.Things != nil {
+			shown, told = *got.Things, told+1
+		}
+		if !slices.Equal(shown, world.Deck.Things) {
+			t.Fatalf("tick %d: the page has %+v", second, shown)
+		}
+		if got.Seen.Works == nil {
+			break
+		}
+	}
+	if told != 2 || !slices.Equal(shown, []domain.Thing{reserve, printer}) {
+		t.Errorf("told %d times: %+v", told, shown)
+	}
+}
+
+// The marks of an order show at once, but those where a wall of today is still to be taken away.
+func TestThePagesFollowTheMarks(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	first, _, leave := l.Follow()
+	leave()
+	if first.Marks == nil || first.Painted == nil || len(first.Marks)+len(first.Painted) != 0 {
+		t.Fatalf("the pages expect empty lists: %+v, %+v", first.Marks, first.Painted)
+	}
+	_, news, stop := l.Follow()
+	defer stop()
+	arrow := domain.Mark{Kind: domain.Arrow, From: domain.Cell{X: 30, Z: 22}, To: domain.Cell{X: 33, Z: 23}, Way: domain.Stern}
+	line := domain.Mark{Kind: domain.Line, From: domain.Cell{X: 5, Z: 17}, To: domain.Cell{X: 5, Z: 21}} // over the wall of the dormitory
+	hole := domain.Stroke{As: domain.Corridor, From: domain.Cell{X: 5, Z: 19}, To: domain.Cell{X: 5, Z: 19}}
+	draft, err := l.Draft([]domain.Gesture{{Mark: &arrow}, {Stroke: &hole}, {Mark: &line}})
+	if err != nil || draft.Refusal != nil || draft.Unchanged || !reflect.DeepEqual(draft.Marks, []domain.Mark{arrow, line}) {
+		t.Fatalf("got %+v, %v", draft, err)
+	}
+	if err := l.Decide(domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: draft.Target, Marks: draft.Marks}); err != nil {
+		t.Fatal(err)
+	}
+	painted := []domain.Mark(nil)
+	for second := 1; second <= 200; second++ {
+		l.Advance(after(second))
+		got, world := <-news, l.Copy()
+		if (got.Marks != nil) != (second == 1) || got.Marks != nil && !reflect.DeepEqual(*got.Marks, draft.Marks) {
+			t.Fatalf("tick %d: the marks ordered are only told when they change: %+v", second, got.Marks)
+		}
+		if got.Painted != nil {
+			if slices.Equal(*got.Painted, painted) {
+				t.Fatalf("tick %d: nothing new shows", second)
+			}
+			painted = *got.Painted
+		}
+		want := []domain.Mark{arrow}
+		if world.Deck.Under(hole.From).Walkable() {
+			want = append(want, line)
+		}
+		if !slices.Equal(painted, want) {
+			t.Fatalf("tick %d: %+v shows", second, painted)
+		}
+	}
+	if len(painted) != 2 {
+		t.Error("the wall is still there")
+	}
+	if same, _ := l.Draft(nil); !same.Unchanged || len(same.Marks) != 2 {
+		t.Errorf("a draft starts from the marks ordered: %+v", same.Marks)
+	}
+	if only, _ := l.Draft([]domain.Gesture{{Rub: &domain.Rub{From: arrow.From, To: arrow.From}}}); only.Unchanged || len(only.Changes) != 0 || len(only.Marks) != 1 {
+		t.Errorf("rubbing out is a change: %+v", only.Marks)
+	}
+	events, _ := l.Journal(ctx, 1<<62, 1000, true)
+	at := slices.IndexFunc(events, func(e Told) bool { return e.Kind == domain.WorksOrdered })
+	if e := events[at]; *e.Cells != 1 || *e.Added != 2 || *e.Rubbed != 0 {
+		t.Errorf("got %+v", e)
+	}
+}
+
+func TestMarksThatNoPageSendsAreRefused(t *testing.T) {
+	l := wake(t, &memory{}, start)
+	onAWall := domain.Mark{Kind: domain.Line, From: domain.Cell{X: 5, Z: 19}, To: domain.Cell{X: 9, Z: 19}}
+	if err := l.Decide(domain.Order{Kind: domain.OrderWorks, By: "p@example.com", Target: domain.FirstDeck(), Marks: []domain.Mark{onAWall}}); !errors.Is(err, ErrTarget) {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestATargetThatFitsNoDeckIsRefused(t *testing.T) {
 	l := wake(t, &memory{}, start)
 	deck := domain.FirstDeck()
@@ -524,7 +629,7 @@ func TestADraftShowsWhatAnOrderWouldDo(t *testing.T) {
 	if len(empty.Areas) != len(domain.Zones) || area(empty, domain.Common) != 0 || area(empty, domain.Corridor) != 608./4 {
 		t.Errorf("areas: %+v", empty.Areas)
 	}
-	draft, err := l.Draft([]domain.Stroke{common})
+	draft, err := l.Draft(gestures([]domain.Stroke{common}))
 	if err != nil || !reflect.DeepEqual(draft.Target, painted(domain.FirstDeck(), "C")) || domain.Cells(draft.Changes) != 50 || draft.Refusal != nil {
 		t.Errorf("a common zone: %+v, %v", draft.Changes, err)
 	}
@@ -555,7 +660,7 @@ func TestADraftShowsWhatAnOrderWouldDo(t *testing.T) {
 func TestADraftTellsWhyItIsRefused(t *testing.T) {
 	l := wake(t, &memory{}, start)
 	// All of the dormitory, but its first 3 rows and a half: 24 cells of its lowest rows.
-	draft, err := l.Draft([]domain.Stroke{{As: domain.Brig, From: domain.Cell{X: 0, Z: 0}, To: domain.Cell{X: 38, Z: 17}}, {As: domain.Brig, From: domain.Cell{X: 26, Z: 18}, To: domain.Cell{X: 38, Z: 18}}})
+	draft, err := l.Draft(gestures([]domain.Stroke{{As: domain.Brig, From: domain.Cell{X: 0, Z: 0}, To: domain.Cell{X: 38, Z: 17}}, {As: domain.Brig, From: domain.Cell{X: 26, Z: 18}, To: domain.Cell{X: 38, Z: 18}}}))
 	if err != nil || draft.Refusal == nil {
 		t.Fatalf("got %+v, %v", draft.Refusal, err)
 	}
@@ -580,24 +685,24 @@ func TestADraftTellsWhyItIsRefused(t *testing.T) {
 		t.Error("a refused target changed something")
 	}
 	// A stroke that makes it too small, mended by the next.
-	if draft, _ := l.Draft([]domain.Stroke{{As: domain.Brig, From: domain.Cell{X: 0, Z: 0}, To: domain.Cell{X: 38, Z: 18}}, {As: domain.Dormitory, From: domain.Cell{X: 50, Z: 30}, To: domain.Cell{X: 58, Z: 33}}}); draft.Refusal != nil {
+	if draft, _ := l.Draft(gestures([]domain.Stroke{{As: domain.Brig, From: domain.Cell{X: 0, Z: 0}, To: domain.Cell{X: 38, Z: 18}}, {As: domain.Dormitory, From: domain.Cell{X: 50, Z: 30}, To: domain.Cell{X: 58, Z: 33}}})); draft.Refusal != nil {
 		t.Errorf("36 cells elsewhere are enough: %+v", draft.Refusal)
 	}
 	// A room closed on all sides, then its door, which must fit.
 	box := []domain.Stroke{{As: domain.Wall, From: domain.Cell{X: 20, Z: 34}, To: domain.Cell{X: 31, Z: 34}}, {As: domain.Wall, From: domain.Cell{X: 31, Z: 34}, To: domain.Cell{X: 31, Z: 45}}, {As: domain.Wall, From: domain.Cell{X: 20, Z: 34}, To: domain.Cell{X: 20, Z: 45}}}
-	if draft, _ := l.Draft(box); draft.Refusal == nil || draft.Refusal.Why != domain.CutOff || draft.Refusal.Room != nil || domain.Cells(draft.Refusal.Strips) != 110 {
+	if draft, _ := l.Draft(gestures(box)); draft.Refusal == nil || draft.Refusal.Why != domain.CutOff || draft.Refusal.Room != nil || domain.Cells(draft.Refusal.Strips) != 110 {
 		t.Errorf("no way in: %+v", draft.Refusal)
 	}
 	door := func(x int) domain.Stroke {
 		return domain.Stroke{As: domain.Door, From: domain.Cell{X: x, Z: 34}, To: domain.Cell{X: x, Z: 34}}
 	}
-	if draft, _ := l.Draft(append(slices.Clone(box), door(25))); draft.Refusal != nil || draft.Target.Count(domain.Door) != 20 {
+	if draft, _ := l.Draft(gestures(append(slices.Clone(box), door(25)))); draft.Refusal != nil || draft.Target.Count(domain.Door) != 20 {
 		t.Errorf("with a door: %+v", draft.Refusal)
 	}
-	if draft, _ := l.Draft(append(slices.Clone(box), door(33))); !reflect.DeepEqual(draft.Refusal, &SeenRefusal{Why: domain.NoDoor, Strips: []domain.Strip{{X: 33, Z: 34, Long: 1, As: domain.Engines}}}) || draft.Target.Count(domain.Wall) != 170+34 {
+	if draft, _ := l.Draft(gestures(append(slices.Clone(box), door(33)))); !reflect.DeepEqual(draft.Refusal, &SeenRefusal{Why: domain.NoDoor, Strips: []domain.Strip{{X: 33, Z: 34, Long: 1, As: domain.Engines}}}) || draft.Target.Count(domain.Wall) != 170+34 {
 		t.Errorf("no wall there: it comes before the rest: %+v", draft.Refusal)
 	}
-	if _, err := l.Draft([]domain.Stroke{{As: domain.Hull}}); !errors.Is(err, domain.ErrDraft) {
+	if _, err := l.Draft(gestures([]domain.Stroke{{As: domain.Hull}})); !errors.Is(err, domain.ErrDraft) {
 		t.Errorf("hull: %v", err)
 	}
 }
@@ -611,7 +716,7 @@ func TestALongDraftIsQuick(t *testing.T) {
 	quickest := time.Hour // the machine may be busy with something else
 	for range 20 {
 		began := time.Now()
-		if _, err := l.Draft(strokes); err != nil {
+		if _, err := l.Draft(gestures(strokes)); err != nil {
 			t.Fatal(err)
 		}
 		quickest = min(quickest, time.Since(began))
@@ -628,4 +733,13 @@ func TestTheSandboxLivesAHundredDaysInLessThanFiveSeconds(t *testing.T) {
 	if err != nil || forecast.Ms >= 5000 {
 		t.Errorf("%d ms, %v", forecast.Ms, err)
 	}
+}
+
+// gestures puts strokes in a draft.
+func gestures(strokes []domain.Stroke) []domain.Gesture {
+	out := make([]domain.Gesture, len(strokes))
+	for i := range strokes {
+		out[i].Stroke = &strokes[i]
+	}
+	return out
 }

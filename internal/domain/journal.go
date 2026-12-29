@@ -78,4 +78,8 @@ type Event struct {
 	// Target is the plan ordered, whole, and Cells how many differ from the one before. For WorksOrdered only.
 	Target Deck `json:"target"`
 	Cells  int  `json:"cells"`
+	// Marks are those ordered with the plan, whole, and Added and Rubbed how many came and went. For WorksOrdered only.
+	Marks  []Mark `json:"marks"`
+	Added  int    `json:"added"`
+	Rubbed int    `json:"rubbed"`
 }

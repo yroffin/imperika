@@ -8,7 +8,7 @@ const rows = Array.from({ length: 48 }, (_, z) => {
   const cut = Math.max(0, 10 - Math.min(z, 47 - z))
   return ' '.repeat(cut) + '#'.repeat(80 - 2 * cut) + ' '.repeat(cut)
 })
-const deck: Deck = { width: 80, depth: 48, rows }
+const deck: Deck = { width: 80, depth: 48, rows, things: [] }
 const around = outline(deck)
 const hull = hullGeometry(deck, () => new Color(1, 1, 1))
 const [position, normal, finish] = ['position', 'normal', 'finish'].map((name) => hull.getAttribute(name)) as [ReturnType<typeof hull.getAttribute>, ReturnType<typeof hull.getAttribute>, ReturnType<typeof hull.getAttribute>]

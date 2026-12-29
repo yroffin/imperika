@@ -31,9 +31,15 @@ change their mind, the server stops, people sleep where a wall should come.
 - While the builder is open, the mesh of the deck shows the plan drawn. Two more draw calls mark it: small squares on the cells that are not so yet, and squares over the cells aimed at and those of a refusal. They leave the
   scene when it closes. What is ordered and not built is read by the page from the two plans it has: it is not a rule.
 - The cell under the pointer is found along its line, from the height of the walls down to the floor: at the ends of the ship, seen from straight above, the top of a wall is 1.5 cells beside its foot.
+- Marks are painted on the floor (change 0022). They are one list in the world, beside the target and ordered with it, both whole. Nobody paints them: what people walk on is made by them, a sign is not. If they painted, a sign would change
+  their day, and no rule of the life aboard may know the marks. What shows is computed from the list and the two plans: a mark whose floor is still a wall waits.
+- A step of a draft is a stroke, a mark or a rubbing out, exactly one of the three. The order and its event hold the list of marks, not those steps, for the same reason as the plan.
+- All the marks are one mesh, opaque, drawn after the floor and before its lines, without writing its depth: so the last one is on top, and nothing flickers. It needs `forceSinglePass`: Three.js otherwise draws twice what is seen from both sides and lets see through.
 - Who goes to work is as frequent as the choices of a room while there are works. It joins them in their share of the journal, with one line when they start and not one for each cell.
 
 ## Consequences
+- Format 10 for the marks: an older world has none. An order may take 64 KB, for 500 marks.
+- 500 marks, 87 of them landing pads piled up, take 0.057 ms more per image, 0.487 for 0.430, over the limit of 0.05 set for them. Without the pads, the 413 others take 0.022. A tick takes as long as before, 0.022 ms.
 - Format 9. An older world gets the new first plan, which differs by the sign of the hull alone, as its deck and as its target: everyone keeps their cell and their way. Without works, a crew lives exactly as before:
   a test compares a year of it with a digest taken before.
 - A zone of 100 cells is made in about 75 ticks, 75 seconds of real time. The dormitory and the greenhouse, exchanged, take 305 to 470 ticks for 1 185 cells.

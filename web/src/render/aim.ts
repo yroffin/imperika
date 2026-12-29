@@ -1,4 +1,5 @@
 import type { Cell, Deck } from '../api/contract'
+import type { Shape } from '../api/tools'
 import { CELL, high, placeOf, WALL } from './deck-mesh'
 import { floorAt, type Framing, type Pointer } from './framing'
 
@@ -31,14 +32,17 @@ export function cellAt(deck: Deck, framing: Framing, aspect: number, pointer: Po
   return last
 }
 
-/** What a stroke draws: a rectangle, a line one cell thick, or a single cell. */
-export type Shape = 'rectangle' | 'line' | 'cell'
-
 /** The cells of a stroke from its first cell to the one under the pointer. A line starts at the first, and goes along the longer
- * of the two sides. A single cell is the one under the pointer. */
+ * of the two sides. A single cell is the one under the pointer, and a block of a given size is around it, whole on the deck. */
 export function stroked(shape: Shape, deck: Deck, first: Cell, last: Cell): readonly [from: Cell, to: Cell] | null {
   if (shape === 'rectangle') return rectangle(deck, first, last)
   if (shape === 'cell') return rectangle(deck, last, last)
+  if (shape !== 'line') {
+    if (!rectangle(deck, last, last)) return null
+    const start = (at: number, long: number, most: number) => Math.max(0, Math.min(most - long, at - Math.floor(long / 2)))
+    const from = { x: start(last.x, shape.wide, deck.width), z: start(last.z, shape.deep, deck.depth) }
+    return [from, { x: from.x + shape.wide - 1, z: from.z + shape.deep - 1 }]
+  }
   const along = Math.abs(last.x - first.x) >= Math.abs(last.z - first.z)
   return rectangle(deck, first, along ? { x: last.x, z: first.z } : { x: first.x, z: last.z })
 }

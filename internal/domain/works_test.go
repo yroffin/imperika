@@ -55,6 +55,17 @@ func checkWorks(t *testing.T, was, now World) {
 	if opened && len(now.Deck.cutOff()) > 0 {
 		t.Fatalf("tick %d: the floor is in pieces: %+v", now.Tick, now.Deck.cutOff())
 	}
+	for i, one := range now.Deck.Things {
+		if slices.ContainsFunc(now.Deck.Things[:i], func(other Thing) bool { return one.touches(other.At, other.to()) }) {
+			t.Fatalf("tick %d: a thing over another: %+v", now.Tick, now.Deck.Things)
+		}
+		if !slices.ContainsFunc(now.Deck.cells(Occupied), one.has) {
+			t.Fatalf("tick %d: nothing is left of %+v", now.Tick, one)
+		}
+	}
+	if slices.ContainsFunc(now.Deck.cells(Occupied), func(c Cell) bool { _, there := now.Deck.thingOn(c); return !there }) {
+		t.Fatalf("tick %d: a cell of no thing: %+v", now.Tick, now.Deck.Things)
+	}
 	sites, stops := map[Cell]bool{}, map[Cell]bool{}
 	for _, p := range now.Crew {
 		if !now.Deck.Under(p.At).Walkable() || stops[p.stop()] {
@@ -236,6 +247,20 @@ func lot(seed uint64) func(n int) int {
 func anyTarget(t *testing.T, w World, draw func(n int) int) Deck {
 	t.Helper()
 	for {
+		target := w.Target
+		for range draw(4) { // one of three has a place
+			floor := target.cells(Zones[draw(len(Zones))])
+			if len(floor) == 0 {
+				continue
+			}
+			thing := Thing{Reserve, floor[draw(len(floor))], NoWay}
+			if draw(2) == 0 {
+				thing.Kind, thing.Way = Printer, Ways[1+draw(4)]
+			}
+			if target.has(thing.to()) {
+				target, _ = target.place(thing)
+			}
+		}
 		var strokes []Stroke
 		for range 1 + draw(8) {
 			s := anyStroke(draw)
@@ -251,7 +276,7 @@ func anyTarget(t *testing.T, w World, draw func(n int) int) Deck {
 			}
 			strokes = append(strokes, s)
 		}
-		target, _, err := w.Target.Draw(strokes)
+		target, _, err := target.Draw(strokes)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -266,10 +291,10 @@ func TestAnyTargetIsReached(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(2) {
 		world, _ := NewWorld(seed)
-		draw, longest, reached, walls, doors := lot(seed+4), 0, 0, 0, 0
+		draw, longest, reached, walls, doors, things := lot(seed+4), 0, 0, 0, 0, 0
 		for tries := range 30 {
 			target := anyTarget(t, world, draw)
-			walls, doors = max(walls, target.Count(Wall)), max(doors, target.Count(Door))
+			walls, doors, things = max(walls, target.Count(Wall)), max(doors, target.Count(Door)), max(things, len(target.Things))
 			world, _ = orderWorks(world, target)
 			if !world.Target.same(target) || world.Target.Count(Hull) != 456 || world.Target.Count(Void) != FirstDeck().Count(Void) {
 				t.Fatal("an order was not taken as it was")
@@ -286,7 +311,10 @@ func TestAnyTargetIsReached(t *testing.T) {
 			world, _, ticks = finished(t, world, 5000)
 			longest, reached = max(longest, ticks), reached+1
 		}
-		t.Logf("%d reached, the longest in %d ticks, with up to %d cells of wall and %d of door", reached, longest, walls, doors)
+		t.Logf("%d reached, the longest in %d ticks, with up to %d cells of wall, %d of door and %d things", reached, longest, walls, doors, things)
+		if things < 3 {
+			t.Error("hardly any thing was placed")
+		}
 		if _, refused := world.Deck.Refuses(36); refused {
 			t.Error("the deck is not one to live on")
 		}

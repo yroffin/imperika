@@ -15,6 +15,10 @@ type World struct {
 	// Deck is the one people walk on, and Target what those aboard are to make of it: the same, but during the works.
 	Deck   Deck `json:"deck"`
 	Target Deck `json:"target"`
+	// Marks are painted on the floor of the target, the last one on top. Those that show are Painted. Never write in it, see Step.
+	Marks []Mark `json:"marks"`
+	// Stock is the cubes kept, a number for each of Materials: whatever goes in a reserve can be taken from another. Never write in it.
+	Stock []int `json:"stock"`
 	// Crew is everyone aboard, always in the same order.
 	Crew []Person `json:"crew"`
 	// System is the one the ark is in: the planets below are its own.
@@ -48,8 +52,9 @@ type Order struct {
 	Speed Speed
 	// System is the one to reach, for PrepareJump.
 	System System
-	// Target is the plan wanted, whole, for OrderWorks.
+	// Target is the plan wanted and Marks what is painted on it, both whole, for OrderWorks.
 	Target Deck
+	Marks  []Mark
 }
 
 // OrderKind names what is asked.
@@ -83,7 +88,7 @@ type Input struct {
 // NewWorld starts a world. The Vigil guards it: the first look finds it safe.
 func NewWorld(seed uint64) (World, []Event) {
 	deck := FirstDeck()
-	t := turn{World: Moor(Board(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: deck, Target: deck}))}
+	t := turn{World: Moor(Board(World{Random: seed, Vigil: Vigil{Guards: true}, Deck: deck, Target: deck, Stock: FirstStock()}))}
 	t.tell(WorldBorn, ByTime, "")
 	return t.World, t.events
 }

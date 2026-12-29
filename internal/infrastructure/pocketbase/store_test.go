@@ -127,7 +127,7 @@ func TestAWorldWithoutPeopleGetsThem(t *testing.T) {
 	must(t, json.Unmarshal([]byte(worldFormat1), &old))
 	kept := saved.World
 	kept.Crew, kept.Random = nil, old.Random // the lots drawn for the crew
-	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
 	old = domain.Moor(old)
 	if !reflect.DeepEqual(kept, old) {
 		t.Errorf("something was lost: %+v", kept)
@@ -156,6 +156,7 @@ func TestAWorldInTilesKeepsItsPeople(t *testing.T) {
 	var want domain.World
 	must(t, json.Unmarshal([]byte(worldFormat2), &want))
 	want.Deck, want.Target = domain.FirstDeck(), domain.FirstDeck()
+	want.Stock = domain.FirstStock()
 	if !found || !reflect.DeepEqual(saved.World, domain.Moor(domain.GiveNeeds(want))) {
 		t.Errorf("only the deck, the needs and the voyage must change: %+v", saved.World)
 	}
@@ -203,7 +204,7 @@ func TestAWorldWithoutNeedsGetsThem(t *testing.T) {
 	}
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat3), &old))
-	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
 	saved.World.Random = old.Random // the lots drawn for the needs
 	if !reflect.DeepEqual(saved.World, domain.Moor(old)) {
 		t.Error("something was lost")
@@ -230,7 +231,7 @@ func TestAWorldThatDoesNotTravelStarts(t *testing.T) {
 	}
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat4), &old))
-	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
 	kept := world
 	kept.Voyage, kept.Speed, kept.System = domain.Voyage{}, "", ""
 	if !reflect.DeepEqual(kept, old) {
@@ -275,7 +276,7 @@ func TestAWorldWithoutCourseHasNoChoice(t *testing.T) {
 	must(t, err)
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat5), &old))
-	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
 	old.Speed, old.System = domain.Cruise, domain.HD110067
 	if !found || saved.World.Next != "" || !saved.World.UnderWay() || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("it goes on with its voyage, with no choice made: %q, %+v", saved.World.Next, saved.World.Voyage)
@@ -313,7 +314,7 @@ func TestAWorldWithoutSpeedIsAtCruise(t *testing.T) {
 	must(t, err)
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat6), &old))
-	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
 	due := old.Voyage.Arrives
 	old.Speed, old.System = domain.Cruise, domain.HD110067
 	if !found || !reflect.DeepEqual(saved.World, old) || old.Next != domain.PlanetD {
@@ -358,7 +359,7 @@ func TestAWorldOfBeforeTheSystemsIsInTheFirst(t *testing.T) {
 	must(t, err)
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat7), &old))
-	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
 	old.System = domain.HD110067
 	if !found || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("nothing else may change: %q, %+v", saved.World.System, saved.World.Voyage)
@@ -422,7 +423,7 @@ func TestAWorldWithoutTargetHasItsDeckForOne(t *testing.T) {
 	var old domain.World
 	must(t, json.Unmarshal([]byte(worldFormat8), &old))
 	was := old.Deck
-	old.Deck, old.Target = domain.FirstDeck(), domain.FirstDeck()
+	old.Deck, old.Target, old.Stock = domain.FirstDeck(), domain.FirstDeck(), domain.FirstStock()
 	if !found || !reflect.DeepEqual(saved.World, old) {
 		t.Errorf("nothing else may change: %+v", saved.World.Crew)
 	}
@@ -451,7 +452,7 @@ func TestAWorldWithoutTargetHasItsDeckForOne(t *testing.T) {
 	}
 
 	// Stopped in the middle of works, they are found again, with who is at it, and so are their events.
-	target := domain.Deck{Width: 80, Depth: 48, Rows: slices.Clone(world.Deck.Rows)}
+	target := domain.Deck{Width: 80, Depth: 48, Rows: slices.Clone(world.Deck.Rows), Things: world.Deck.Things}
 	target.Rows[24] = strings.Replace(target.Rows[24], "..........", ".CCCCPPPP.", 1)
 	world, told = domain.Step(world, domain.Input{Orders: []domain.Order{{Kind: domain.OrderWorks, By: "p@example.com", Target: target}}})
 	for range 40 {
@@ -473,8 +474,72 @@ func TestAWorldWithoutTargetHasItsDeckForOne(t *testing.T) {
 	if !reflect.DeepEqual(events, latestFirst(told)) || told[0].Cells != 8 || !reflect.DeepEqual(events[len(events)-1].Target, target) {
 		t.Errorf("got %+v", events)
 	}
+	// An older world has no marks. Once painted, they are found again, and so is their event.
+	if saved.World.Marks != nil {
+		t.Errorf("marks: %+v", saved.World.Marks)
+	}
+	marks := []domain.Mark{{Kind: domain.Arrow, From: domain.Cell{X: 30, Z: 21}, To: domain.Cell{X: 33, Z: 22}, Way: domain.Bow}, {Kind: domain.Line, From: domain.Cell{X: 30, Z: 21}, To: domain.Cell{X: 40, Z: 21}}}
+	painted, more := domain.Step(world, domain.Input{Orders: []domain.Order{{Kind: domain.OrderWorks, By: "p@example.com", Target: target, Marks: marks}}})
+	must(t, store.Save(ctx, domain.Saved{World: painted, At: saved.At}, more))
+	again, _, err = store.Load(ctx)
+	must(t, err)
+	if !reflect.DeepEqual(again.World, painted) || len(again.World.Marks) != 2 {
+		t.Errorf("the marks: %+v", again.World.Marks)
+	}
+	told = append(told, more...)
+	events, err = store.Events(ctx, math.MaxInt64, 100, true)
+	must(t, err)
+	if !reflect.DeepEqual(events, latestFirst(told)) || more[0].Added != 2 || !reflect.DeepEqual(more[0].Marks, marks) {
+		t.Errorf("with marks, got %+v", more)
+	}
 	if rest, err := store.Events(ctx, math.MaxInt64, 100, false); err != nil || slices.ContainsFunc(rest, func(e domain.Event) bool { return e.Kind.Choice() }) || len(rest) == 0 || len(rest) >= len(events) {
 		t.Errorf("without the choices: %+v, %v", rest, err)
+	}
+}
+
+//go:embed testdata/world-format-10.json
+var worldFormat10 string
+
+// In the middle of works, with marks: nothing is lost, there is no thing, and the cubes that the ark had kept are there.
+func TestAWorldWithoutThingsHasAStock(t *testing.T) {
+	store := Store{App: newApp(t)}
+	record, err := only(store.App, "world")
+	must(t, err)
+	record.Set("format", 10)
+	record.Set("reached", time.Date(2026, 12, 29, 1, 2, 3, 0, time.UTC).Format(time.RFC3339Nano))
+	record.Set("state", worldFormat10)
+	must(t, store.App.Save(record))
+
+	saved, found, err := store.Load(ctx)
+	must(t, err)
+	var old domain.World
+	must(t, json.Unmarshal([]byte(worldFormat10), &old))
+	if len(old.Marks) != 2 || reflect.DeepEqual(old.Deck, old.Target) || old.Deck.Things != nil || old.Stock != nil {
+		t.Fatal("the saved world must have marks, works under way, and nothing of what came after")
+	}
+	old.Stock, old.Deck.Things, old.Target.Things = []int{32, 32, 0}, []domain.Thing{}, []domain.Thing{}
+	if !found || !reflect.DeepEqual(saved.World, old) {
+		t.Errorf("nothing else may change: %+v", saved.World.Target)
+	}
+
+	// Stopped while a thing is being made, it is found again, and so is the order.
+	reserve := domain.Thing{Kind: domain.Reserve, At: domain.Cell{X: 50, Z: 21}}
+	target, marks, _, err := saved.World.Target.Sketch(saved.World.Marks, []domain.Gesture{{Thing: &reserve}})
+	must(t, err)
+	world, told := domain.Step(saved.World, domain.Input{Orders: []domain.Order{{Kind: domain.OrderWorks, By: "p@example.com", Target: target, Marks: marks}}})
+	for len(world.Deck.Things) == 0 && world.Tick < saved.World.Tick+1000 {
+		world, _ = domain.Step(world, domain.Input{})
+	}
+	must(t, store.Save(ctx, domain.Saved{World: world, At: saved.At}, told))
+	again, _, err := store.Load(ctx)
+	must(t, err)
+	if len(world.Deck.Things) != 1 || !reflect.DeepEqual(again.World, world) {
+		t.Errorf("saved again, it differs: %+v", again.World.Deck.Things)
+	}
+	events, err := store.Events(ctx, math.MaxInt64, 100, false)
+	must(t, err)
+	if last := events[len(events)-1]; last.Kind != domain.WorksOrdered || !slices.Equal(last.Target.Things, target.Things) || last.Cells != 16 {
+		t.Errorf("got %+v", last)
 	}
 }
 

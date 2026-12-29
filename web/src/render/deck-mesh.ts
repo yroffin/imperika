@@ -13,6 +13,9 @@ const LIFT = 0.01
 export const placeOf = (sign: string | undefined): Place => SIGNS[sign ?? ' '] ?? 'void'
 /** What stands above the floor. The hull is seen as a wall: its metal is outside. */
 export const high = (place: Place) => place === 'wall' || place === 'hull'
+/** The low block under a thing, all there is of it until it is whole. */
+export const BLOCK = 0.12
+const heightOf = (place: Place) => (high(place) ? WALL : place === 'thing' ? BLOCK : 0)
 
 /** The deck: one box per cell, void excepted, all in one draw call (ADR 0015), and the lines of its floors. It is changed in
  * place, as it is built: void stays void, and the number of boxes too. */
@@ -57,7 +60,7 @@ export class DeckMesh {
       this.#paint(slot, place)
       this.boxes.instanceColor?.addUpdateRange(slot * 3, 3)
       if (this.boxes.instanceColor) this.boxes.instanceColor.needsUpdate = true
-      if (high(place) === high(was)) return
+      if (heightOf(place) === heightOf(was)) return
       raised = true
       this.#raise(slot, x, z, place)
       this.boxes.instanceMatrix.addUpdateRange(slot * 16, 16)
@@ -74,7 +77,7 @@ export class DeckMesh {
   }
 
   #raise(slot: number, x: number, z: number, place: Place): void {
-    const above = high(place) ? WALL : 0
+    const above = heightOf(place)
     // The top of a floor is at height 0.
     this.#matrix.makeScale(CELL, FLOOR + above, CELL).setPosition((x + 0.5) * CELL, (above - FLOOR) / 2, (z + 0.5) * CELL)
     this.boxes.setMatrixAt(slot, this.#matrix)
@@ -98,7 +101,7 @@ function floorLines(deck: Deck): readonly [number[], number[]] {
   const thin: number[] = []
   const strong: number[] = []
   each(deck, (x, z, place) => {
-    if (place === 'void' || high(place)) return
+    if (place === 'void' || heightOf(place) > 0) return
     const [left, top] = [x * CELL, z * CELL]
     ;(x % CELLS_PER_TILE ? thin : strong).push(left, LIFT, top, left, LIFT, top + CELL)
     ;(z % CELLS_PER_TILE ? thin : strong).push(left, LIFT, top, left + CELL, LIFT, top)

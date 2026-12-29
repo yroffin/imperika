@@ -20,17 +20,17 @@ func story(tick int64) Input {
 	const by, soon = "p@example.com", 1500
 	switch tick {
 	case 20: // too soon to leave
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, "", "", Deck{}}, Order{LeaveNow, by, PlanetF, -Crossing, "", "", Deck{}}, Order{DropCourse, by, "", -Crossing, "", "", Deck{}})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, "", "", Deck{}, nil}, Order{LeaveNow, by, PlanetF, -Crossing, "", "", Deck{}, nil}, Order{DropCourse, by, "", -Crossing, "", "", Deck{}, nil})
 	case 100:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetE, -Crossing, "", "", Deck{}}, Order{ChooseCourse, by, PlanetE, -Crossing, "", "", Deck{}}, Order{ChooseCourse, by, PlanetB, -Crossing, "", "", Deck{}})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetE, -Crossing, "", "", Deck{}, nil}, Order{ChooseCourse, by, PlanetE, -Crossing, "", "", Deck{}, nil}, Order{ChooseCourse, by, PlanetB, -Crossing, "", "", Deck{}, nil})
 	case 200:
-		in.Orders = append(in.Orders, Order{DropCourse, by, "", -Crossing, "", "", Deck{}}, Order{DropCourse, by, "", -Crossing, "", "", Deck{}})
+		in.Orders = append(in.Orders, Order{DropCourse, by, "", -Crossing, "", "", Deck{}, nil}, Order{DropCourse, by, "", -Crossing, "", "", Deck{}, nil})
 	case 300:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, "", "", Deck{}})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetF, -Crossing, "", "", Deck{}, nil})
 	case soon:
-		in.Orders = append(in.Orders, Order{LeaveNow, by, PlanetF, -Crossing, "", "", Deck{}}, Order{ChooseCourse, by, PlanetC, -Crossing, "", "", Deck{}})
+		in.Orders = append(in.Orders, Order{LeaveNow, by, PlanetF, -Crossing, "", "", Deck{}, nil}, Order{ChooseCourse, by, PlanetC, -Crossing, "", "", Deck{}, nil})
 	case 2000:
-		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetG, soon, "", "", Deck{}})
+		in.Orders = append(in.Orders, Order{ChooseCourse, by, PlanetG, soon, "", "", Deck{}, nil})
 	case 400:
 		in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: by, Speed: Slow}, Order{Kind: SetSpeed, By: by, Speed: Slow})
 	case 10_000, 14_140: // beside planet f, from which the ark is due to leave at 14 160
@@ -101,14 +101,14 @@ func TestTheJournalReplaysTheWorld(t *testing.T) {
 		switch e.Kind {
 		case CourseChosen:
 			next = e.Planet
-			in.Orders = append(in.Orders, Order{ChooseCourse, e.By, next, stop, "", "", Deck{}})
+			in.Orders = append(in.Orders, Order{ChooseCourse, e.By, next, stop, "", "", Deck{}, nil})
 		case CourseDropped:
-			in.Orders = append(in.Orders, Order{DropCourse, e.By, "", stop, "", "", Deck{}})
+			in.Orders = append(in.Orders, Order{DropCourse, e.By, "", stop, "", "", Deck{}, nil})
 		case SpeedSet:
 			in.Orders = append(in.Orders, Order{Kind: SetSpeed, By: e.By, Speed: e.Speed})
 		case ArkLeft:
 			if e.Why == ByPlayer {
-				in.Orders = append(in.Orders, Order{LeaveNow, e.By, next, stop, "", "", Deck{}})
+				in.Orders = append(in.Orders, Order{LeaveNow, e.By, next, stop, "", "", Deck{}, nil})
 			}
 			stop = e.Tick
 		case JumpPrepared:

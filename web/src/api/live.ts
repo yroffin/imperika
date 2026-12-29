@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { pb, routes, sayPresent } from './client'
-import type { Deck, KnownSpeed, KnownSystem, News, Seen, SeenPerson, SeenSky } from './contract'
+import type { Deck, KnownSpeed, KnownSystem, Mark, News, Seen, SeenPerson, SeenSky } from './contract'
 import { follow as followCrew } from './crew'
 import { kept, rebuilt } from './deck'
 import { waitAfter } from '../retry'
 import { reader } from './stream'
+import { keptMarks } from './tools'
 
 /** Under the 30 seconds after which the server forgets a player. */
 const PRESENCE_EVERY_MS = 10_000
@@ -16,6 +17,9 @@ export interface Live {
   deck: Deck | null
   /** What those aboard are to make of it, the same one until another is ordered. */
   target: Deck | null
+  /** The marks ordered with it, and those that show on the deck. The same lists until they change. */
+  marks: readonly Mark[]
+  painted: readonly Mark[]
   /** What never changes of the systems, all of them. */
   systems: readonly KnownSystem[]
   /** What never changes of the speeds, from the slowest. */
@@ -41,7 +45,7 @@ interface Options {
 
 /** Follows the world, and comes back by itself when the link is lost. */
 export function useLive({ as, ...options }: Options): Live {
-  const [live, setLive] = useState<Live>({ seen: null, deck: null, target: null, systems: [], speeds: [], sky: null, crew: [], connected: false })
+  const [live, setLive] = useState<Live>({ seen: null, deck: null, target: null, marks: [], painted: [], systems: [], speeds: [], sky: null, crew: [], connected: false })
   const calls = useRef(options)
   useEffect(() => { calls.current = options })
 
@@ -64,11 +68,11 @@ export function useLive({ as, ...options }: Options): Live {
           failures = 0
           if (message.name === 'welcome') {
             const welcome = message.data
-            setLive((last) => ({ ...welcome, deck: kept(last.deck, welcome.deck), target: kept(last.target, welcome.target), connected: true }))
+            setLive((last) => ({ ...welcome, deck: kept(last.deck, welcome.deck), target: kept(last.target, welcome.target), marks: keptMarks(last.marks, welcome.marks), painted: keptMarks(last.painted, welcome.painted), connected: true }))
             calls.current.onWelcome?.()
           } else {
             const news = message.data
-            setLive((last) => ({ ...last, seen: news.seen, sky: news.sky, deck: last.deck && rebuilt(last.deck, news.built), target: news.target ?? last.target, crew: followCrew(last.crew, news.crew) }))
+            setLive((last) => ({ ...last, seen: news.seen, sky: news.sky, deck: last.deck && rebuilt(last.deck, news.built, news.things), target: news.target ?? last.target, marks: news.marks ?? last.marks, painted: news.painted ?? last.painted, crew: followCrew(last.crew, news.crew) }))
             calls.current.onNews?.(news)
           }
         }

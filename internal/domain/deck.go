@@ -26,16 +26,18 @@ const (
 	// Common is a room to be together, and Brig a zone where nobody goes by choice.
 	Common Place = "common"
 	Brig   Place = "brig"
+	// Occupied is under a thing: see Deck.Things.
+	Occupied Place = "thing"
 )
 
 // Places lists them all.
-var Places = []Place{Void, Wall, Door, Corridor, Dormitory, Greenhouse, Infirmary, Engines, Hull, Common, Brig}
+var Places = []Place{Void, Wall, Door, Corridor, Dormitory, Greenhouse, Infirmary, Engines, Hull, Common, Brig, Occupied}
 
 // Signs writes each place in a plan, in the order of Places.
-const Signs = " #+.DGIEHCP"
+const Signs = " #+.DGIEHCPT"
 
 // Walkable tells whether someone can stand there.
-func (p Place) Walkable() bool { return p != Void && p != Wall && p != Hull }
+func (p Place) Walkable() bool { return p != Void && p != Wall && p != Hull && p != Occupied }
 
 // floor tells which signs are walkable, for what looks at the whole deck.
 var floor = func() (signs [256]bool) {
@@ -55,6 +57,9 @@ type Deck struct {
 	Depth int `json:"depth"`
 	// Rows has one of Signs per cell.
 	Rows []string `json:"rows"`
+	// Things are those that stand on it, by rows: whole in a plan, from their first cell to their last on the deck. Not nil, or
+	// the pages would have no list.
+	Things []Thing `json:"things"`
 }
 
 // Under gives what is under a cell. Outside the plan, there is only void.
@@ -92,7 +97,7 @@ func ParseDeck(rows ...string) (Deck, error) {
 	if len(rows) == 0 || rows[0] == "" {
 		return Deck{}, errors.New("deck: empty plan")
 	}
-	deck := Deck{Width: len(rows[0]), Depth: len(rows), Rows: rows}
+	deck := Deck{Width: len(rows[0]), Depth: len(rows), Rows: rows, Things: []Thing{}}
 	for z, row := range rows {
 		if len(row) != deck.Width {
 			return Deck{}, fmt.Errorf("deck: row %d has %d cells, not %d", z, len(row), deck.Width)

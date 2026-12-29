@@ -1,6 +1,10 @@
 package application
 
-import "github.com/yroffin/imperika/internal/domain"
+import (
+	"slices"
+
+	"github.com/yroffin/imperika/internal/domain"
+)
 
 // What the pages receive. web/src/api/contract.ts is generated from these types (make contract).
 
@@ -116,6 +120,9 @@ type Welcome struct {
 	// Deck is as it is, and Target what those aboard are to make of it.
 	Deck   domain.Deck `json:"deck"`
 	Target domain.Deck `json:"target"`
+	// Marks are those ordered with the target, the last one on top, and Painted those that show on the deck.
+	Marks   []domain.Mark `json:"marks"`
+	Painted []domain.Mark `json:"painted"`
 	// Systems are all of them, not only the one the ark is in.
 	Systems []KnownSystem `json:"systems"`
 	// Speeds goes from the slowest to the fastest.
@@ -137,8 +144,13 @@ type News struct {
 	Crew []SeenPerson `json:"crew"`
 	// Built is what changed of the deck since the last news, most often nothing.
 	Built []domain.Strip `json:"built"`
+	// Things are all those on the deck, null but when one came or went.
+	Things *[]domain.Thing `json:"things"`
 	// Target is null but when it changed.
 	Target *domain.Deck `json:"target"`
+	// Marks and Painted are null but when they changed.
+	Marks   *[]domain.Mark `json:"marks"`
+	Painted *[]domain.Mark `json:"painted"`
 }
 
 // SeenPerson is someone aboard, as the pages see them.
@@ -213,12 +225,39 @@ func changed(before, after domain.World, ticks int) []SeenPerson {
 	return out
 }
 
-// rebuilt gives what changed of the deck since some ticks before, and the target if it did.
-func rebuilt(before, after domain.World) (built []domain.Strip, target *domain.Deck) {
+// rebuilt gives what changed of the deck since some ticks before, its things if they did, and so the target.
+func rebuilt(before, after domain.World) (built []domain.Strip, things *[]domain.Thing, target *domain.Deck) {
+	if !slices.Equal(before.Deck.Things, after.Deck.Things) {
+		things = &after.Deck.Things
+	}
 	if len(before.Target.Differs(after.Target)) > 0 {
 		target = &after.Target
 	}
-	return before.Deck.Differs(after.Deck), target
+	return before.Deck.Differs(after.Deck), things, target
+}
+
+// repainted gives the marks ordered and those that show, each only if they changed since some ticks before.
+func repainted(before, after domain.World) (marks, painted *[]domain.Mark) {
+	if !slices.Equal(before.Marks, after.Marks) {
+		all := listed(after.Marks)
+		marks = &all
+	}
+	if len(before.Marks) == 0 && len(after.Marks) == 0 {
+		return nil, nil
+	}
+	if shows := after.Painted(); !slices.Equal(before.Painted(), shows) {
+		shows = listed(shows)
+		painted = &shows
+	}
+	return marks, painted
+}
+
+// listed gives marks that are never nil: the pages expect a list.
+func listed(marks []domain.Mark) []domain.Mark {
+	if marks == nil {
+		return []domain.Mark{}
+	}
+	return marks
 }
 
 // seeWorks gives nothing when the deck is its target.
@@ -255,6 +294,9 @@ type Told struct {
 	Speed *domain.Speed `json:"speed"`
 	// Cells is how many the works ordered change, null for the rest.
 	Cells *int `json:"cells"`
+	// Added and Rubbed are how many marks came and went with them, null for the rest.
+	Added  *int `json:"added"`
+	Rubbed *int `json:"rubbed"`
 }
 
 // Choice is the room someone goes to.
@@ -279,7 +321,7 @@ func tell(events []domain.Event) []Told {
 		case domain.SpeedSet:
 			out[i].Speed = &e.Speed
 		case domain.WorksOrdered:
-			out[i].Cells = &e.Cells
+			out[i].Cells, out[i].Added, out[i].Rubbed = &e.Cells, &e.Added, &e.Rubbed
 		}
 	}
 	return out
