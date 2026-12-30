@@ -6,7 +6,7 @@ import (
 	"github.com/yroffin/imperika/internal/domain"
 )
 
-// Where the star, the planets and the ark are (ADR 0023). All is computed from the tick, only to be shown: nothing here
+// Where the star, the planets and the ark are (ADR 0023, ADR 0039). All is computed from the tick, only to be shown: nothing here
 // goes back in the world.
 //
 // The axes do not turn: x goes from the star to the Sun, y up from the plane of the orbits, which is the one of the
@@ -22,21 +22,26 @@ const (
 
 	// moored is how far the ark stays from the centre of a planet, in radii of that one.
 	moored = 12
+	// circles is the ticks the ark takes to go around a planet, the same for all, and settles those its pace takes to grow from
+	// nothing once there. They are a choice of the game, not a fact of a planet (ADR 0039).
+	circles = domain.TicksPerDay
+	settles = domain.TicksPerHour
 	// clearance is how close the ark comes to the centre of the star, in radii: a little more than the 3 promised.
 	clearance = 3.2
 	// closest is how close it may ever be, whatever the way: see spared.
 	closest = 3.02
 	// bent is how long the way around the star is, on each side, in radii. All the planets are farther than that.
 	bent = 15
-	// turning is the ticks the bow takes to turn, at the departure and after a change of speed.
+	// turning is the ticks the bow takes to turn, at the departure and after a change of speed. The way around the planet left
+	// dies out meanwhile.
 	turning = 30
 )
 
-// beside is where a planet is from the ark beside it, for a bow along x: behind and below, at the lower left of the
-// view of the opening. Chosen by eye.
+// beside is where a planet is from the ark beside it, for a bow along x: right on the left, and below. So an ark whose bow turns
+// goes along the tangent.
 var beside = func() Direction {
-	const under, around = 40 * math.Pi / 180, -163 * math.Pi / 180
-	return Direction{math.Cos(under) * math.Cos(around), -math.Sin(under), math.Cos(under) * math.Sin(around)}
+	const under = 25 * math.Pi / 180
+	return Direction{0, -math.Sin(under), -math.Cos(under)}
 }()
 
 // Direction has a length of 1, on axes that do not turn: y is up.
@@ -107,7 +112,7 @@ func (s *system) mooring(p domain.Planet, bow, tick float64) place {
 	return s.planetAt(p, tick).plus(s.moor(p, bow), 1)
 }
 
-// moor is the same, from the planet: it does not move.
+// moor is the same, from the planet: it only moves with the bow.
 func (s *system) moor(p domain.Planet, bow float64) place {
 	sin, cos := math.Sincos(bow)
 	side := place{beside.X*cos - beside.Z*sin, beside.Y, beside.X*sin + beside.Z*cos}
@@ -120,15 +125,50 @@ func gently(done float64) float64 {
 	return done * done * done * (done*(6*done-15) + 10)
 }
 
-// bowAt gives the bow at the tick of the world, and where it turns to: after a departure, and after a change of speed.
-func (s *system) bowAt(w domain.World) (now, bound float64) {
-	bound = s.heading(w.Voyage.From, w.Voyage.To, w.Voyage.Arrives)
-	from, turns := s.heading(w.Before.From, w.Before.To, w.Before.Arrives), w.Voyage.Left
-	if n := len(w.Changes); n > 0 {
-		from, turns = s.heading(w.Voyage.From, w.Voyage.To, w.Changes[n-1].Arrives), w.Changes[n-1].At
+// summed adds up gently over these ticks, when it goes from 0 to 1 in long: what is made at a pace that grows so.
+func summed(ticks, long float64) float64 {
+	done := min(1, max(0, ticks/long))
+	return long*done*done*done*done*(done*(done-3)+2.5) + max(0, ticks-long)
+}
+
+// circling gives the bow of the ark around the planet where a voyage led it, which it leaves at left. It turns as the planets do
+// around their star, from z towards x, and rests where it is turning ticks after it left.
+func (s *system) circling(came domain.Voyage, left, tick float64) float64 {
+	const pace = 2 * math.Pi / circles
+	stayed := left - float64(came.Arrives)
+	since := min(tick-left, turning)
+	if since <= 0 {
+		return s.heading(came.From, came.To, came.Arrives) - pace*summed(stayed+since, settles)
 	}
-	if since := w.Tick - turns; w.UnderWay() && since < turning {
-		return from + math.Remainder(bound-from, 2*math.Pi)*gently(float64(since)/turning), bound // the short way
+	return s.heading(came.From, came.To, came.Arrives) - pace*(summed(stayed, settles)+gently(stayed/settles)*(since-summed(since, turning)))
+}
+
+// around is the same while the ark stays beside the planet.
+func (s *system) around(w domain.World) float64 {
+	return s.circling(w.Voyage, float64(w.Tick), float64(w.Tick))
+}
+
+// bowAt gives the bow at the tick of the world, and where it turns to: after a departure, and after a change of speed. Beside a
+// planet, it follows the way around it.
+func (s *system) bowAt(w domain.World) (now, bound float64) {
+	if !w.UnderWay() {
+		now = s.around(w)
+		return now, now
+	}
+	v := w.Voyage
+	bound = s.heading(v.From, v.To, v.Arrives)
+	// The short way is chosen once, from where the bow would rest.
+	turn := func(from, rests float64, since int64) float64 {
+		return from + math.Remainder(bound-rests, 2*math.Pi)*gently(float64(since)/turning)
+	}
+	if n := len(w.Changes); n > 0 {
+		if since := w.Tick - w.Changes[n-1].At; since < turning {
+			was := s.heading(v.From, v.To, w.Changes[n-1].Arrives)
+			return turn(was, was, since), bound
+		}
+	} else if since := w.Tick - v.Left; since < turning {
+		left := float64(v.Left)
+		return turn(s.circling(w.Before, left, float64(w.Tick)), s.circling(w.Before, left, left+turning), since), bound
 	}
 	return bound, bound
 }
@@ -137,18 +177,31 @@ func (s *system) bowAt(w domain.World) (now, bound float64) {
 type way struct {
 	system   *system
 	from, to domain.Planet
-	// leaves and joins are where the ark is beside each, from the planet.
+	// leaves and joins are where the ark is beside each, from the planet: once its way around the first has died out, and before the
+	// one around the other begins.
 	leaves, joins place
+	// before is the voyage that led to the first, and parts the tick the ark left it, whatever the speed.
+	before domain.Voyage
+	parts  float64
+	// left and arrives are those of the voyage at this speed.
 	left, arrives float64
 	// Around the star: how far aside, the most at the closest. A length of 0 when nothing is in the way.
 	closest, aside place
 	shift          float64
 }
 
+// leaving is where the ark would be if it had only stopped going around the planet it leaves, from that planet.
+func (y way) leaving(tick float64) place {
+	if tick >= y.parts+turning {
+		return y.leaves
+	}
+	return y.system.moor(y.from, y.system.circling(y.before, y.parts, max(tick, y.parts)))
+}
+
 // line tells where the ark would be at a tick if nothing were in the way: on the straight line between the two planets,
 // which moves with them. So it leaves one and joins the other gently, although they never stop.
 func (y way) line(tick float64) place {
-	from, to := y.system.planetAt(y.from, tick).plus(y.leaves, 1), y.system.planetAt(y.to, tick).plus(y.joins, 1)
+	from, to := y.system.planetAt(y.from, tick).plus(y.leaving(tick), 1), y.system.planetAt(y.to, tick).plus(y.joins, 1)
 	return from.plus(to.plus(from, -1), gently((tick-y.left)/(y.arrives-y.left)))
 }
 
@@ -203,8 +256,8 @@ func (c *chart) follow(w domain.World) []way {
 // newWay looks for the way of a voyage at this speed. After a change, was is where the ark is at that tick. Only the star
 // can be in the way: the ark is always higher above the planets than 3 of their radii.
 func (s *system) newWay(w domain.World, arrives int64, speed domain.Speed, was place, tick float64) way {
-	from, to := w.Voyage.From, w.Voyage.To
-	y := way{system: s, from: from, to: to, leaves: s.moor(from, s.heading(w.Before.From, w.Before.To, w.Before.Arrives)),
+	from, to, parts := w.Voyage.From, w.Voyage.To, float64(w.Voyage.Left)
+	y := way{system: s, from: from, to: to, before: w.Before, parts: parts, leaves: s.moor(from, s.circling(w.Before, parts, parts+turning)),
 		joins: s.moor(to, s.heading(from, to, arrives)), left: float64(arrives - speed.Lasts()), arrives: float64(arrives)}
 	// Where the line comes closest to the star: roughly, then between the two neighbours.
 	const steps = 96
@@ -251,7 +304,7 @@ func (s *system) newWay(w domain.World, arrives int64, speed domain.Speed, was p
 func (c *chart) arkAt(w domain.World) place {
 	s, tick := c.atlas.systems[w.System], float64(w.Tick)
 	if !w.UnderWay() {
-		return s.mooring(w.Voyage.To, s.heading(w.Voyage.From, w.Voyage.To, w.Voyage.Arrives), tick)
+		return s.mooring(w.Voyage.To, s.around(w), tick)
 	}
 	n, ways := len(w.Changes), c.follow(w)
 	at := ways[n].at(tick)

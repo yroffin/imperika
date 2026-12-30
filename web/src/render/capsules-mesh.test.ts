@@ -23,7 +23,7 @@ const cradle = (x = 20, z = 8): Thing => ({ kind: 'capsule', at: { x, z }, way: 
 const capsule = (more: Partial<SeenCapsule> = {}, x = 20, z = 8): SeenCapsule =>
   ({ at: { x, z }, state: 'ready', stopped: false, held: false, search: 'none', searching: false, planet: null, left: null, flight: null, material: null, cubes: 0, hold: 16, ...more })
 const away = (flight: number, more: Partial<SeenCapsule> = {}, x?: number) => capsule({ state: 'goes', planet: 'b', left: 200, flight, material: 'coal', ...more }, x)
-const OUTSIDE: Outside = { planet: new Vector3(-0.73, -0.64, -0.22), ship: { low: [-1, -2, -1], high: [22, 1.3, 13] } }
+const OUTSIDE: Outside = { planet: new Vector3(0, -0.42, -0.91), ship: { low: [-1, -2, -1], high: [22, 1.3, 13] } }
 
 const NONE: readonly SeenPrinter[] = []
 function made(things: readonly Thing[] = [cradle()]) {

@@ -4,6 +4,8 @@ import { type Direction, MOST_PLANETS, type SeenBody, type SeenSky } from '../ap
 export const BODIES = 1 + MOST_PLANETS
 /** Numbers kept for each body: its direction, that of its light, its radius and its distance. */
 export const NUMBERS = 8
+/** With reduced motion, the ticks between two places beside a planet, around which the ark never stops going: a minute. */
+export const RESTS = 60
 
 /** What is around the ark, sliding from one tick to the next. It knows no orbit: it goes where the server says. */
 export class Drift {
@@ -20,13 +22,22 @@ export class Drift {
   /** The share made of the way: a tick is a second (ADR 0004). */
   #made = 1
   #tick: number | null = null
+  /** The tick of the last news shown, and whether the ark was beside a planet. */
+  #taken = 0
+  #beside = false
 
   /** Takes the last news. After missed ticks, in another system, or with reduced motion, all is put where it is, and the bow at the end
-   * of its turn. */
-  follow(tick: number, sky: SeenSky, reducedMotion: boolean): void {
+   * of its turn. With reduced motion, what is around an ark beside a planet then stays still until RESTS ticks have gone, also when a slow
+   * page misses some of them. */
+  follow(tick: number, sky: SeenSky, reducedMotion: boolean, beside = false): void {
     if (tick === this.#tick) return
-    const slides = this.#tick !== null && tick === this.#tick + 1 && sky.system === this.system && !reducedMotion
+    const same = this.#tick !== null && sky.system === this.system
+    const slides = same && tick === (this.#tick ?? 0) + 1 && !reducedMotion
+    const stays = same && beside && this.#beside && tick >= this.#taken && tick < this.#taken + RESTS
     this.#tick = tick
+    this.#beside = beside
+    if (reducedMotion && stays) return
+    this.#taken = tick
     this.system = sky.system
     this.#from.set(this.shown)
     this.#bowFrom = this.bow

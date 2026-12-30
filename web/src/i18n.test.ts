@@ -36,11 +36,11 @@ it('tells who goes where', () => {
   expect(t.crew.place('corridor')).toBe('Couloir')
 })
 it('tells where the ark is, and where it goes', () => {
-  expect(t.voyage('HD 110067 b', { left: null })).toBe('Près de HD 110067 b')
+  expect(t.voyage('HD 110067 b', { left: null })).toBe('En orbite : HD 110067 b')
   expect(t.voyage('HD 110067 c', { left: 2832 })).toBe('Vers HD 110067 c, arrivée dans 47 min 12')
   expect(t.admin.told({ kind: 'ark_left', choice: null, who: null, planet: 'HD 110067 b', system: 'HD 110067', speed: null, cells: null })).toBe('L’arche quitte HD 110067 b')
   expect(t.admin.told({ kind: 'ark_arrived', choice: null, who: null, planet: 'HD 110067 g', system: 'HD 110067', speed: null, cells: null })).toBe('L’arche atteint HD 110067 g')
-  expect(t.voyage('HD 136352 b', { left: null })).toBe('Près de HD 136352 b')
+  expect(t.voyage('HD 136352 b', { left: null })).toBe('En orbite : HD 136352 b')
   expect(t.next('HD 136352 d')).toBe('Ensuite : HD 136352 d')
   expect(t.admin.told({ kind: 'ark_left', choice: null, who: null, planet: 'HD 136352 b', system: 'HD 136352', speed: null, cells: null })).toBe('L’arche quitte HD 136352 b')
   expect(t.admin.kind('ark_left')).toBe('L’arche quitte une planète')

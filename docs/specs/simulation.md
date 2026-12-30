@@ -88,10 +88,15 @@
 - The planets go around the star on round orbits, all in one plane, each at its real distance and pace. Day 1 at 00:00 is the
   Julian date (BJD) 2 459 640. The Sun is in that plane: each planet passes between its star and the Sun at its real dates.
 - The deck lies in that plane: the star and the far planets are always at the height of its horizon.
-- Beside a planet, the ark follows it at 12 radii from its centre, always on the same side of the ship: behind and below, on the
-  left of the view of the opening. The bow keeps the direction of the last voyage.
-- At the departure, the bow turns in 30 minutes aboard, the short way, to the line the ark will
-  follow at the arrival. The planet to reach is aside at first, by 20 degrees most often and 64 at most, and comes ahead on the way.
+- Beside a planet, the ark goes around it at 12 radii from its centre, in 1 day aboard, 24 minutes of real time: a quarter of a degree per second. It is the same for
+  all planets, and goes the way they go around their star. A stay of 5 days is a little less than 5 turns.
+- The bow follows the way of the ark around the planet. So the planet is always at the same place from the ship: right on the left, 25 degrees under the horizon. The stars, the star
+  and the other planets turn, and one sees the lit side of the planet, then its dark one.
+- The ark comes with the planet to reach on its left, its bow along its voyage. The way around begins there, and its pace grows from nothing in 1 hour aboard. It is the same in a new
+  world and after a jump. It goes on as long as the ark is there, also while capsules come back or a jump is prepared, and after one is called off.
+- At the departure, the ark leaves from where it is around the planet. Its way around dies out in 30 minutes aboard, while the bow turns, the short way, to the line the ark will
+  follow at the arrival. The planet to reach is aside at first, and comes ahead on the way.
+- When the planet to reach is on the other side of the one it leaves, the ark passes over that one, which grows for a while: never closer than 5 of its radii.
 - The ark is on the straight line between the two planets, which moves with them: so it leaves one and joins the other gently,
   although they never stop. When that line passes within 3 radii of the centre of the star, about once in 20, it is bent
   around it. The bow does not follow the bend.

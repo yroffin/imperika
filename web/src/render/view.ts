@@ -294,7 +294,7 @@ export class View {
     this.#sky.camera.aspect = this.#camera.aspect
     this.#sky.camera.updateProjectionMatrix()
 
-    if (sky && sky.system === this.#fading.system) this.#drift.follow(seen.tick, sky, this.#reducedMotion.matches)
+    if (sky && sky.system === this.#fading.system) this.#drift.follow(seen.tick, sky, this.#reducedMotion.matches, seen.voyage?.left === null)
     this.#drift.advance(seconds)
     this.#sky.around.rotation.y = this.#drift.bow
     this.#planets.show(this.#drift, FIELD / height, this.#fading.seen)

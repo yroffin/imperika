@@ -107,7 +107,7 @@ it('shows them where they are, never smaller than a bright star, and never chang
   expect(planets.mesh.material.vertexShader).toContain('max(size.x, smallest)')
 })
 
-// The place the server gives it: 40 degrees under the horizon, 163 on the left of the bow (application/sky.go).
+// The place the server gives it: 25 degrees under the horizon, right on the left of the bow (application/sky.go).
 it.each([[1920, 1080], [1920, 940], [1400, 850], [2560, 1080]])('shows the planet beside whole and clear of the ship when the game opens on a wide screen, %d by %d', (width, height) => {
   const plan = readFileSync(new URL('../../../internal/domain/deck.go', import.meta.url), 'utf8')
   const rows = [...plan.matchAll(/^\t\t"(.*)",$/gm)].map(([, row = '']) => row)
@@ -115,7 +115,7 @@ it.each([[1920, 1080], [1920, 940], [1400, 850], [2560, 1080]])('shows the plane
   const camera = new PerspectiveCamera()
   aim(camera, frameDeck(20, 12, width / height), width / height)
   camera.updateMatrixWorld()
-  const [under, around, radius] = [(40 * Math.PI) / 180, (-163 * Math.PI) / 180, Math.asin(1 / 12)]
+  const [under, around, radius] = [(25 * Math.PI) / 180, -Math.PI / 2, Math.asin(1 / 12)]
   const way = new Vector3(Math.cos(under) * Math.cos(around), -Math.sin(under), Math.cos(under) * Math.sin(around))
   const aside = new Vector3(0, 1, 0).cross(way).normalize()
   const over = new Vector3().crossVectors(way, aside)
@@ -127,6 +127,7 @@ it.each([[1920, 1080], [1920, 940], [1400, 850], [2560, 1080]])('shows the plane
   // Under the title, above the keys.
   for (const { x, y } of edge) expect(x > 0 && x < width && y > 75 && y < height - 40, `${x}, ${y}`).toBe(true)
   const centre = onScreen(way.clone().add(camera.position))
+  expect(centre.x > width / 2 && centre.y < height / 2, `${centre.x}, ${centre.y}`).toBe(true) // at the upper right
   const largest = Math.max(...edge.map(({ x, y }) => Math.hypot(x - centre.x, y - centre.y)))
   const hull = hullGeometry({ width: 80, depth: 48, rows, things: [] }, () => new Color()).getAttribute('position')
   let closest = Infinity

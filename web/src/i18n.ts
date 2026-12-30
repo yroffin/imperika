@@ -151,7 +151,7 @@ export const t = {
     return left === null ? 'L’arche est entre vos mains' : `La Veille revient dans ${duration(left)}`
   },
   /** The names of the systems and of the planets are those of the server (ADR 0038). */
-  voyage: (planet: string, { left }: Pick<SeenVoyage, 'left'>) => (left === null ? `Près de ${planet}` : `Vers ${planet}, arrivée dans ${duration(left)}`),
+  voyage: (planet: string, { left }: Pick<SeenVoyage, 'left'>) => (left === null ? `En orbite : ${planet}` : `Vers ${planet}, arrivée dans ${duration(left)}`),
   next: (planet: string) => `Ensuite : ${planet}`,
   sun: 'Le Soleil',
   /** The jump asked for or under way, with the name of its system, nothing otherwise. */

@@ -61,7 +61,7 @@ function faults({ way, radius }: Ball, { width, height, panels }: Scenery, frami
   return found
 }
 
-// The planet to reach goes from the horizon to 85 degrees under it, after changes of speed, and is the largest at the end.
+// The planet to reach goes from the horizon to 25 degrees under it, and is the largest at the end. Any height is tried all the same.
 // In two halves, with time to spare: they are heavy, and the machine may be busy.
 const halves = { 'near the horizon': [0, -13, -26, -39], 'far under it': [-52, -65, -78, -86] }
 const cases = Object.entries(windows).flatMap(([name, scenery]) => Object.entries(halves).map(([where, heights]) => ({ name, scenery, where, heights })))

@@ -60,6 +60,10 @@ const STEEPEST = 2
 /** From when it gets smaller, until it is gone. */
 const FADES = 6
 
+/** The most a capsule turns one way: the rest is turned the other way. Beside a planet, that one is right on the left, a quarter of a turn
+ * from the bow, and a hair more or less must change nothing. */
+const MOST_TURNED = (3 * Math.PI) / 4
+
 const smooth = (share: number): number => share * share * (3 - 2 * share)
 const between = (value: number, from: number, to: number): number => Math.min(1, Math.max(0, (value - from) / (to - from)))
 
@@ -73,8 +77,9 @@ export function flown(into: Position, seconds: number, x: number, z: number, pla
   into.x = wayX * aside
   into.z = wayZ * aside
   into.y = HIGH * smooth(between(seconds, 0, RISES)) + (slope * beyond * beyond) / (beyond + BEND)
-  // Its two ends are alike: it turns by the shortest side, and never more than a quarter.
-  into.turn = Math.atan(-wayZ / (wayX || 1e-6)) * smooth(between(seconds, ASIDE, ASIDE + 2.5))
+  // Its two ends are alike: half a turn is nothing.
+  const turn = Math.atan2(-wayZ, wayX)
+  into.turn = (turn > MOST_TURNED ? turn - Math.PI : turn <= MOST_TURNED - Math.PI ? turn + Math.PI : turn) * smooth(between(seconds, ASIDE, ASIDE + 2.5))
   into.size = 1 - between(seconds, FADES, LEAVES) ** 2
 }
 

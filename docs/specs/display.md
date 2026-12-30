@@ -1,13 +1,13 @@
 # Spec: Display
 
 - **View**: the deck in perspective, without roof, on a sky of real stars. Walls are low.
-  Each kind of cell has its colour, the hull that of the walls inside. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window.
+  Each kind of cell has its colour, the hull that of the walls inside. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window, its bow at the lower right.
 - **Marks**: painted flat on the floors, under the feet of everyone, the lines of the cells in sight on them. All have a thin dark edge, so that they are seen on any floor. An arrow is plain and white; a line is a yellow band 12 cm wide
   in the middle of its cells; a walkway has white stripes 50 cm wide, one cell out of two from the first, each from one long side to the other, a square being long along the ship; a landing pad is yellow, a circle with a cross in its middle and its four corners marked.
 - **Things**: a printer is an ivory machine, with four open lanes on the side where it takes and one through it to the side where it gives; a reserve is a dark frame around a faint light. They are lower than the walls. A capsule is an ivory pod on four legs, in a dark cradle with a yellow edge. One that is not whole is a low block on each of its cells there.
 - **Cubes**: they are seen where they are, at their true size of 50 cm: in the lanes of a printer, two side by side and two on top of them, in the cradle of a capsule that is back, and on the robot that carries one. Those of the stock are not. On a capsule, they are in up to three layers. Each material has its colour, from the file of the technologies (`production.md`): iron ore is red, coal dark and dull, steel pale and shining, copper ore brown and orange, ice pale blue and smooth, lithium pale purple, plastic yellow, a battery green, a motor orange and shining, a drill pink. One that the page has no finish for is a little dull.
 - **Printers at work**: green lights are on along the lane where the printer gives, and its head goes to and fro above. When it is still, they are off and the head is at rest. With reduced motion, the lights alone tell it. When the link is lost, the heads stop where they are.
-- **Capsules**: one that goes rises from its pad, passes over the walls and past the edge of the deck, then goes away towards the planet, smaller and smaller, in about 10 seconds. It comes back the same way. It never crosses the hull nor the walls. With
+- **Capsules**: one that goes rises from its pad, passes over the walls and past the edge of the deck, then goes away towards the planet, on the left of the ship, smaller and smaller, in about 10 seconds. It comes back the same way. It never crosses the hull nor the walls. With
   reduced motion, or when the page opens or misses ticks, it is there or not at once. An empty cradle shows its hollow, with its lights on.
 - **Works**: the deck is shown as it is, and changes cell by cell under the hands of those who work, for all the pages at once. Nothing marks what is still to come, but in the builder. Neither the camera, nor the people, nor the rest of the
   ship move for it. Who works stands beside their cell and turns towards it, without a gesture. The panel at the top tells how many cells are left, and how many people are at it or on their way.
@@ -35,15 +35,16 @@
   shown with the other. The new stars are loaded during the preparation; late, they come when they are there. It is the same with reduced motion, without the dust. When the page opens, comes back or misses ticks, there
   is no fading.
 - **Star and planets**: seen from where the ark is, in front of the stars, at their true sizes, but never smaller than a bright
-  star. Beside a planet, it is a disc of about 10 degrees, under the horizon of the deck. In the view of the opening on a
-  wide screen, it is whole, at the lower left, and neither the ship nor a panel hides it. From afar it is a bright point. It
+  star. Beside a planet, it is a disc of about 10 degrees, under the horizon of the deck, on the left of the ship. In the view of the opening on a
+  wide screen, it is whole, at the upper right, and neither the ship nor a panel hides it. From afar it is a bright point. It
   grows as the ark comes, and shrinks as it leaves.
 - The star and the far planets are at the horizon: one sees them by tilting the view close to the floor, and the planet to reach
   by looking towards the bow.
 - The planets of all the systems look different, and always the same: the colour of each star, and for each planet the colours of its clouds and of its bands, how many bands, how much they wave and where they begin, are in the file of the systems (`simulation.md`). How the real ones look is not known. Each has a lit side, towards
   its star, and a dark one, which can still be told from the sky. The light on the deck does not change.
+- Beside a planet, the sky turns slowly around the ship, as the ark goes around the planet (`simulation.md`): the planet stays where it is, and shows its day, then its night.
 - The star, the planets and the sky slide from one tick to the next. With reduced motion, they go there at once, and the bow turns at
-  once at the departure. When the page opens, comes back or misses ticks, they are put where they are.
+  once at the departure; beside a planet, nothing turns: all of it is put in place together once per minute, and at once at the arrival, at the departure and when the page opens. Without reduced motion, when the page opens, comes back or misses ticks, they are put where they are.
 - **Crew**: everyone aboard stands on their cell. Humans are adults of about 1.70 m, with a face, hands, and a suit, a skin, a
   hair and a haircut of their own, always the same: the 12 aboard all look different. All wear the same ivory work suit:
   charcoal forearms, knees and sides, a dark harness and belt, dark boots, a small lit box on the chest, a hard backpack.
@@ -116,7 +117,8 @@
 - **Looking at the Sun**: a button of the course turns the view to it in the same way, and writes "Le Soleil" under it. From HD 110067, the button says that it is too faint to be seen.
 - During a jump, there is nothing to look at: V does nothing.
 - Then the name of the planet, from the file of the systems, is written under it, and follows it on the screen. It goes as soon as the player moves the camera, or
-  when the planet is no longer in sight. The view does not follow the planet: V finds it again.
+  when the planet is no longer in sight. The view does not follow the planet: V finds it again. The one the ark is beside stays
+  in sight with its name. The Sun leaves the view little by little, as the ark goes around its planet, and its button finds it again.
 - **Vigil**: a pale glow of facets surrounds the deck while it guards, and fades as it goes.
 - **Panels**: name and version on the left; day, hour and Vigil on the right, with the time left before it comes
   or goes; there too, the planet the ark is beside, or the one it goes to and the time left, in real time as for the Vigil, the planet chosen for the

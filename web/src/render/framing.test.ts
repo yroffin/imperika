@@ -29,6 +29,11 @@ describe('framing', () => {
     expect(largest).toBeLessThan(0.91)
     expect(largest).toBeGreaterThan(0.8) // and does not lose it far away
   })
+  it('opens with the bow at the lower right, 24 degrees from its side', () => {
+    expect((opening.azimuth * 180) / Math.PI).toBeCloseTo(24)
+    const bow = onScreen(opening, 1.5, 20, 0, 6)
+    expect([bow.right > 0.5, bow.up < 0]).toEqual([true, true])
+  })
   it.each([
     [1920, 1080, 1604], [1280, 720, 964], [2560, 1080, 2244], [1000, 1000, 684], // beside the tools
     [700, 900, 384], [500, 800, 184], [360, 740, 16], // most of the window is theirs: over the whole of it

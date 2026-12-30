@@ -38,9 +38,12 @@ const TOP = 1
 /** Share of the screen the deck takes when the game opens. */
 const FILLED = 0.9
 
+/** Where the game opens from: the bow at the lower right, and the planet beside the ark in sight at the upper right (ADR 0039). */
+const OPENING = (24 * Math.PI) / 180
+
 /** The view of the opening: a whole deck, whatever the shape of the screen (width divided by height). */
 export function frameDeck(width: number, depth: number, aspect: number): Framing {
-  const view = { x: width / 2, z: depth / 2, distance: 0, azimuth: Math.PI / 4, tilt: Math.PI / 5 }
+  const view = { x: width / 2, z: depth / 2, distance: 0, azimuth: OPENING, tilt: Math.PI / 5 }
   const { right, up, ahead } = axes(view)
   let distance = CLOSEST
   for (const x of [-width / 2, width / 2])

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { type Direction, MOST_PLANETS, type SeenSky } from '../api/contract'
-import { Drift, NUMBERS } from './drift'
+import { Drift, NUMBERS, RESTS } from './drift'
 
 const direction = (angle: number): Direction => ({ x: Math.cos(angle), y: 0, z: Math.sin(angle) })
 const sky = (bow: number, bound: number, at: number): SeenSky => ({
@@ -54,6 +54,44 @@ it('turns at once with reduced motion', () => {
   drift.follow(1, sky(0, 0, 0), true)
   drift.follow(2, sky(0.01, 2, 0.1), true)
   expect([drift.bow, angleOf(drift, 0)]).toEqual([2, expect.closeTo(0.1)])
+})
+it('beside a planet with reduced motion, puts all in place once per minute, bow and bodies together', () => {
+  const drift = new Drift()
+  const around = (tick: number) => { drift.follow(tick, sky(-tick / 100, -tick / 100, tick / 100), true, true); drift.advance(1); return [drift.bow, angleOf(drift, 0)] }
+  const at = (tick: number) => [expect.closeTo(-tick / 100), expect.closeTo(tick / 100)]
+  expect(around(7)).toEqual(at(7)) // the page opens
+  for (let tick = 8; tick < 7 + RESTS; tick++) expect(around(tick)).toEqual(at(7))
+  expect(RESTS).toBe(60) // a tick is a second
+  for (let tick = 67; tick < 127; tick++) expect(around(tick)).toEqual(at(67))
+  expect(around(127)).toEqual(at(127))
+  for (const tick of [129, 132, 170, 186]) expect(around(tick)).toEqual(at(127)) // a slow page misses some ticks
+  expect(around(188)).toEqual(at(188))
+  expect(around(300)).toEqual(at(300)) // it comes back
+  expect(around(3)).toEqual(at(3)) // from another world
+})
+it('puts all in place at once at an arrival and at a departure with reduced motion', () => {
+  const drift = new Drift()
+  const goes = (tick: number, beside: boolean, bow = tick / 100, bound = bow) => { drift.follow(tick, sky(bow, bound, tick / 100), true, beside); return [drift.bow, angleOf(drift, 0)] }
+  const at = (tick: number, bow = tick / 100) => [expect.closeTo(bow), expect.closeTo(tick / 100)]
+  for (const tick of [1, 2, 3]) expect(goes(tick, false)).toEqual(at(tick)) // on the way, at each tick
+  expect(goes(4, true)).toEqual(at(4))
+  expect(goes(5, true)).toEqual(at(4))
+  expect(goes(6, false, 0.06, 1)).toEqual(at(6, 1)) // and the bow at the end of its turn
+  expect(goes(7, false, 0.1, 1)).toEqual(at(7, 1))
+})
+it('slides around a planet without reduced motion, and stops at once when it is asked for', () => {
+  const drift = new Drift()
+  for (let tick = 0; tick < 5; tick++) {
+    drift.follow(tick, sky(tick / 100, tick / 100, 0), false, true)
+    drift.advance(0.5)
+  }
+  expect(drift.bow).toBeCloseTo(0.035)
+  drift.advance(0.5)
+  for (let tick = 5; tick < 20; tick++) {
+    drift.follow(tick, sky(tick / 100, tick / 100, 0), true, true)
+    drift.advance(1)
+  }
+  expect(drift.bow).toBeCloseTo(0.04)
 })
 it('keeps the same numbers for ever', () => {
   const drift = new Drift()

@@ -22,9 +22,12 @@ func apart(a, b place) float64 { return a.plus(b, -1).length() }
 func planet(sky SeenSky, p domain.Planet) SeenPlanet { return sky.Planets[p-1] }
 
 // Without a memory, for a world seen once.
-func arkAt(w domain.World) place                    { return fresh(w).arkAt(w) }
-func seeSky(w domain.World) SeenSky                 { return *fresh(w).see(w) }
-func firstWay(w domain.World) way                   { return fresh(w).follow(w)[0] }
+func arkAt(w domain.World) place    { return fresh(w).arkAt(w) }
+func seeSky(w domain.World) SeenSky { return *fresh(w).see(w) }
+func firstWay(w domain.World) way   { return fresh(w).follow(w)[0] }
+func restsOf(w domain.World) float64 {
+	return of(w).circling(w.Before, float64(w.Voyage.Left), float64(w.Voyage.Left+turning))
+}
 func bowOf(w domain.World, v domain.Voyage) float64 { return of(w).heading(v.From, v.To, v.Arrives) }
 
 func atlasOf(lore *domain.Lore) *Atlas {
@@ -87,7 +90,18 @@ func between(s there, before, from, to domain.Planet, left int64) domain.World {
 		Voyage: domain.Voyage{From: from, To: to, Left: left, Arrives: left + domain.Crossing}}
 }
 
-// everyVoyage gives 300 voyages of a system, spread over years: each pair of planets, at many dates.
+// stays are ticks beside the planet that is left: as soon as possible, before the ark has its pace around it, at any moment of a turn, and until it
+// leaves by itself.
+var stays = []int64{30, 45, 61, 400, 2000, domain.Mooring}
+
+// after is the same voyage, with another stay before it.
+func (s there) after(w domain.World, stay int64) domain.World {
+	w.Before.Arrives = w.Voyage.Left - stay
+	w.Before.Left = w.Before.Arrives - domain.Crossing
+	return w
+}
+
+// everyVoyage gives 300 voyages of a system, spread over years: each pair of planets, at many dates, after each of the stays.
 func everyVoyage(s there, each func(domain.World)) {
 	planets := s.planets()
 	count := len(planets)
@@ -97,7 +111,8 @@ func everyVoyage(s there, each func(domain.World)) {
 				continue
 			}
 			for n := range int64(300 / (count * (count - 1))) {
-				each(between(s, planets[(i+1+int(n)%(count-1))%count], from, to, 7200+n*13_577+int64(i*count+j)*911))
+				w := between(s, planets[(i+1+int(n)%(count-1))%count], from, to, 7200+n*13_577+int64(i*count+j)*911)
+				each(s.after(w, stays[int(n)%len(stays)]))
 			}
 		}
 	}
@@ -138,12 +153,12 @@ func TestBesideAPlanet(t *testing.T) {
 			if far := apart(arkAt(w), s.planetAt(w.Voyage.To, float64(w.Tick))) / earthRadius / of(w).orbits[w.Voyage.To].radius; math.Abs(far-12) > 1e-6 {
 				t.Fatalf("%v radii away", far)
 			}
-			// Always on the same side of the ship, under the horizon: 40 degrees below, behind on the left of the bow.
-			if under := math.Asin(-seen.At.Y) / degree; math.Abs(under-40) > 0.01 {
+			// Always on the same side of the ship, under the horizon: 25 degrees below, right on the left.
+			if under := math.Asin(-seen.At.Y) / degree; math.Abs(under-25) > 0.01 {
 				t.Fatalf("%v degrees under the horizon", under)
 			}
 			side := math.Remainder(math.Atan2(seen.At.Z, seen.At.X)-sky.Bow, 2*math.Pi) / degree
-			if math.Abs(side+163) > 0.01 || sky.Bow != sky.Bound {
+			if math.Abs(side+90) > 0.01 || sky.Bow != sky.Bound {
 				t.Fatalf("at %v degrees from the bow", side)
 			}
 		})
@@ -213,7 +228,7 @@ func TestWithNothingInTheWayTheLineIsStraight(t *testing.T) {
 			for _, since := range []int64{300, 1440, 2500} {
 				w.Tick = w.Voyage.Left + since
 				tick := float64(w.Tick)
-				from, to := s.mooring(w.Voyage.From, bowOf(w, w.Before), tick), s.mooring(w.Voyage.To, bowOf(w, w.Voyage), tick)
+				from, to := s.mooring(w.Voyage.From, restsOf(w), tick), s.mooring(w.Voyage.To, bowOf(w, w.Voyage), tick)
 				at := arkAt(w)
 				if apart(from, at)+apart(at, to)-apart(from, to) < 1 { // a kilometre
 					straight++
@@ -230,8 +245,15 @@ func TestTheBowTurnsTowardsThePlanetToReach(t *testing.T) {
 	eachSystem(t, func(t *testing.T, s there) {
 		everyVoyage(s, func(w domain.World) {
 			first, bound := bowAt(w)
-			if first != bowOf(w, w.Before) || bound != bowOf(w, w.Voyage) {
-				t.Fatal("it starts from the bow of the voyage before")
+			still := w
+			still.Voyage = w.Before // had it not left
+			if beside, _ := bowAt(still); first != beside || bound != bowOf(w, w.Voyage) {
+				t.Fatal("it starts from the bow it has around the planet")
+			}
+			// It goes on around the planet by a few degrees, less and less, and turns the short way from there.
+			rests := first - restsOf(w)
+			if rests < 0 || rests > 3.75*degree+1e-9 {
+				t.Fatalf("it goes on by %v degrees", rests/degree)
 			}
 			turned := 0.0
 			for range 30 {
@@ -240,7 +262,7 @@ func TestTheBowTurnsTowardsThePlanetToReach(t *testing.T) {
 				now, _ := bowAt(w)
 				turned += math.Abs(math.Remainder(now-was, 2*math.Pi)) // a whole turn is nothing
 			}
-			if now, _ := bowAt(w); now != bound || turned > math.Pi+1e-9 {
+			if now, _ := bowAt(w); now != bound || turned > math.Abs(math.Remainder(bound-restsOf(w), 2*math.Pi))+rests+1e-9 {
 				t.Fatalf("after 30 minutes: %v, not %v, turned by %v", now, bound, turned)
 			}
 			// The planet comes ahead on the way. Seen from far enough, it is right before the bow.
@@ -260,30 +282,55 @@ func TestAPlanetGrowsAndShrinksAndItsLitSideFacesTheStar(t *testing.T) {
 		if s.rank == second {
 			to, day = planetD, 25 // the ark does not pass by planet b when it leaves
 		}
-		w := between(s, planetC, planetB, to, day*domain.TicksPerDay)
-		left, reached := math.Inf(1), 0.0
-		for tick := w.Voyage.Left; tick <= w.Voyage.Arrives; tick += 60 {
-			w.Tick = tick
-			sky := seeSky(w)
-			if now := planet(sky, planetB).Body.Radius; tick < w.Voyage.Left+1000 && now > left {
-				t.Errorf("tick %d: the planet left grows", tick)
+		away, over := 0, 0
+		for _, stay := range append(stays, 700, 1000, 1300, 1600) {
+			w := s.after(between(s, planetC, planetB, to, day*domain.TicksPerDay), stay)
+			// The planet left only shrinks, but for when the ark passes over it: the one to reach is on the other side. Then it grows
+			// first, once, and never comes closer than 5 of its radii.
+			first := firstWay(w)
+			leaves, ahead := first.leaves, s.planetAt(to, float64(w.Voyage.Left)).plus(s.planetAt(planetB, float64(w.Voyage.Left)), -1)
+			otherSide := leaves.x*ahead.x+leaves.z*ahead.z < 0
+			if otherSide {
+				over++
 			} else {
+				away++
+			}
+			left, reached, shrinks, grew := 0.0, 0.0, !otherSide, false
+			for tick := w.Voyage.Left; tick <= w.Voyage.Arrives; tick += 60 {
+				w.Tick = tick
+				sky := seeSky(w)
+				now := planet(sky, planetB).Body.Radius
+				if now > math.Asin(1.0/5) {
+					t.Errorf("stay %d, tick %d: too close to the planet left: %v", stay, tick, now)
+				}
+				if tick > w.Voyage.Left && tick < w.Voyage.Left+1000 {
+					if now > left && shrinks {
+						t.Errorf("stay %d, tick %d: the planet left grows", stay, tick)
+					}
+					grew, shrinks = grew || now > left, shrinks || now < left
+				}
 				left = now
-			}
-			if now := planet(sky, to).Body.Radius; now < reached*0.98 && now > 0.01 && tick < w.Voyage.Arrives-600 {
-				t.Errorf("tick %d: the planet to reach shrinks", tick)
-			} else {
-				reached = now
-			}
-			for i, p := range sky.Planets {
-				at := s.planetAt(domain.Planet(i+1), float64(tick))
-				if math.Abs(dot(p.Light, at.direction())+1) > 1e-5 {
-					t.Errorf("%s is lit from elsewhere", p.Planet)
+				if now := planet(sky, to).Body.Radius; now < reached*0.98 && now > 0.01 && tick < w.Voyage.Arrives-600 {
+					t.Errorf("tick %d: the planet to reach shrinks", tick)
+				} else {
+					reached = now
+				}
+				for i, p := range sky.Planets {
+					at := s.planetAt(domain.Planet(i+1), float64(tick))
+					if math.Abs(dot(p.Light, at.direction())+1) > 1e-5 {
+						t.Errorf("%s is lit from elsewhere", p.Planet)
+					}
+				}
+				if sky.System != s.lore.Systems[s.rank].ID || len(sky.Planets) != len(s.planets()) || sky.Star.Radius <= 0 || math.Abs(dot(sky.Star.At, sky.Star.At)-1) > 1e-5 {
+					t.Errorf("tick %d: %+v", tick, sky.Star)
 				}
 			}
-			if sky.System != s.lore.Systems[s.rank].ID || len(sky.Planets) != len(s.planets()) || sky.Star.Radius <= 0 || math.Abs(dot(sky.Star.At, sky.Star.At)-1) > 1e-5 {
-				t.Errorf("tick %d: %+v", tick, sky.Star)
+			if !shrinks || otherSide != grew {
+				t.Errorf("stay %d: on the other side %v, grew %v", stay, otherSide, grew)
 			}
+		}
+		if away == 0 || over == 0 {
+			t.Errorf("%d away, %d over: both are to be seen", away, over)
 		}
 	})
 }
@@ -342,7 +389,8 @@ func TestNothingJumpsWhenTheSpeedChanges(t *testing.T) {
 			}
 			near++
 			known := chart{atlas: atlasOf(s.lore)}
-			was, bow := known.arkAt(w), bowOf(w, w.Before)
+			was := known.arkAt(w)
+			bow, _ := bowAt(w)
 			skipped, jumped := 0, false
 			restless(w, chance, 0.05, func(w domain.World) {
 				n := len(w.Changes)
