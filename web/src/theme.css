@@ -9,6 +9,7 @@
   /* The interface */
   --color-surface: rgb(12 17 27 / 93%); /* the panels and the band, over the view */
   --color-raised: #1c2434; /* the buttons and the cards */
+  --color-card-chosen: #332d24; /* behind the card in hand */
   --color-voyage: #182031; /* the button of the voyage */
   --color-border: #3a4660;
   --color-text: #f3f5f9;
@@ -26,6 +27,19 @@
   --color-swatch-edge: rgb(255 255 255 / 45%);
   --color-ball-lit: rgb(255 255 255 / 40%);
   --color-ball-shade: rgb(0 0 0 / 45%);
+  --least-light: 0.5; /* of a bar in the colour of a material, from 0 to 1: the coal is as dark as the panels */
+  /* The pictures on the cards of the builder: a little darker than the floors, so that what is drawn on them is read */
+  --color-card-dormitory: #5366ab;
+  --color-card-greenhouse: #3f7f52;
+  --color-card-infirmary: #cfd8e3;
+  --color-card-engines: #a3532f;
+  --color-card-common: #2f8497;
+  --color-card-brig: #8a4a6b;
+  --color-card-wall: #5d6880;
+  --color-card-door: #a8741a;
+  --color-card-floor: #48536a; /* under the marks */
+  --color-on-card: #ffffff;
+  --color-on-card-pale: #1b2436;
 
   /* Space and the ship */
   --color-space: #070a11;

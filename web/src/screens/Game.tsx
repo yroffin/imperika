@@ -8,7 +8,7 @@ import { type Learned, learnedSince, type Lore } from '../api/found'
 import { useLive } from '../api/live'
 import { materialOf } from '../api/lore'
 import { planetOf } from '../api/systems'
-import { berths, gestureOf, shapeOf, type Tool, turned, turns } from '../api/tools'
+import { berths, gestureOf, shapeOf, turned, turns } from '../api/tools'
 import { t } from '../i18n'
 import { type Rect, roomIn } from '../render/framing'
 import { type Target, TO_THE_SUN } from '../render/look'
@@ -28,10 +28,13 @@ import { Person } from './Person'
 import { Printer } from './Printer'
 import { Stock } from './Stock'
 import { Technologies } from './Technologies'
+import { EMPTY_HAND, toolOf } from './tools'
 import { TreeOfLight, TreeTools } from './TreeOfLight'
 
 /** Windows where a panel leaves no room for the planet: as in index.css. */
 const SMALL = '(max-width: 640px), (max-height: 560px)'
+/** Windows where the builder is lower, to leave room for the deck: as in index.css. */
+const LOW = '(max-height: 799px)'
 /** The main pointer is a finger: one does not draw on the deck with it. */
 const FINGER = '(pointer: coarse)'
 /** Nothing is to move by itself. */
@@ -61,6 +64,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   /** The tree was tried, and cannot be drawn. */
   const [treeless, setTreeless] = useState(false)
   const small = useMedia(SMALL)
+  const low = useMedia(LOW)
   const trees = !small && !broken && !treeless
   useEffect(() => { if (on.tree && !trees) setOn({ panel: 'technologies', tree: false }) }, [on.tree, trees])
   /** The tree is there in place of the ship, whose panel waits. */
@@ -92,8 +96,9 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const [message] = learned
   const read = () => setLearned((all) => all.slice(1))
 
-  // The draft and the tool are kept while the builder is closed.
-  const [tool, setTool] = useState<Tool>('dormitory')
+  // The draft, and the tool of each tab, are kept while the builder is closed.
+  const [hand, setHand] = useState(EMPTY_HAND)
+  const tool = toolOf(hand)
   const [way, setWay] = useState<Way>('bow')
   const [drafting] = useState(() => new Drafting({
     bring: tryStrokes,
@@ -130,8 +135,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
     if (!asked || (asked.alone && last.current.panel !== null)) return
     looks.current = null
     if (asked.at === 'deck') {
-      const tools = document.querySelector('.builder')
-      if (tools) view.above({ ...roomIn({ width: innerWidth, height: innerHeight }, over(EDGES)), right: tools.getBoundingClientRect().left })
+      if (last.current.panel === 'builder') view.above(roomIn({ width: innerWidth, height: innerHeight }, over(`${EDGES}, .builder`)))
     } else if (sky && planet && !view.look(asked.at === 'sun' ? TO_THE_SUN : planet, sky, over(ALL)) && last.current.panel !== null) {
       setPanel(() => null)
       looks.current = { at: asked.at, alone: true }
@@ -241,7 +245,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
       {/* A click takes the focus: the panel it opens then has no ring around, as from a button. */}
       <canvas ref={canvas} className="view" tabIndex={-1} />
       <div ref={name} className={inTree ? 'planet-name away' : 'planet-name'}>{named === TO_THE_SUN ? t.sun : named && planetOf(live.systems, seen?.system, named)?.name}</div>
-      <div className={panel ? 'hud opened' : 'hud'}>
+      <div className={building ? 'hud opened building' : panel ? 'hud opened' : 'hud'}>
         <Band seen={seen} systems={live.systems} stock={live.stock} lore={lore} crew={live.crew} connected={connected} small={small} course={panel === 'course'} menu={panel === 'menu'} menuButton={buttonOf('menu')}
           onCourse={() => open('course')} onStock={() => open('stock')} onMenu={() => open('menu')} />
         <div className="notices">
@@ -256,7 +260,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
         {printer && lore && <Printer key={`${printer.at.x} ${printer.at.z}`} printer={printer} lore={lore} study={study} onClose={close} onRefused={onRefused} />}
         {capsule && <Capsule key={`${capsule.at.x} ${capsule.at.z}`} capsule={capsule} lore={lore} planet={planetOf(live.systems, seen?.system, capsule.planet)} onClose={close} onRefused={onRefused} />}
         {person && <Person person={person} load={materialOf(lore, person.load)?.name ?? null} suit={suitOf(live.crew, person.who)} portrait={portrait} onClose={close} />}
-        {building && <Builder drafted={drafted} tool={tool} connected={connected} onTool={setTool} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={close} />}
+        {building && <Builder drafted={drafted} hand={hand} connected={connected} low={low} onHand={setHand} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={close} />}
         {inTree && <TreeOfLight lore={lore} study={study} picked={picked} flat={flat} goal={goal} side={side} onList={toList} onBack={toShip} onRefused={onRefused} />}
         {linked && <Bar open={inTree ? 'technologies' : typeof panel === 'string' ? panel : null} finger={finger} buttons={buttonOf} onOpen={open} />}
         {inTree ? <TreeTools flat={flat} onFlat={() => setFlat(!flat)} onList={toList} /> : seen && !broken && <Camera finger={finger} onDo={(does) => (does === 'planet' ? look() : does === 'back' ? view.current?.back() : view.current?.quarter(does === 'left' ? -1 : 1))} />}

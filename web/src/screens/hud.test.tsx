@@ -60,9 +60,11 @@ it('leaves out first the materials that are not aboard, then the last of the lis
   expect(totals(Infinity)).toEqual([[12, 9, 21, 0], 0])
   expect(totals(200)).toEqual([[12, 9, 21, 0], 0]) // just enough
   expect(totals(199)).toEqual([[12, 9, 21], 1])
-  expect(totals(194)).toEqual([[12, 9], 2])
-  expect(totals(100)).toEqual([[12], 3])
-  expect(totals(10)).toEqual([[], 4])
+  expect(totals(194)).toEqual([[12, 21], 2]) // the coal goes, not the steel
+  expect(totals(100)).toEqual([[21], 3])
+  // The steel stays whatever the room, also with none aboard.
+  for (const cubes of [21, 0]) for (const room of [150, 60, 10, 0]) expect(fitting([line('iron_ore', 6), line('steel', cubes), line('ice', 30)], room).shown.map(({ material }) => material), `${room}`).toContain('steel')
+  expect(fitting([line('steel', 0), line('ice', 30)], 0)).toEqual({ shown: [line('steel', 0)], left: 1 })
   const many = [line('a', 0), line('b', 5), line('c', 0), line('d', 7)]
   expect([180, 179, 170].map((room) => fitting(many, room).shown.map(({ material }) => material).join(''))).toEqual(['abcd', 'abd', 'bd']) // the last one with none goes first
 })
@@ -87,6 +89,9 @@ it('has the name, the version and all the keys in the menu, and the page of an a
   const keys = [...menu(false).matchAll(/<kbd>(.*?)<\/kbd><\/dt><dd>(.*?)<\/dd>/g)].map(([, key, does]) => `${key} ${does}`)
   expect(keys).toEqual(['B Construire', 'C Cap', 'S Stock', 'G Technologies', 'A Tourner à gauche', 'E Tourner à droite', 'R Vue de départ', 'V Voir la planète', 'T Construire : tourner la flèche ou l’imprimante', 'F Technologies : mettre l’arbre à plat', 'Échap Fermer, ou revenir à l’arche'])
   expect(menu(false, true)).not.toContain('<kbd>')
+  // A finger has neither buttons nor a wheel.
+  expect(menu(false)).toMatch(/<h3>Souris<.*Bouton droit.*Molette/)
+  expect(text(menu(false, true))).toBe('Imperika |v0.31.0|Au doigt|Glisser|se déplacer|Toucher, vu du dessus|en savoir plus')
 })
 it('tells what someone does and where, then their needs, each with its number, and whether they are a human', () => {
   const html = renderToStaticMarkup(<Person person={person} load={null} suit={4} portrait={null} onClose={nothing} />)

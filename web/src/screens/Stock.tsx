@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { type CSSProperties, useEffect, useRef } from 'react'
 import type { KnownLore, SeenStock } from '../api/contract'
 import { materialOf } from '../api/lore'
 import { t } from '../i18n'
@@ -43,7 +43,7 @@ export function Stock({ stock, lore, onClose }: { stock: readonly SeenStock[]; l
             <Matter lore={lore} of={line.material}><span className="total figures">{t.stock.cubes(line.total)}</span></Matter>
             {line.total > 0 && (
               <span className="parts" aria-hidden="true" style={{ width: `${(100 * line.total) / most}%` }}>
-                {PLACES.map((place) => line[place] > 0 && <span key={place} className={place} style={{ flexGrow: line[place], background: materialOf(lore, line.material)?.color }} />)}
+                {PLACES.map((place) => line[place] > 0 && <span key={place} className={place} style={{ flexGrow: line[place], '--of': materialOf(lore, line.material)?.color } as CSSProperties} />)}
               </span>
             )}
             <p className="quiet figures">{t.stock.parts(line)}</p>

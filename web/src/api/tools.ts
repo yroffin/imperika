@@ -1,15 +1,13 @@
-import { ARROW_LONG, ARROW_WIDE, type Cell, type Gesture, LANDING_WIDE, type Mark, PAD_AROUND, type Paint, type Place, SHORTEST_MARK, type Thing, THING_WIDE, type ThingKind, type Way, ZONES } from './contract'
+import { ARROW_LONG, ARROW_WIDE, type Cell, type Gesture, LANDING_WIDE, type Mark, PAD_AROUND, type Paint, type Place, SHORTEST_MARK, type Thing, THING_WIDE, type ThingKind, type Way } from './contract'
 
 // What the tools of the builder draw. The server judges it: here is only what follows the pointer.
 
 /** A tool puts a place, places a thing, paints a mark, or rubs marks out. */
 export type Tool = Exclude<Place, 'thing'> | ThingKind | Paint | 'rub'
 
-/** The zones, then what separates them, then what clears all of it. */
-export const PLACES: readonly Exclude<Place, 'thing'>[] = [...ZONES.filter((zone) => zone !== 'corridor'), 'wall', 'door', 'corridor']
 const NONE: Gesture = { stroke: null, mark: null, rub: null, thing: null }
-export const PAINTS: readonly Paint[] = ['arrow', 'line', 'walkway', 'landing']
-export const THINGS: readonly ThingKind[] = ['reserve', 'printer', 'capsule']
+const PAINTS: readonly Paint[] = ['arrow', 'line', 'walkway', 'landing']
+const THINGS: readonly ThingKind[] = ['reserve', 'printer', 'capsule']
 export const isThing = (tool: Tool): tool is ThingKind => THINGS.some((kind) => kind === tool)
 const isPaint = (tool: Tool): tool is Paint => PAINTS.some((paint) => paint === tool)
 
