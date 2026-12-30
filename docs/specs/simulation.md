@@ -24,6 +24,17 @@
 - The order is an event, with the player, the target, the number of cells by which it differs from the one before, the marks, and how many were painted and rubbed out. So is the end of the works, at the tick when the deck becomes the target.
 - What is taken away can be made again, and nobody can be hurt: the works do not ask the Vigil.
 
+## What is to be decided
+
+- The server lists what waits for a choice of the players, one line for each kind, in this order:
+  - the next course: beside a planet, with no planet chosen and no jump asked for;
+  - a search: a capsule could search the forgotten world beside the ark (`production.md`), nobody has asked for it, no jump nor departure is asked for, and the capsule would be back before the ark is due to leave, once it has ended the trip it is on. With the planet, and the first capsule that could;
+  - the recipe: printers do nothing, for they have none. With how many, the first of them, and its zone when it is alone: the one of most of the cells beside it;
+  - the goal: printers study, and no goal is chosen. With how many;
+  - the study: something could be studied now for the goal, and no printer is set to study. With the goal.
+- A printer or a capsule to be taken away is not counted.
+- It is the same list for all the players. A line goes as soon as the choice is made, by anyone, or when there is nothing to choose any more. It is found again from the world, for the pages that are open: it is neither saved nor told in the journal, and nothing aboard waits for it.
+
 ## The systems
 
 - Where the ark can go is in one file, `config/systems.yaml`: each star, with its size, its distance to the Sun and its colour; its place in the sky; and its planets, from the closest to the farthest, with their orbits, their sizes, what is gathered there and how they look. Their names are in it too. This spec

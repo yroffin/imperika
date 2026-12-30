@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Seen, SeenPerson, SeenStock } from '../api/contract'
+import type { Seen, SeenDecision, SeenPerson, SeenStock } from '../api/contract'
 import type { Live } from '../api/live'
 import { lore } from '../api/lore.test.data'
 import { systems } from '../api/systems.test.data'
@@ -110,10 +110,10 @@ it('lists the stock with a bar cut in its parts, the longest for the material th
   expect([...html.matchAll(/class="(stock|printers|capsules|robots)" style="flex-grow:(\d+)/g)].map(([, place, cubes]) => `${place} ${cubes}`)).toEqual(['stock 6', 'printers 5', 'robots 1', 'stock 9', 'stock 18', 'printers 2', 'robots 1'])
 })
 
-const live: Live = { seen, deck: null, target: null, marks: [], painted: [], systems, speeds: [], sky: null, crew: [person, robot], printers: [], capsules: [], stock, lore, study: null, connected: true }
-const game = (more: Partial<Live> = {}, finger = false) => {
+const live: Live = { seen, deck: null, target: null, marks: [], painted: [], systems, speeds: [], sky: null, crew: [person, robot], printers: [], capsules: [], stock, lore, study: null, decisions: [], connected: true }
+const game = (more: Partial<Live> = {}, finger = false, small = false) => {
   world.live = { ...live, ...more }
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: finger && query === '(pointer: coarse)' }))
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: (finger && query === '(pointer: coarse)') || (small && query.includes('max-width: 640px')) }))
   return renderToStaticMarkup(<Game me={{ email: 'p@example.com', admin: true }} version="dev" onRefused={nothing} />)
 }
 beforeEach(() => { world.live = null })
@@ -125,6 +125,14 @@ it('puts all in the order of the screen: the band, the bar, then the buttons of 
     'Construire', 'Cap', 'Stock', 'Technologies', 'Tourner à gauche', 'Tourner à droite', 'Vue de départ', 'Voir la planète',
   ])
   expect(buttonsOf(game({}, true)).map(([name]) => name)).not.toContain('Construire')
+})
+it('has what is to be decided between the band and the bar, with the link, and as one button in a small window', () => {
+  const decisions: SeenDecision[] = [{ kind: 'course', count: 1, at: null, zone: null, planet: null, technology: null }, { kind: 'recipe', count: 2, at: { x: 4, z: 8 }, zone: null, planet: null, technology: null }]
+  const names = (more: Partial<Live>, small = false) => buttonsOf(game({ decisions, ...more }, false, small)).map(([name]) => name.split('|')[0])
+  expect(names({}).slice(6, 9)).toEqual(['Choisir le prochain cap', '2 imprimantes sont sans recette', 'Construire'])
+  expect(names({}, true).slice(1, 4)).toEqual(['Menu', 'À décider (2)', 'Construire'])
+  expect(names({ connected: false })).toEqual(names({ connected: false, decisions: [] }))
+  expect(names({ decisions: [] }, true)).toEqual(['En orbite : HD 110067 c', 'Menu', 'Construire', 'Cap', 'Stock', 'Technologies', 'Tourner à gauche', 'Tourner à droite', 'Vue de départ', 'Voir la planète'])
 })
 it('marks all that is over the view, and what is always at its top and at its bottom', () => {
   expect([...game().matchAll(/class="([\w-]+)[^"]*" data-over="edge"/g)].map(([, name]) => name)).toEqual(['band', 'voyage', 'bar'])

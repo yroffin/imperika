@@ -20,10 +20,11 @@ import { Bar, Camera } from './Bar'
 import { Builder } from './Builder'
 import { Capsule } from './Capsule'
 import { Course } from './Course'
+import { Deciding } from './Deciding'
 import { Found } from './Found'
 import { labelsOf } from './labels'
 import { Menu } from './Menu'
-import { clicked, type OnScreen, type Opened, type Panel, pressed, toggled } from './panel'
+import { clicked, decided, listed, type OnScreen, type Opened, type Panel, pressed, toggled } from './panel'
 import { Person } from './Person'
 import { Printer } from './Printer'
 import { Stock } from './Stock'
@@ -83,6 +84,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
   const cradle = panel && typeof panel === 'object' && 'capsule' in panel ? panel.capsule : null
   const capsule = cradle && oneAt(live.capsules, cradle)
   useEffect(() => { if ((corner && !printer) || (cradle && !capsule)) setPanel(() => null) }, [corner, printer, cradle, capsule]) // taken away: another one put there is not this one
+  const { decisions } = live
+  useEffect(() => { if (panel === 'deciding' && decisions.length === 0) setPanel(() => null) }, [panel, decisions]) // the last one was made, maybe by someone else
   const building = panel === 'builder' && !finger
 
   /** What was found or studied while this page is open and that nobody closed yet, the oldest first. */
@@ -253,6 +256,8 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
           {broken && <p className="panel">{t.noWebGL}</p>}
           {message && <Found key={message.about.id} learned={message} systems={live.systems} onClose={read} />}
         </div>
+        {linked && !inTree && listed(panel) && <Deciding decisions={decisions} study={study} lore={lore} systems={live.systems} system={seen.system} small={small} open={panel === 'deciding'} button={buttonOf('deciding')}
+          onDecide={(decision) => show(decided(on, decision, trees))} onStudy={() => open('technologies')} onOpen={() => open('deciding')} />}
         {panel === 'menu' && <Menu version={version} admin={me.admin} finger={finger} onClose={close} />}
         {panel === 'course' && seen && <Course seen={seen} systems={live.systems} speeds={live.speeds} lore={lore} onLook={look} onClose={close} onRefused={onRefused} />}
         {panel === 'stock' && seen && <Stock stock={live.stock} lore={lore} onClose={close} />}
@@ -262,7 +267,7 @@ export function Game({ me, version, onRefused }: { me: Me; version: string; onRe
         {person && <Person person={person} load={materialOf(lore, person.load)?.name ?? null} suit={suitOf(live.crew, person.who)} portrait={portrait} onClose={close} />}
         {building && <Builder drafted={drafted} hand={hand} connected={connected} low={low} onHand={setHand} onTurn={turn} onUndo={() => drafting.undo()} onDrop={() => drafting.drop()} onOrder={() => void drafting.order()} onClose={close} />}
         {inTree && <TreeOfLight lore={lore} study={study} picked={picked} flat={flat} goal={goal} side={side} onList={toList} onBack={toShip} onRefused={onRefused} />}
-        {linked && <Bar open={inTree ? 'technologies' : typeof panel === 'string' ? panel : null} finger={finger} buttons={buttonOf} onOpen={open} />}
+        {linked && <Bar open={inTree ? 'technologies' : typeof panel === 'string' && panel !== 'deciding' ? panel : null} finger={finger} buttons={buttonOf} onOpen={open} />}
         {inTree ? <TreeTools flat={flat} onFlat={() => setFlat(!flat)} onList={toList} /> : seen && !broken && <Camera finger={finger} onDo={(does) => (does === 'planet' ? look() : does === 'back' ? view.current?.back() : view.current?.quarter(does === 'left' ? -1 : 1))} />}
       </div>
     </>

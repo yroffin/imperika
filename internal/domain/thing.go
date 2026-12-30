@@ -85,6 +85,20 @@ func (t Thing) sides() []Cell {
 	return cells
 }
 
+// zone gives the one that a thing is in: it has no floor of its own, so it is the one of most of the cells beside it, the first one met when
+// they are equal.
+func (d Deck) zone(t Thing) (in Place) {
+	counts, most := map[Place]int{}, 0
+	for _, c := range t.sides() {
+		if as := d.Under(c); slices.Contains(Zones, as) {
+			if counts[as]++; counts[as] > most {
+				in, most = as, counts[as]
+			}
+		}
+	}
+	return in
+}
+
 // strips are the cells of a thing, row by row.
 func (t Thing) strips() []Strip {
 	strips := make([]Strip, ThingWide)

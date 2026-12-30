@@ -23,6 +23,7 @@
   --color-hunger: #e58a4a;
   --color-fatigue: #8fb8ff;
   --color-morale: #7fe3d4;
+  --color-study: #7fe3d4;
   /* A material as dark as the panels still shows, by its edge. A planet has a side in the light, and one in the shade. */
   --color-swatch-edge: rgb(255 255 255 / 45%);
   --color-ball-lit: rgb(255 255 255 / 40%);

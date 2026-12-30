@@ -105,6 +105,11 @@ func (w World) Recall() (ticks int64) {
 	return ticks
 }
 
+// back tells whether a capsule that leaves at a tick is there again before the ark leaves this stop.
+func (w *World) back(leaves int64) bool {
+	return !w.Parting.Asked && leaves+int64(2*w.Number(CapsuleWayMinutes)+Loading) < w.Departs()
+}
+
 // Gathering is what a capsule does, or why it stays.
 type Gathering string
 
@@ -148,7 +153,7 @@ func (w World) Gathering(c CapsuleAt) Gathering {
 		return WaitsJump
 	case w.UnderWay():
 		return OnTheWay
-	case w.Parting.Asked || w.Tick+int64(2*w.Number(CapsuleWayMinutes)+Loading) >= w.Departs():
+	case !w.back(w.Tick):
 		return TooLate
 	}
 	return GoesSoon

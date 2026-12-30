@@ -25,15 +25,19 @@ const always = (width: number, height: number) => [panel(0, 0, width, 58), panel
 /** The panel of someone, at the bottom left, and one at the right. */
 const someone = (width: number, height: number) => panel(20, height - (width < 1800 ? 116 : 20) - 194, 400, 194)
 const stock = (width: number, height: number) => panel(width - 420, 84, 400, Math.min(514, height - 204))
+/** What is to be decided, at the left: the most there can be, and the button in its place. */
+const list = panel(20, 84, 320, 322)
+const folded = panel(20, 84, 134, 40)
 /** The windows, with what is over the view where it is. */
 const windows: Record<string, Scenery> = {
-  'a window': scenery(1400, 850, always(1400, 850)),
-  'a window with someone': scenery(1366, 768, [...always(1366, 768), someone(1366, 768)]),
-  'a large window with the stock': scenery(1920, 1080, [...always(1920, 1080), stock(1920, 1080)]),
-  'a wide window with the stock': scenery(2560, 1080, [...always(2560, 1080), stock(2560, 1080)]),
-  'a low window': scenery(1024, 640, always(1024, 640)),
-  'a phone': scenery(390, 780, [panel(0, 0, 390, 112), panel(8, 708, 374, 64), panel(188, 656, 194, 44)]),
-  'a phone on its side': scenery(844, 390, [panel(0, 0, 844, 50), panel(240, 318, 364, 64), panel(642, 266, 194, 44)]),
+  'a window': scenery(1400, 850, [...always(1400, 850), list]),
+  'a window with someone': scenery(1366, 768, [...always(1366, 768), list, someone(1366, 768)]),
+  'a large window with the stock': scenery(1920, 1080, [...always(1920, 1080), list, stock(1920, 1080)]),
+  'a wide window with the stock': scenery(2560, 1080, [...always(2560, 1080), list, stock(2560, 1080)]),
+  'a low window': scenery(1024, 640, [...always(1024, 640), list]),
+  'a low window with someone': scenery(1024, 640, [...always(1024, 640), folded, someone(1024, 640)]),
+  'a phone': scenery(390, 780, [panel(0, 0, 390, 112), panel(8, 708, 374, 64), panel(8, 120, 118, 36), panel(188, 656, 194, 44)]),
+  'a phone on its side': scenery(844, 390, [panel(0, 0, 844, 50), panel(240, 318, 364, 64), panel(8, 332, 118, 36), panel(642, 266, 194, 44)]),
 }
 const way = (around: number, high: number): Axis => [Math.cos(high) * Math.cos(around), Math.sin(high), Math.cos(high) * Math.sin(around)]
 const camera = new PerspectiveCamera()
@@ -70,7 +74,8 @@ function faults({ way, radius }: Ball, { width, height, panels }: Scenery, frami
 // The planet to reach goes from the horizon to 25 degrees under it, and is the largest at the end. Any height is tried all the same, and it in orbit below.
 // In two halves, with time to spare: they are heavy, and the machine may be busy.
 const halves = { 'near the horizon': [0, -13, -26, -39], 'far under it': [-52, -65, -78, -86] }
-const cases = Object.entries(windows).flatMap(([name, scenery]) => Object.entries(halves).map(([where, heights]) => ({ name, scenery, where, heights })))
+// With someone in a low window, only the heights that a planet has: 25 degrees under the horizon at most. Farther, there may be no place, and the panel closes: the view is then the one of a low window.
+const cases = Object.entries(windows).flatMap(([name, scenery]) => Object.entries(halves).filter(([where]) => name !== 'a low window with someone' || where === 'near the horizon').map(([where, heights]) => ({ name, scenery, where, heights })))
 it.each(cases)('shows the planet and a part of the ship, in $name, $where', { timeout: 20_000 }, ({ scenery, heights }) => {
   const wrong: string[] = []
   for (const high of heights)

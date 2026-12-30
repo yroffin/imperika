@@ -80,12 +80,14 @@ export function Course({ seen, systems, speeds, lore, onLook, onClose, onRefused
                 </button>
               ))}
             </div>
-            <p className="quiet figures">{t.course.throttled(course)}</p>
-            <p role="alert">{failed && t.course.failed}</p>
+            <div className="reasons">
+              <p className="quiet figures">{t.course.throttled(course)}</p>
+              <p role="alert">{failed && t.course.failed}</p>
+              {system && <p className="quiet figures">{t.course.leaving(course)}</p>}
+              {system && <p className="quiet figures">{t.course.recall(course)}</p>}
+            </div>
             {system && (
               <>
-                <p className="quiet figures">{t.course.leaving(course)}</p>
-                <p className="quiet figures">{t.course.recall(course)}</p>
                 <button type="button" className="primary" disabled={course.leaving !== 'ready'} onClick={() => send('leave_now', { planet: course.next })}>{t.course.leave(system.planets.find(({ planet }) => planet === course.next)?.name)}</button>
                 <button type="button" disabled={!course.next || course.held} onClick={() => send('drop_course')}>{t.course.drop}</button>
                 {target && <button ref={toJump} type="button" className="figures" aria-expanded={jumps} onClick={() => setPart(jumps ? 'planets' : 'jump')}>{jump.to ? t.jump(jump, target.name) : jump.open.length > 1 ? t.course.jump.prepareAny : t.course.jump.prepare(target.name)}</button>}

@@ -1,5 +1,5 @@
 import { MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
-import type { AboutTechnology, Activity, Area, Cause, EventKind, KnownChange, KnownPlanet, KnownRecipe, KnownSystem, NumberName, Paint, Place, SearchedWorld, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenProgress, SeenRefusal, SeenSpeed, SeenStock, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, Standing, Throttle, ThingKind, Told, Who } from './api/contract'
+import type { AboutTechnology, Activity, Area, Cause, EventKind, KnownChange, KnownPlanet, KnownRecipe, KnownSystem, NumberName, Paint, Place, SearchedWorld, SeenCapsule, SeenCourse, SeenDecision, SeenJump, SeenPerson, SeenPrinter, SeenProgress, SeenRefusal, SeenSpeed, SeenStock, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, Standing, Throttle, ThingKind, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French, but for those of the file of the technologies: the server sends them (ADR 0036). Code stays in English.
 
@@ -199,6 +199,21 @@ export const t = {
     humans: (humans: number) => several(humans, 'humain', 'humains'),
     robots: (robots: number) => several(robots, 'robot', 'robots'),
     menu: 'Menu',
+  },
+  /** What waits for a choice of the players, and what is studied. */
+  deciding: {
+    title: 'À décider',
+    folded: (waits: number) => `À décider (${count.format(waits)})`,
+    /** What is to be chosen, then what there is to know of it: the planet to search, or the goal, by its name. */
+    tells: ({ kind, count: printers, zone }: Pick<SeenDecision, 'kind' | 'count' | 'zone'>, planet: string | null, goal: string | null): readonly [string, string] => ({
+      course: ['Choisir le prochain cap', 'Sinon, une planète sera tirée au sort.'],
+      search: ['Un monde oublié à fouiller', planet ?? ''],
+      recipe: [printers > 1 ? `${count.format(printers)} imprimantes sont sans recette` : 'Une imprimante est sans recette', zone ? places[zone][0] : ''],
+      goal: ['Choisir un objectif d’étude', ''],
+      study: ['Aucune imprimante n’étudie', goal ? `Objectif : ${low(goal)}` : ''],
+    } as const)[kind],
+    studies: (technology: string | null) => `Étude : ${low(technology ?? '')}`,
+    trials,
   },
   /** The view of the ship: what its buttons do, as its keys. */
   camera: { name: 'Vue', left: 'Tourner à gauche', right: 'Tourner à droite', back: 'Vue de départ', planet: 'Voir la planète' },
