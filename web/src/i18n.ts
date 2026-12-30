@@ -1,5 +1,5 @@
 import { MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
-import type { AboutTechnology, Activity, Area, Cause, EventKind, KnownChange, KnownPlanet, KnownRecipe, KnownSystem, NumberName, Paint, Place, SearchedWorld, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenProgress, SeenRefusal, SeenSpeed, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, Standing, Throttle, ThingKind, Told, Who } from './api/contract'
+import type { AboutTechnology, Activity, Area, Cause, EventKind, KnownChange, KnownPlanet, KnownRecipe, KnownSystem, NumberName, Paint, Place, SearchedWorld, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenProgress, SeenRefusal, SeenSpeed, SeenStock, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, Standing, Throttle, ThingKind, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French, but for those of the file of the technologies: the server sends them (ADR 0036). Code stays in English.
 
@@ -117,7 +117,23 @@ const places: Record<Place, readonly [string, string]> = {
   brig: ['Prison', 'la prison'],
   thing: ['Équipement', 'l’équipement'],
 }
+/** Each place, as where someone is. */
+const within: Record<Place, string> = {
+  void: 'dans le vide',
+  wall: 'dans un mur',
+  door: 'à une porte',
+  corridor: 'dans le couloir',
+  dormitory: 'au dortoir',
+  greenhouse: 'à la serre',
+  infirmary: 'à l’infirmerie',
+  engines: 'aux moteurs',
+  hull: 'sur la coque',
+  common: 'à la salle commune',
+  brig: 'à la prison',
+  thing: 'sur un équipement',
+}
 const things: Record<ThingKind, string> = { reserve: 'Réserve', printer: 'Imprimante', capsule: 'Capsule' }
+const towardsThing: Record<ThingKind, string> = { reserve: 'une réserve', printer: 'une imprimante', capsule: 'une capsule' }
 const speeds: Record<Speed, string> = { slow: 'Lente', cruise: 'Croisière', fast: 'Rapide', ultra: 'Ultra' }
 const cells = (number: number) => `${count.format(number)} ${number > 1 ? 'cellules' : 'cellule'}`
 const several = (number: number, one: string, more: string) => `${count.format(number)} ${number > 1 ? more : one}`
@@ -160,10 +176,40 @@ export const t = {
     return can === 'jumping' ? `Saut vers ${system}, arrivée dans ${duration(wait)}` : `Saut vers ${system} dans ${duration(wait)}`
   },
   works: (works: SeenWorks) => `Travaux : ${worksLeft(works)}`,
+  close: 'Fermer',
+  /** What one does, at the bottom of the screen: the same names title the panels. */
+  entries: { name: 'Actions', builder: 'Construire', course: 'Cap', stock: 'Stock', technologies: 'Technologies' },
+  /** What one reads, at the top of the screen. */
+  band: {
+    name: 'État de l’arche',
+    hour: ({ hour, minute }: ShipTime) => `${two(hour)}:${two(minute)}`,
+    day: ({ day }: ShipTime) => `Jour ${count.format(day)}`,
+    /** Where the ark is, or goes. */
+    where: (planet: string, { left }: Pick<SeenVoyage, 'left'>) => (left === null ? `En orbite : ${planet}` : `Vers ${planet}`),
+    arrives: (left: number) => `Arrivée dans ${duration(left)}`,
+    departs: (ticks: number) => `Départ dans ${duration(ticks)}`,
+    /** During a jump, there is no planet. */
+    jumps: (system: string) => `Saut vers ${system}`,
+    jumpsIn: (system: string, wait: number) => `Saut vers ${system} dans ${duration(wait)}`,
+    cubes: (cubes: number) => count.format(cubes),
+    material: (name: string | null, cubes: number) => `${matter(name)} : ${several(cubes, 'cube', 'cubes')} à bord`,
+    /** Those for which there is no room. */
+    more: (materials: number) => `+${count.format(materials)}`,
+    others: (materials: number) => several(materials, 'autre matière', 'autres matières'),
+    humans: (humans: number) => several(humans, 'humain', 'humains'),
+    robots: (robots: number) => several(robots, 'robot', 'robots'),
+    menu: 'Menu',
+  },
+  /** The view of the ship: what its buttons do, as its keys. */
+  camera: { name: 'Vue', left: 'Tourner à gauche', right: 'Tourner à droite', back: 'Vue de départ', planet: 'Voir la planète' },
+  menu: {
+    keys: 'Touches',
+    pointer: 'Souris',
+    /** A key and what it does. The names of the entries and of the buttons of the view come from their tables. */
+    others: [['T', 'Construire : tourner la flèche ou l’imprimante'], ['F', 'Technologies : mettre l’arbre à plat'], ['Échap', 'Fermer, ou revenir à l’arche']],
+    pointers: [['Glisser', 'se déplacer'], ['Bouton droit', 'tourner, et passer dessous'], ['Molette', 'approcher ou s’éloigner'], ['Clic, vu du dessus', 'en savoir plus']],
+  },
   course: {
-    title: 'Cap',
-    open: 'Ouvrir le cap',
-    close: 'Fermer',
     size: ({ size }: KnownPlanet) => `${decimal.format(size)} fois la Terre`,
     rank: ({ rank }: KnownPlanet) => (rank === 1 ? '1re depuis l’étoile' : `${rank}e depuis l’étoile`),
     here: 'L’arche est ici',
@@ -222,9 +268,6 @@ export const t = {
     failed: 'L’ordre n’est pas parti. Réessayez.',
   },
   builder: {
-    open: 'Aménager',
-    title: 'Aménagement',
-    close: 'Fermer',
     tools: 'Outils',
     /** What a tool paints. The last one clears: the bare floor is the corridor. */
     tool: (place: Place) => (place === 'corridor' ? 'Effacer' : places[place][0]),
@@ -265,8 +308,6 @@ export const t = {
   name,
   material: matter,
   stock: {
-    title: 'Stock',
-    close: 'Fermer',
     material: 'Matière',
     // On two lines at the head of a column: the last word is alone on its own.
     kept: 'Dans\u00a0le stock',
@@ -275,10 +316,17 @@ export const t = {
     robots: 'Sur\u00a0les robots',
     total: 'Total\u00a0à bord',
     cubes: (cubes: number) => count.format(cubes),
+    /** Where the cubes of a material are. What is not there is not written. */
+    parts: ({ stock, printers, capsules, robots }: Pick<SeenStock, 'stock' | 'printers' | 'capsules' | 'robots'>) =>
+      [
+        stock > 0 && `${count.format(stock)} en réserve`,
+        printers > 0 && `${count.format(printers)} aux imprimantes`,
+        capsules > 0 && `${count.format(capsules)} dans ${capsules > 1 ? 'les capsules' : 'une capsule'}`,
+        robots > 0 && `${count.format(robots)} en route`,
+      ].filter(Boolean).join(', ') || 'Rien à bord',
   },
   printer: {
     title: things.printer,
-    close: 'Fermer',
     /** What it does, or why it waits, with the name of what it lacks. */
     state: ({ state, trial, left, held }: Pick<SeenPrinter, 'state' | 'trial' | 'left' | 'held'>, lacks: string | null) => ({
       works: `${trial ? 'Fait un essai' : 'Imprime'}, encore ${duration(left ?? 0)}${held ? ', puis se vide avant d’être démontée' : ''}`,
@@ -311,11 +359,8 @@ export const t = {
     makes: ({ name, recipe }: Pick<AboutTechnology, 'name' | 'recipe'>) => `Un logiciel oublié : « ${name} ».${recipe ? ' Les imprimantes ont maintenant sa recette.' : ''}`,
     left: 'Ceux qui vivaient là ont laissé ces mots :',
     words: ({ words }: Pick<SearchedWorld, 'words'>) => `« ${words} »`,
-    close: 'Fermer',
   },
   technologies: {
-    title: 'Technologies',
-    close: 'Fermer',
     /** What it is to be told of a software that nobody found. */
     unknown: 'Logiciel inconnu',
     toFind: 'À trouver sur un monde oublié',
@@ -346,7 +391,11 @@ export const t = {
     /** The tree in place of the ship. */
     tree: {
       name: 'Arbre des technologies',
-      back: 'Revenir à l’arche',
+      studying: 'Étude en cours',
+      /** The one studied, after its name. */
+      made: (progress: Pick<SeenProgress, 'made' | 'left'>) => `, ${trials(progress)}`,
+      aim: 'Choisir un objectif',
+      change: 'Changer d’objectif',
       flat: 'À plat',
       list: 'Liste',
       help: 'Glisser : tourner l’arbre. Molette : approcher. A et E : quart de tour. R : vue de départ. Clic ou flèches : choisir. F : à plat. G ou Échap : revenir à l’arche.',
@@ -360,7 +409,6 @@ export const t = {
   },
   capsule: {
     title: things.capsule,
-    close: 'Fermer',
     /** What it does, or why it stays. */
     state: ({ state, left, searching }: Pick<SeenCapsule, 'state' | 'left' | 'searching'>) => {
       const back = `retour dans ${duration(left ?? 0)}`
@@ -402,27 +450,30 @@ export const t = {
     failed: 'L’ordre n’est pas parti. Réessayez.',
   },
   crew: {
+    /** The columns of the page of an admin. */
     doing: 'Activité',
     where: 'Où',
     since: 'Depuis',
-    towards: 'Destination',
-    /** Where they go: a thing for who carries, a room, or a work. Nothing when they only leave the way. */
-    destination: ({ thing, room, site }: Pick<SeenPerson, 'thing' | 'room' | 'site'>) => (thing ? things[thing] : room ? places[room][0] : site ? 'Chantier' : ''),
+    place: (place: Place) => places[place][0],
     activity,
+    /** What they do, where they are and where they go: a thing for who carries, a room, or a work. Nothing more when they only leave the way. */
+    tells: (person: Pick<SeenPerson, 'doing' | 'thing' | 'room' | 'site' | 'place'>, load: string | null) => {
+      const { doing, thing, room, site, place } = person
+      const to = thing ? towardsThing[thing] : doing !== 'walks' ? '' : room ? places[room][1] : site ? 'un chantier' : ''
+      return `${activity(person, load)}, ${within[place]}${to && `, vers ${to}`}`
+    },
+    /** Whether they are a human or a robot, and since when they do it. */
+    who: (who: Who, since: ShipTime) => `${who.name ? 'Humain' : 'Robot'}, depuis le jour ${count.format(since.day)}, ${two(since.hour)}:${two(since.minute)}`,
     hunger: 'Faim',
     fatigue: 'Fatigue',
     morale: 'Moral',
-    points: (points: number) => `${points} / 100`,
-    kind: ({ name }: Who) => (name ? 'Humain' : 'Robot'),
+    points: (points: number) => count.format(points),
     portrait: (who: Who) => `Portrait : ${name(who)}. Flèches gauche et droite pour tourner.`,
     turn: 'Glisser pour tourner',
-    place: (place: Place) => places[place][0],
   },
   connecting: 'Connexion à l’arche…',
   lost: 'Liaison perdue. Nouvel essai…',
   crewLate: 'L’équipage n’a pas pu s’afficher. Nouvel essai…',
-  /** Without the builder nor the letters of the panels where the main pointer is a finger. */
-  help: (builds: boolean) => `Glisser : se déplacer. Bouton droit : tourner, et passer dessous. Molette : zoom. A et E : quart de tour. R : vue de départ. V : voir la planète. ${builds ? 'B : aménager. S : stock. G : technologies. ' : ''}Clic, vu du dessus : en savoir plus.`,
   noWebGL: 'Votre navigateur ne peut pas afficher la 3D. Activez l’accélération matérielle, puis rechargez la page.',
   toAdmin: 'Observer',
   toGame: 'Jouer',

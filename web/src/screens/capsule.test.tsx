@@ -4,6 +4,7 @@ import type { SeenCapsule } from '../api/contract'
 import { lore } from '../api/lore.test.data'
 import { planetOf } from '../api/systems'
 import { systems } from '../api/systems.test.data'
+import { buttonsOf } from './buttons.test.data'
 import { Capsule } from './Capsule'
 
 vi.mock('../api/client', () => ({ decide: () => { throw new Error('nothing may be sent') }, isRefused: () => false }))
@@ -12,7 +13,7 @@ const page = (more: Partial<SeenCapsule> = {}) => {
   const capsule: SeenCapsule = { at: { x: 4, z: 8 }, state: 'loads', stopped: false, held: false, search: 'none', searching: false, planet: 'c', left: 100, flight: 100, material: 'coal', cubes: 5, hold: 16, ...more }
   return renderToStaticMarkup(<Capsule capsule={capsule} lore={lore} planet={planetOf(systems, 'hd110067', capsule.planet)} onClose={() => {}} onRefused={() => {}} />)
 }
-const buttons = (html: string) => [...html.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)].map(([, how = '', text = '']) => [text, !how.includes('disabled')])
+const buttons = (html: string) => buttonsOf(html)
 
 it('shows what a capsule does, where, the time left and what it brings', () => {
   const html = page()

@@ -20,14 +20,20 @@ const ship: Box = { low: [min.x - 0.3, min.y - 0.3, min.z - 0.3], high: [max.x +
 
 const panel = (left: number, top: number, width: number, height: number): Panel => ({ left, top, right: left + width, bottom: top + height })
 const scenery = (width: number, height: number, panels: readonly Panel[]): Scenery => ({ width, height, panels, ship, hull, deck: { width: 20, depth: 12 } })
-const top = (width: number) => [panel(16, 16, 220, 45), panel(width - 616, 16, 600, 45), panel(16, 0, 0, 0)]
-/** The windows, with the panels of the game about where they are. */
+/** The band, the button of the voyage, the bar and the buttons of the view, as a browser places them. */
+const always = (width: number, height: number) => [panel(0, 0, width, 58), panel(width / 2 - 145, 0, 290, 72), panel(width / 2 - 224, height - 108, 448, 88), panel(width - 230, height - 78, 210, 58)]
+/** The panel of someone, at the bottom left, and one at the right. */
+const someone = (width: number, height: number) => panel(20, height - (width < 1800 ? 116 : 20) - 194, 400, 194)
+const stock = (width: number, height: number) => panel(width - 420, 84, 400, Math.min(514, height - 204))
+/** The windows, with what is over the view where it is. */
 const windows: Record<string, Scenery> = {
-  'a window': scenery(1400, 850, top(1400)),
-  'a window with the course open': scenery(1400, 850, [...top(1400), panel(1044, 270, 340, 524)]),
-  'a wide window with the course open': scenery(2560, 1080, [...top(2560), panel(2204, 500, 340, 524)]),
-  'a phone': scenery(390, 780, [panel(16, 16, 358, 45), panel(16, 73, 358, 90), panel(16, 680, 358, 84)]),
-  'a phone on its side': scenery(844, 390, [panel(16, 16, 220, 45), panel(248, 16, 580, 45), panel(16, 335, 812, 39)]),
+  'a window': scenery(1400, 850, always(1400, 850)),
+  'a window with someone': scenery(1366, 768, [...always(1366, 768), someone(1366, 768)]),
+  'a large window with the stock': scenery(1920, 1080, [...always(1920, 1080), stock(1920, 1080)]),
+  'a wide window with the stock': scenery(2560, 1080, [...always(2560, 1080), stock(2560, 1080)]),
+  'a low window': scenery(1024, 640, always(1024, 640)),
+  'a phone': scenery(390, 780, [panel(0, 0, 390, 112), panel(8, 708, 374, 64), panel(188, 656, 194, 44)]),
+  'a phone on its side': scenery(844, 390, [panel(0, 0, 844, 50), panel(240, 318, 364, 64), panel(642, 266, 194, 44)]),
 }
 const way = (around: number, high: number): Axis => [Math.cos(high) * Math.cos(around), Math.sin(high), Math.cos(high) * Math.sin(around)]
 const camera = new PerspectiveCamera()

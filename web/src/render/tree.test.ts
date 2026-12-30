@@ -5,6 +5,7 @@ import { after, busy, idle, lore } from '../api/lore.test.data'
 import { TreeScene, type TreeShown } from './tree'
 import { curve, SPREADS } from './tree-links'
 import { type Label, packed } from './tree-names'
+import { NOTHING_OVER } from './tree-turn'
 import { grown } from './tree.test.data'
 
 const paint = () => new Color()
@@ -36,7 +37,7 @@ const labelled = (technologies: readonly KnownTechnology[]): Label[] => technolo
 function made(more: Partial<TreeShown> = {}) {
   const heard = new Map<string, Set<(event: object) => void>>()
   const canvas = { clientWidth: 1400, clientHeight: 850, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1400, height: 850 }), setPointerCapture() {}, ...listening(heard) } as unknown as HTMLCanvasElement
-  let shown: TreeShown = { lore, study: idle, labels: labelled(lore.technologies), picked: null, flat: false, aside: 0, ...more }
+  let shown: TreeShown = { lore, study: idle, labels: labelled(lore.technologies), picked: null, flat: false, over: NOTHING_OVER, ...more }
   const picks: (number | null)[] = []
   const tree = new TreeScene(canvas, shown, paint, (picked) => { picks.push(picked); shown = { ...shown, picked } })
   let images = 0

@@ -61,12 +61,12 @@ export function Admin({ onRefused }: { onRefused: () => void }) {
       </header>
       <div className="aside">
         {seen && <Now seen={seen} systems={systems} />}
-        {seen && <section><h2>{t.stock.title}</h2><StockTable stock={stock} lore={lore} /></section>}
+        {seen && <section><h2>{t.entries.stock}</h2><StockTable stock={stock} lore={lore} /></section>}
         {seen && <Act seen={seen} />}
         <Sandbox />
       </div>
       <div className="aside">
-        {lore && study && <section className="technologies"><h2>{t.technologies.title}</h2><Tree lore={lore} study={study} /></section>}
+        {lore && study && <section className="technologies"><h2>{t.entries.technologies}</h2><Tree lore={lore} study={study} /></section>}
         {crew.length > 0 && <Crew crew={crew} lore={lore} />}
         <section className="journal">
           <h2>{t.admin.journal}</h2>

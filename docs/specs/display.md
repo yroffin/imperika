@@ -1,7 +1,7 @@
 # Spec: Display
 
 - **View**: the deck in perspective, without roof, on a sky of real stars. Walls are low.
-  Each kind of cell has its colour, the hull that of the walls inside. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The deck is entirely visible when the game opens, in any shape of window, its bow at the lower right.
+  Each kind of cell has its colour, the hull that of the walls inside. Lines on the floors show the cells, stronger ones every 4 cells, 2 metres. The whole hull is visible when the game opens, in any shape of window, between the band and the bar, its bow at the lower right.
 - **Marks**: painted flat on the floors, under the feet of everyone, the lines of the cells in sight on them. All have a thin dark edge, so that they are seen on any floor. An arrow is plain and white; a line is a yellow band 12 cm wide
   in the middle of its cells; a walkway has white stripes 50 cm wide, one cell out of two from the first, each from one long side to the other, a square being long along the ship; a landing pad is yellow, a circle with a cross in its middle and its four corners marked.
 - **Things**: a printer is an ivory machine, with four open lanes on the side where it takes and one through it to the side where it gives; a reserve is a dark frame around a faint light. They are lower than the walls. A capsule is an ivory pod on four legs, in a dark cradle with a yellow edge. One that is not whole is a low block on each of its cells there.
@@ -10,7 +10,7 @@
 - **Capsules**: one that goes rises from its pad, passes over the walls and past the edge of the deck, then goes away towards the planet, on the left of the ship, smaller and smaller, in about 10 seconds. It comes back the same way. It never crosses the hull nor the walls. With
   reduced motion, or when the page opens or misses ticks, it is there or not at once. An empty cradle shows its hollow, with its lights on.
 - **Works**: the deck is shown as it is, and changes cell by cell under the hands of those who work, for all the pages at once. Nothing marks what is still to come, but in the builder. Neither the camera, nor the people, nor the rest of the
-  ship move for it. Who works stands beside their cell and turns towards it, without a gesture. The panel at the top tells how many cells are left, and how many people are at it or on their way.
+  ship move for it. Who works stands beside their cell and turns towards it, without a gesture. The band tells how many cells are left, and how many people are at it or on their way.
 - **Hull**: a smooth hull of metal plates goes around the ship, whatever its plan: a rounded rim on the outer walls, a belt
   with a line of lit portholes, a belly that narrows under the deck, a flat bottom that closes it. The bow is drawn out to a
   prow, the stern is almost flat. The metal catches the light. From above, it never hides the inside. From below, it hides
@@ -36,7 +36,7 @@
   is no fading.
 - **Star and planets**: seen from where the ark is, in front of the stars, at their true sizes, but never smaller than a bright
   star. Beside a planet, it is a disc of about 10 degrees. As the ark comes, it is under the horizon of the deck, on the left of the ship: in the view of the opening on a
-  wide screen, it is whole, at the upper right, and neither the ship nor a panel hides it. In orbit, it is on the left of the ship, at the horizon, out of that view: one sees it by tilting the view close to the floor, or with V. From afar it is a bright point. It
+  wide screen, it is whole, at the upper right, clear of the ship and of all that is over the view. In orbit, it is on the left of the ship, at the horizon, out of that view: one sees it by tilting the view close to the floor, or with V. From afar it is a bright point. It
   grows as the ark comes, and shrinks as it leaves.
 - The star and the far planets are at the horizon: one sees them by tilting the view close to the floor, and the planet to reach
   by looking towards the bow.
@@ -64,8 +64,9 @@
   clicks and the panel already work. If they cannot be loaded, a message says so, and the page tries again as it does for the link.
   Humans who are small on the screen are drawn with fewer details, never in the portrait.
 - **Who is who**: a click on someone, or right beside, marks them on the deck and opens a panel: their portrait
-  in 3D, their name with the colour of their suit, or their number, whether they are a human or a robot, what they do
-  (stay, walk, eat, sleep, work or carry, with the cube they have), where, where to when they walk or carry, a room, a site, a reserve, a printer or a capsule, since when, and the hunger, fatigue and morale of a human, out of 100. It follows each tick. A click elsewhere on the deck or Escape closes it.
+  in 3D, their name with the colour of their suit, or their number, what they do
+  (stay, walk, eat, sleep, work or carry, with the cube they have), where, where to when they walk or carry, a room, a site, a reserve, a printer or a capsule, then the hunger, fatigue and morale of a human, out of 100, each with its number and a bar, and whether they are a human or a robot, and since when they do it. It follows each tick. Its button, a click elsewhere on the deck or Escape closes it.
+  It is at the bottom left, beside the bar in a window 1800 pixels wide or more, above it otherwise.
   From under the floor, a click chooses nobody and closes nothing; Escape still does.
   Dragging the deck changes nothing.
 - **What is what**: a click on a reserve opens the stock, and one on a printer, or on a capsule or its cradle, its own panel. Someone right under the pointer comes first, then the thing, then someone beside. A thing hidden by a wall is not chosen. One that is not whole, or a printer or a capsule that cannot be used, opens nothing.
@@ -74,27 +75,28 @@
 - **Capsule**: its panel shows what it does, going, loading, searching or coming back, with the time left before it is back in real time, or why it waits: it is stopped, the robots empty it, the ark is on its way, a jump is prepared or under way, it would not be back before the ark leaves,
   or it is emptied before it is taken away. Then the planet and the material it brings, how many cubes it has out of those it may bring, and "Arrêter" or "Laisser repartir". It tells a search from a trip for cubes, on the way too, and one that is still to begin.
   Beside a forgotten world, "Fouiller ce monde" is there too, and the panel says when another capsule searches it, or when it is already searched. It follows each tick, shows a choice once the server has it, and says so when an order could not be sent. It closes as the one of a printer.
-- **Stock**: "Stock", in the panel at the top, or S, opens it, with a reserve aboard or not. For each material that counts for the ark (`production.md`), with its colour and its name, it shows how many cubes are in the stock, in the printers, in the capsules that are back, on robots, and in all: 0 when there is none. A cube being made counts as those it is made from. It follows each tick, works with
+- **Stock**: "Stock", in the bar, S, or the materials of the band open it, at the right, with a reserve aboard or not. For each material that counts for the ark (`production.md`), with its colour and its name, it shows how many cubes are aboard in all, a bar, the longest for the material that has the most, cut in where they are, and the same in words: "18 en réserve, 2 aux imprimantes, 1 dans une capsule, 1 en route". Those of a capsule are there once it is back. What has none is not written, and with none at all it is "Rien à bord". A cube being made counts as those it is made from. It follows each tick, works with
   the keyboard, and scrolls when the window is too small. Its button, S again or Escape closes it; a click on the deck does not.
-- **Tree of the technologies**: "Technologies", in the panel at the top, or G, opens it, whole, in place of the ship. Escape, G again or "Revenir à l’arche" goes back to the ship as it was, with its camera and its panel, but for the builder. B, S and the buttons of the panel at the top go back to it too, and open what they open there. V and T do nothing. The day, the hour, the Vigil and the messages stay in sight, and life aboard goes on.
+- **Tree of the technologies**: "Technologies", in the bar, or G, opens it, whole, in place of the ship, between the band and the bar. "Technologies", G again, Escape or the button of its panel goes back to the ship as it was, with its camera and its panel, but for the builder and the menu. The other entries of the bar, their keys, and the buttons of the band go back to it too, and open what they open there. V and T do nothing. The band, the bar and the messages stay in sight, and life aboard goes on.
+  - A panel at the top left tells the goal and what it changes, what is studied with its trials and a bar, when a software is missing on the way to the goal, and when no printer studies. It has the line of the keys, and "Changer d’objectif", or "Choisir un objectif", which opens the list at the goal. In a window 1200 pixels wide or less, it goes while one is chosen. "À plat" and "Liste" are at the bottom right.
   - It rises by levels, as the server gives them: at its foot what needs nothing, and each technology one level above the highest of its needs. Those of a level stand on a ring around the axis. A link is a curve of light from a need to what builds on it, always upwards. The rings and the order come from the graph alone, always the same for the same file.
   - The shape tells the state, as well as the light: a full solid is known, an outline is within reach, a faint point is not yet. A ring around the one that is studied fills with its trials, and a light runs along it while a printer studies. The ring stays, still, when the study waits, and so does the one of a technology begun and left. A software still to be found is a flickering point, "Logiciel inconnu", and nothing else is told of it.
   - Each has its name beside it, and its recipe in one line, with the colours and the names of the materials and the real time that it takes now: "Plastique + Batterie au lithium + Moteur électrique → Perceuse sans fil · 1 min". One that gives no recipe has what its study takes: "Acier + Charbon × 16". A material that players cannot know of yet is "Matière inconnue".
   - The recipe shows for the one chosen and for those near the eye, and fades with the distance. Where it would be over a name, or over the recipe of a closer one, it is not written. The names behind the axis are faint.
   - The way to the goal is lit from its foot, and small lights rise along its links. When a technology becomes known, its light goes up to those that it brings within reach, and they change when it is there.
   - Dragging turns the tree and tilts it, A and E turn it by a quarter, the wheel goes nearer to the height of the pointer, and R gives the view of the opening back. When nobody touches it for 4 seconds and none is chosen, it turns slowly.
-  - A click on a technology or on its name chooses it: it comes to the front, and what there is to read of it opens at the right, as in the list, with the choice of the goal. The up arrow goes along a link to what builds on it, the down arrow to one of its needs, the closest one, and the left and right arrows to its neighbour in the level. From none, they choose the goal, or one of the foot. A click elsewhere chooses none.
+  - A click on a technology or on its name chooses it: it comes to the front, and what there is to read of it opens at the right, as in the list, with the choice of the goal. The tree moves aside to stay clear of the panels. The up arrow goes along a link to what builds on it, the down arrow to one of its needs, the closest one, and the left and right arrows to its neighbour in the level. From none, they choose the goal, or one of the foot. A click elsewhere chooses none.
   - "À plat", or F, unfolds it on a plane, level by level, facing the eye. No name is over another, and the links cross as little as is found by moving those of a level. The same button folds it again. Both are animated. There, dragging slides the plane, the wheel goes nearer to the pointer, and A and E do nothing. It opens with names of 12 pixels at least: when it does not fit then, it opens around the goal.
   - With reduced motion, the tree opens flat, nothing in it turns nor flickers by itself, the way is lit without moving lights, and all goes at once where it is asked to.
   - It opens and closes with the keyboard, and once closed the keyboard goes back to its button.
-- **List of the technologies**: "Liste", in the tree, opens them in a panel over the ship. In a window less than 640 pixels wide or 560 high, or when the tree cannot be drawn, "Technologies" and G open the list instead of the tree. If the window gets that small, the list takes the place of the tree. They are in columns: none is left of one of its needs. The panel scrolls when the window is too small, the columns by themselves.
+- **List of the technologies**: "Liste", in the tree, opens them in a panel over the bar, up to 1360 pixels wide. In a window less than 640 pixels wide or 560 high, or when the tree cannot be drawn, "Technologies" and G open the list instead of the tree. If the window gets that small, the list takes the place of the tree. They are in columns: none is left of one of its needs. The panel scrolls when the window is too small, the columns by themselves.
   - Each is known, being studied, within reach (to study, and it may be now), or not yet. A word, a mark and the edge tell it, not the colour alone. One begun shows its trials out of those needed, also when it waits. The goal is marked.
   - One still to be found is "Logiciel inconnu", with "À trouver sur un monde oublié", and nothing of what it gives.
   - Above, the goal, what is studied and its trials. A line says when a software is missing on the way to the goal, and another when no printer studies.
   - Choosing one shows its description, the numbers it changes, before and after, its recipe with its role, its needs, what a trial takes and how many are left. "Before" is what the ark has now, and "after" what it will have once this one is known, with all it builds on. For one already known, they are without it and with it. A material that players cannot know of yet is "matière inconnue".
   - "En faire l’objectif" or "Abandonner l’objectif" is there for one that may be chosen, for all. It shows a choice once the server has it, and says so when an order could not be sent.
   - When the panel opens, the goal is the one shown, if there is one. It follows each tick, and works with the keyboard. Its button or Escape closes it; a click on the deck does not. G opens the tree in its place, or closes it where there is no tree.
-- One panel is open at a time: the course, the builder, the one of someone, of a printer, of a capsule, the stock, or the list of the technologies. Another one takes its place. None is there with the tree, but for what it tells of the one chosen.
+- One panel is open at a time: the course, the builder, the one of someone, of a printer, of a capsule, the stock, the list of the technologies, or the menu. Another one takes its place. With the tree, there are only its own.
 - **Portrait**: the one chosen, alone and whole, with the cube a robot has, as they look on the deck, three quarters from the front. Dragging it, or
   the left and right arrows, turns it without limit; dragging up and down tilts it, up to 60 degrees above. It walks on the
   spot when they walk, and stands with reduced motion. It comes back to the opening for someone else. Nothing done in the
@@ -111,20 +113,26 @@
   the ship at once. Zooming out starts from what one sees.
 - A and E turn by a quarter, from any angle. The turn is animated, unless the system asks for reduced motion. R gives
   the view of the opening back.
-- **Looking at the planet**: V, or a button of the course, turns the view towards the planet to reach during a voyage, or towards the
-  one the ark is beside. It is whole on the screen, with a part of the ship, which goes aside when needed: neither the ship nor a panel
-  hides it, whatever the moment and the shape of the window. Only the star may pass in front, about once in 20 voyages, for a short while. On a
-  small screen, the panel open closes first. The turn is animated, or at once with reduced motion; moving the camera stops it.
+- **Buttons of the view**: at the bottom right, four buttons do what A, E, R and V do, for a finger too. They are there with the ship, and not with the tree.
+- **Looking at the planet**: V, its button, or a button of the course, turns the view towards the planet to reach during a voyage, or towards the
+  one the ark is beside. It is whole on the screen, with a part of the ship, which goes aside when needed: neither the ship nor what is over the view, the band, the bar, the buttons and the panel open,
+  hides it, whatever the moment and the shape of the window. Only the star may pass in front, about once in 20 voyages, for a short while. The course and the builder close first, and so does any panel on a
+  small screen. Another panel stays, unless there is no place for the planet beside it: it closes then. The turn is animated, or at once with reduced motion; moving the camera stops it.
 - **Looking at the Sun**: a button of the course turns the view to it in the same way, and writes "Le Soleil" under it. From HD 110067, the button says that it is too faint to be seen.
 - During a jump, there is nothing to look at: V does nothing.
 - Then the name of the planet, from the file of the systems, is written under it, and follows it on the screen. It goes as soon as the player moves the camera, or
   when the planet is no longer in sight. The view does not follow the planet: V finds it again. The one the ark is around stays
   in sight with its name. The Sun leaves the view little by little, as the ark goes around its planet, and its button finds it again.
 - **Vigil**: a pale glow of facets surrounds the deck while it guards, and fades as it goes.
-- **Panels**: name and version on the left; day, hour and Vigil on the right, with the time left before it comes
-  or goes; there too, the planet the ark is beside, or the one it goes to and the time left, in real time as for the Vigil, the planet chosen for the
-  next departure, and the jump, prepared or under way, with the time left; the keys at the bottom.
-- **Course**: a click on the voyage, in the panel at the top, opens it. It shows the planets of the system, from the closest to the star: colour,
+- **Band**: along the whole top of the window, what one reads. At the left, the hour, the day, the Vigil with the time left before it comes or goes, and the works while there are some. In the middle, a button with the colours of the planet: the one the ark is beside and the time
+  before the departure, or the one it goes to and the time left, in real time as for the Vigil; the planet chosen for the next departure; and the jump, prepared or under way, with the time left. During the jump it has the colour of the star to reach. It opens the course.
+  At the right, the cubes aboard of each material that counts, by its colour, the number of humans and of robots, and "Menu". The name of a material shows under the pointer and with the focus, and a screen reader tells it. Pressing one opens the stock. When there is no room for all, those with no cube go first, from the last, then the last of the list, and "+3" says how many are not shown.
+- **Bar**: at the bottom, in the middle, what one does: "Construire" (B), "Cap" (C), "Stock" (S) and "Technologies" (G), each with an icon, its name and its key. The one that is open is in gold, and a screen reader tells it. Pressing it again, its key again or Escape goes back to the game. It stays in sight with a panel open and over the tree: from any entry one goes to any other in one move. A panel closed with the keyboard gives the focus back to its entry.
+  Where the main pointer is a finger, "Construire" is not there, and no key is written.
+- **Menu**: its button in the band opens a panel with the name of the game, its version, all the keys, what the mouse does, and for an admin the link to their page. The keys are not listed where the main pointer is a finger.
+- **Small windows**: less than 640 pixels wide or 560 high, the bar shows icons and names only, the materials leave the band, the buttons of the view are hidden while a panel is open, and a panel takes all the width between the band and the bar, and scrolls. Nothing overlaps in a window of 390 by 780 pixels, nor larger.
+- The keyboard reaches everything, in the order of the screen: the band, the panel, the bar, then the buttons of the view.
+- **Course**: "Cap", in the bar, C, or the button of the voyage opens it, at the right. It shows the planets of the system, from the closest to the star: colour,
   name, size compared to the Earth, rank, and what can be gathered there, with the colours of the materials; where the ark is or goes; the one chosen; the time before the departure. One chooses
   a planet, or takes the choice back. "Leave now" says why when it is not possible: a voyage is under way, no planet is chosen, or how long
   to wait. When capsules are away, it says before "Leave now" and before "Jump" how long they need to come back, and once one has asked to leave, that the ark waits for them. The page shows a choice once the server has it, and says so when an order could not be sent.
@@ -137,8 +145,8 @@
   560 pixels high or 640 wide, such as a phone, there is no room for both: all of it scrolls.
 - The course works with the keyboard and on a small screen. Escape closes it.
 - **Message**: when a software is found, all those in the game see, at the top, the world, what can now be made, and the words left by those who lived there. When a technology is studied, they see its name and what it changes. It takes no keyboard from what they do. Its button or Escape closes it, before anything else. Who was not there reads the first in the course, and the second in the technologies.
-- **Builder**: "Aménager", in the panel at the top, or B, opens the tools at the right: the six zones, each with its colour and its square metres in the plan drawn, "Mur", "Porte", and "Effacer", which puts the corridor back in place of zones, walls, doors and things. The view goes
-  straight above the deck, the bow to the right, the whole deck beside the tools, or in the whole window when they take more than half of it. The way is animated, or at once with reduced motion. Closing leaves the
+- **Builder**: "Construire", in the bar, or B, opens the tools at the right: the six zones, each with its colour and its square metres in the plan drawn, "Mur", "Porte", and "Effacer", which puts the corridor back in place of zones, walls, doors and things. The view goes
+  straight above the deck, the bow to the right, the whole deck in the middle of what the band, the bar and the tools leave, or in the whole window when they leave hardly anything. The way is animated, or at once with reduced motion. Closing leaves the
   camera where it is.
 - One draws by dragging: a rectangle from the cell taken to the one under the pointer, cut at the edges of the grid. A wall is a line from the first cell, along the longer of the two sides. A door goes where the pointer is when the button is released: a click on a wall, or in an opening, is enough. The cells light up at once, and so does the one under the pointer before that. The cell aimed at is the
   one seen: the top of a wall when there is one. In the sky and from below, there is none. The right button turns and the wheel zooms as elsewhere. The middle button, or the left one with Space held, moves the
@@ -151,11 +159,10 @@
 - "Lancer les travaux" orders that plan and its marks, also when only marks change. It waits for the answer of the server, and is not possible when the draft changes nothing, is refused, or when the link is lost. The strokes then go: they are the target of
   all. If the order does not leave, they stay, and a message says to try again. The last stroke can be taken back, or all of them. After 100, one can only order or take back.
 - The draft, the tool and the way of the arrow and of the printer stay while the page is open, also when the builder is closed. When another player orders, the same strokes are drawn again on their target.
-- Escape, B, S, G, V and the course close the builder, for good with G, and a stroke under way is lost. Where the main pointer is a finger, there is no builder.
+- Escape, B, C, S, G, V, the menu and the course close the builder, for good with G, and a stroke under way is lost. Where the main pointer is a finger, there is no builder.
 - **Link**: the page opens on the panels, and the deck shows once the server has answered. When the link is
-  lost, the last world stays on screen, still, and a message says so. The page tries again by itself, after 1
+  lost, the last world stays on screen, still, and a message says so under the band, in the middle. The bar and what may no longer be true go until it is back. The page tries again by itself, after 1
   second, then less and less often, every 15 seconds at most.
 - A hidden page leaves the server, and comes back when it is shown again.
-- An admin has a link to the admin page.
 - Without WebGL, a message says what to do instead of an empty screen.
-- On a touch screen, one can move the deck, but neither zoom nor turn.
+- On a touch screen, one can move the deck, and turn it with the buttons of the view, but not zoom.

@@ -12,9 +12,9 @@ import { DeckMesh } from './deck-mesh'
 import { Drift, NUMBERS } from './drift'
 import { Dust, goingOf } from './dust'
 import { Fade, FADES } from './fade'
-import { type Axis, awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameAbove, frameDeck, HALF, hold, orbit, type Pointer, slide, zoom } from './framing'
+import { type Axis, awayFrom, type Box, clearOf, drag, FIELD, type Framing, frameAbove, HALF, hold, orbit, type Pointer, type Rect, roomIn, type Size, slide, zoom } from './framing'
 import { hullGeometry } from './hull'
-import { glide, hides, lookAt, type Panel, type Scenery, shapeOf, SUN, type Target, TO_THE_SUN } from './look'
+import { frameOpening, glide, hides, lookAt, type Scenery, shapeOf, SUN, type Target, TO_THE_SUN } from './look'
 import { MarksMesh } from './marks-mesh'
 import { themeColour } from './palette'
 import { bringPeople, type Clothed } from './people'
@@ -119,6 +119,8 @@ export class View {
   readonly #onCrew: (there: boolean) => void
   readonly #onName: (target: Target | null) => void
   readonly #onStroke: (from: Cell, to: Cell) => void
+  /** What is always over the view, at its top and at its bottom. */
+  readonly #edges: () => readonly Rect[]
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   /** The size of the deck, in tiles. */
   readonly #width: number
@@ -142,12 +144,13 @@ export class View {
   #ears = new AbortController()
   readonly #gone = new AbortController()
 
-  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (chosen: string | Thing | null) => void, onCrew: (there: boolean) => void, onName: (target: Target | null) => void, onStroke: (from: Cell, to: Cell) => void) {
+  constructor(canvas: HTMLCanvasElement, deck: Deck, onChoose: (chosen: string | Thing | null) => void, onCrew: (there: boolean) => void, onName: (target: Target | null) => void, onStroke: (from: Cell, to: Cell) => void, edges: () => readonly Rect[]) {
     this.#canvas = canvas
     this.#onChoose = onChoose
     this.#onCrew = onCrew
     this.#onName = onName
     this.#onStroke = onStroke
+    this.#edges = edges
     this.#shownDeck = deck
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.autoClear = false
@@ -157,8 +160,6 @@ export class View {
     this.#portrait = new Portrait(canvas, this.#crew, this.#cubes, () => this.#draw())
     this.#width = deck.width / CELLS_PER_TILE
     this.#depth = deck.depth / CELLS_PER_TILE
-    this.#framing = this.#opening()
-    this.#azimuthShown = this.#framing.azimuth
 
     const sun = new DirectionalLight(themeColour('sunlight'), 2.2)
     sun.position.set(3, 8, 5)
@@ -174,6 +175,8 @@ export class View {
     this.#ship = around(hull.geometry)
     this.#outside = { planet: new Vector3(-1, 0, 0), ship: this.#ship }
     this.#hull = shapeOf(hull.geometry.getAttribute('position').array)
+    this.#framing = this.#opening()
+    this.#azimuthShown = this.#framing.azimuth
     this.#listen()
     void this.#bring()
   }
@@ -236,12 +239,22 @@ export class View {
     this.#planets.know(systems)
   }
 
-  /** Goes straight above the deck, seen whole beside the tools. */
-  above(tools: Panel): void {
-    const { clientWidth: width, clientHeight } = this.#canvas
+  /** Goes straight above the deck, seen whole in the middle of the room that is left. */
+  above(room: Rect): void {
     this.#forget()
     this.#aim(null)
-    this.#goTo(frameAbove(this.#width, this.#depth, { width, height: Math.max(clientHeight, 1) }, tools.left, this.#azimuthShown))
+    this.#goTo(frameAbove(this.#width, this.#depth, this.#window(), room, this.#azimuthShown))
+  }
+
+  /** Turns by a quarter, to the left or to the right. */
+  quarter(way: -1 | 1): void {
+    this.#move(orbit(this.#framing, (way * Math.PI) / 2, 0))
+  }
+
+  /** The view of the opening again, at once. */
+  back(): void {
+    this.#move(this.#opening())
+    this.#azimuthShown = this.#framing.azimuth
   }
 
   /** Whether the left button draws. */
@@ -269,8 +282,13 @@ export class View {
     return this.#canvas.clientWidth / Math.max(this.#canvas.clientHeight, 1)
   }
 
+  #window(): Size {
+    return { width: this.#canvas.clientWidth, height: Math.max(this.#canvas.clientHeight, 1) }
+  }
+
   #opening(): Framing {
-    return frameDeck(this.#width, this.#depth, this.#aspect())
+    const window = this.#window()
+    return frameOpening(this.#width, this.#depth, this.#hull, window, roomIn(window, this.#edges()))
   }
 
   /** Draws one image, with the real seconds since the last one. The one chosen is also seen alone through the frame.
@@ -382,14 +400,16 @@ export class View {
   }
 
   /** Turns towards a planet or the Sun, with a part of the ship, out of the panels. Its name comes with it. The player turns the
-   * camera again as soon as they move it. */
-  look(target: Target, sky: SeenSky, panels: readonly Panel[]): void {
+   * camera again as soon as they move it. False when there is no place for it beside the panels. */
+  look(target: Target, sky: SeenSky, panels: readonly Rect[]): boolean {
     const body = target === TO_THE_SUN ? THE_SUN : sky.planets.findIndex((seen) => seen.planet === target) + 1
-    const to = body !== 0 && lookAt({ way: this.#towards(body).toArray(), radius: this.#radius(body) }, this.#scenery(panels), this.#azimuthShown)
-    if (!to) return
+    if (body === 0) return true // it is not there, whatever the panels
+    const to = lookAt({ way: this.#towards(body).toArray(), radius: this.#radius(body) }, this.#scenery(panels), this.#azimuthShown)
+    if (!to) return false
     this.#goTo(to)
     Object.assign(this.#named, { body, left: NaN })
     this.#onName(target)
+    return true
   }
 
   /** Turns by itself, until the player moves the camera. */
@@ -410,9 +430,8 @@ export class View {
     return Math.max(body === THE_SUN ? 0 : (this.#drift.shown[body * NUMBERS + 6] as number), (SMALLEST * FIELD) / Math.max(this.#canvas.clientHeight, 1))
   }
 
-  #scenery(panels: readonly Panel[]): Scenery {
-    const { clientWidth: width, clientHeight } = this.#canvas
-    return { width, height: Math.max(clientHeight, 1), panels, ship: this.#ship, hull: this.#hull, deck: { width: this.#width, depth: this.#depth } }
+  #scenery(panels: readonly Rect[]): Scenery {
+    return { ...this.#window(), panels, ship: this.#ship, hull: this.#hull, deck: { width: this.#width, depth: this.#depth } }
   }
 
   #turn(seconds: number): void {
@@ -540,12 +559,9 @@ export class View {
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
       // The letter, not the place of the key: A and E on every keyboard.
       const letter = event.key.toLowerCase()
-      if (letter === 'a') this.#move(orbit(this.#framing, -Math.PI / 2, 0))
-      if (letter === 'e') this.#move(orbit(this.#framing, Math.PI / 2, 0))
-      if (letter === 'r') {
-        this.#move(this.#opening())
-        this.#azimuthShown = this.#framing.azimuth
-      }
+      if (letter === 'a') this.quarter(-1)
+      if (letter === 'e') this.quarter(1)
+      if (letter === 'r') this.back()
     }, { signal })
   }
 

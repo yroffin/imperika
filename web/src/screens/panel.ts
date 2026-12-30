@@ -1,10 +1,11 @@
 import type { Cell, SeenCapsule, SeenPrinter, Thing } from '../api/contract'
 import { oneAt } from '../api/corners'
+import { type ENTRIES, entriesFor } from './entries'
 
-/** Those that a button opens. */
-export type Opened = 'course' | 'builder' | 'stock' | 'technologies'
+/** Those that a button opens: the entries of the bar, and the menu. */
+export type Opened = (typeof ENTRIES)[number]['opens'] | 'menu'
 
-/** What is at the right: one at a time. Someone is known by their key, a printer or a capsule by its corner. */
+/** What is open: one at a time. Someone is known by their key, a printer or a capsule by its corner. */
 export type Panel = Opened | { readonly chosen: string } | { readonly printer: Cell } | { readonly capsule: Cell } | null
 
 /** What a click makes of it: on someone, on a thing, or on nothing, which closes someone or a thing. A printer or a capsule opens nothing until it can be used. */
@@ -22,18 +23,16 @@ export interface OnScreen {
   readonly tree: boolean
 }
 
-/** What a key makes of it: a letter opens what it is for, or closes it, and Escape closes any. The builder is not for a finger. Trees is whether the tree can be shown. */
+/** What a key makes of it: a letter opens the entry that it is for, or closes it, and Escape closes any. Some entries are not for a finger. Trees is whether the tree can be shown. */
 export function pressed(on: OnScreen, key: string, finger: boolean, trees: boolean): OnScreen {
   if (key === 'Escape') return on.tree ? { ...on, tree: false } : { ...on, panel: null }
   const letter = key.toLowerCase()
-  if (letter === 's') return toggled(on, 'stock', trees)
-  if (letter === 'g') return toggled(on, 'technologies', trees)
-  if (letter === 'b' && !finger) return toggled(on, 'builder', trees)
-  return on
+  const entry = entriesFor(finger).find((one) => one.key === letter)
+  return entry ? toggled(on, entry.opens, trees) : on
 }
 
 /** Opens a panel in place of the one there, or closes it. The technologies are the tree, in place of the ship, unless it cannot be shown. From there, the others go back to the ship and open. */
 export function toggled({ panel, tree }: OnScreen, which: Opened, trees: boolean): OnScreen {
-  if (which === 'technologies' && trees) return tree ? { panel, tree: false } : { panel: panel === 'builder' || panel === 'technologies' ? null : panel, tree: true }
+  if (which === 'technologies' && trees) return tree ? { panel, tree: false } : { panel: panel === 'builder' || panel === 'technologies' || panel === 'menu' ? null : panel, tree: true }
   return { panel: panel === which && !tree ? null : which, tree: false }
 }

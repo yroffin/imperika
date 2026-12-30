@@ -5,8 +5,9 @@ import type { KnownSystem, SeenBody, SeenSky } from '../api/contract'
 import { SAMPLE, knownOf, systems, wider } from '../api/systems.test.data'
 import { aim } from './camera'
 import { Drift, NUMBERS } from './drift'
-import { frameDeck } from './framing'
+import { type Rect, roomIn } from './framing'
 import { hullGeometry } from './hull'
+import { frameOpening, shapeOf } from './look'
 import { Planets, SMALLEST } from './planets'
 
 const skyOf = ({ system, planets }: KnownSystem, body: SeenBody): SeenSky => ({
@@ -108,12 +109,16 @@ it('shows them where they are, never smaller than a bright star, and never chang
 })
 
 // The place the server gives it as the ark comes, before it goes down to its orbit: 25 degrees under the horizon, right on the left of the bow (application/sky.go).
-it.each([[1920, 1080], [1920, 940], [1400, 850], [2560, 1080]])('shows the planet reached whole and clear of the ship in the view of the opening on a wide screen, %d by %d', (width, height) => {
+it.each([[1920, 1080], [1920, 940], [1400, 850], [2560, 1080], [1366, 768]])('shows the planet reached whole and clear of the ship, which is between the band and the bar, in the view of the opening on a wide screen, %d by %d', (width, height) => {
   const plan = readFileSync(new URL('../../../internal/domain/deck.go', import.meta.url), 'utf8')
   const rows = [...plan.matchAll(/^\t\t"(.*)",$/gm)].map(([, row = '']) => row)
   expect(rows).toHaveLength(48)
+  const hull = hullGeometry({ width: 80, depth: 48, rows, things: [] }, () => new Color()).getAttribute('position')
+  // As they are in a browser: the band, the button of the voyage, the bar and the buttons of the view.
+  const rect = (left: number, top: number, wide: number, high: number): Rect => ({ left, top, right: left + wide, bottom: top + high })
+  const [band, voyage, bar] = [rect(0, 0, width, 58), rect(width / 2 - 145, 0, 290, 72), rect(width / 2 - 224, height - 108, 448, 88)]
   const camera = new PerspectiveCamera()
-  aim(camera, frameDeck(20, 12, width / height), width / height)
+  aim(camera, frameOpening(20, 12, shapeOf(hull.array), { width, height }, roomIn({ width, height }, [band, voyage, bar])), width / height)
   camera.updateMatrixWorld()
   const [under, around, radius] = [(25 * Math.PI) / 180, -Math.PI / 2, Math.asin(1 / 12)]
   const way = new Vector3(Math.cos(under) * Math.cos(around), -Math.sin(under), Math.cos(under) * Math.sin(around))
@@ -124,17 +129,23 @@ it.each([[1920, 1080], [1920, 940], [1400, 850], [2560, 1080]])('shows the plane
     const angle = (i / 24) * Math.PI
     return onScreen(way.clone().multiplyScalar(Math.cos(radius)).addScaledVector(aside, Math.sin(radius) * Math.cos(angle)).addScaledVector(over, Math.sin(radius) * Math.sin(angle)).add(camera.position))
   })
-  // Under the title, above the keys.
-  for (const { x, y } of edge) expect(x > 0 && x < width && y > 75 && y < height - 40, `${x}, ${y}`).toBe(true)
+  const view = rect(width - 230, height - 78, 210, 58)
+  for (const { x, y } of edge) {
+    expect(x > 0 && x < width && y > 0 && y < height, `${x}, ${y}`).toBe(true)
+    for (const { left, top, right, bottom } of [band, voyage, bar, view]) expect(x < left || x > right || y < top || y > bottom, `${x}, ${y}`).toBe(true)
+  }
   const centre = onScreen(way.clone().add(camera.position))
   expect(centre.x > width / 2 && centre.y < height / 2, `${centre.x}, ${centre.y}`).toBe(true) // at the upper right
   const largest = Math.max(...edge.map(({ x, y }) => Math.hypot(x - centre.x, y - centre.y)))
-  const hull = hullGeometry({ width: 80, depth: 48, rows, things: [] }, () => new Color()).getAttribute('position')
-  let closest = Infinity
+  let [closest, highest, lowest] = [Infinity, Infinity, 0]
   const point = new Vector3()
   for (let i = 0; i < hull.count; i++) {
     const { x, y } = onScreen(point.fromBufferAttribute(hull, i))
     closest = Math.min(closest, Math.hypot(x - centre.x, y - centre.y))
+    highest = Math.min(highest, y)
+    lowest = Math.max(lowest, y)
+    expect(x > 0 && x < width, `${x}`).toBe(true)
   }
-  expect(closest).toBeGreaterThan(largest)
+  expect([highest > voyage.bottom, lowest < bar.top], `${highest} to ${lowest}`).toEqual([true, true])
+  expect(closest - largest).toBeGreaterThan(40)
 })

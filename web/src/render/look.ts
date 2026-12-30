@@ -1,4 +1,4 @@
-import { type Axis, axes, type Box, clearOf, FARTHEST, type Framing, frameDeck, HALF, within } from './framing'
+import { type Axis, axes, type Box, clearOf, FARTHEST, type Framing, frameDeck, HALF, type Rect, type Size, within } from './framing'
 import { enclose, type Point } from './hull'
 
 // Where to look from to see a planet with a part of the ship (ADR 0025). Plain numbers, tested without WebGL.
@@ -21,12 +21,7 @@ export interface Scenery {
   readonly deck: { readonly width: number; readonly depth: number }
 }
 
-export interface Panel {
-  readonly left: number
-  readonly top: number
-  readonly right: number
-  readonly bottom: number
-}
+export type Panel = Rect
 
 /** Something round in the sky, seen from the ship: its direction, and its radius in radians. */
 export interface Ball {
@@ -36,6 +31,14 @@ export interface Ball {
 
 /** Where the Sun is, on the axes of a sky: every file of stars has it there (assets/sky). */
 export const SUN: Axis = [1, 0, 0]
+
+/** Where the planet to reach is on the left of the ship as the ark comes, before it goes up to the horizon, 25 degrees under it: the server puts it there (simulation.md). */
+const COMES: Ball = { way: [0, -Math.sin((25 * Math.PI) / 180), -Math.cos((25 * Math.PI) / 180)], radius: Math.asin(1 / 12) }
+/** Pixels kept around the hull in the view of the opening: from what is over the view, and from that planet. */
+const EDGE = 10
+const APART = 40
+/** How much farther than for the deck alone it may go. */
+const FARTHER = 2
 
 /** Pixels kept around the planet, and under it for its name. */
 const MARGIN = 10
@@ -47,6 +50,46 @@ const PLACES = [0, -0.35, 0.35, -0.65, 0.65, -0.9, 0.9]
 const AFAR = [1, 1.6, 2.5]
 const ASIDE = [0.3, 0.6]
 const AROUND = 8
+
+/** The view of the opening: the whole hull in the room left between what is over the view, and the planet to reach clear of it. The turn and the tilt are those of the deck alone, so the planet does not
+ * move on the screen: the eye goes farther, and the ship lower, in the middle of the room if it can. */
+export function frameOpening(width: number, depth: number, hull: readonly Axis[], window: Size, room: Rect): Framing {
+  const whole = frameDeck(width, depth, window.width / window.height)
+  const scenery = { ...window, hull }
+  const [high, low] = [window.height / 2 - room.top - EDGE, window.height / 2 - room.bottom + EDGE]
+  const comes = placeOf(whole, window)
+  const [sinA, cosA] = [Math.sin(whole.azimuth), Math.cos(whole.azimuth)]
+  // Without a place for both, the ship comes first.
+  for (const planet of comes ? [comes, null] : [null]) for (let distance = whole.distance; distance < whole.distance * FARTHER; distance *= 1.02)
+    for (const lowered of [0, 0.5, 1]) {
+      let framing = { ...whole, distance }
+      for (let i = 0; i < 6; i++) {
+        const points = projected(framing, scenery)
+        if (!points) break
+        const [least, most] = [Math.min(...points.map(({ z }) => z)), Math.max(...points.map(({ z }) => z))]
+        const spare = high - low - (most - least)
+        if (spare < 0 || points.some(({ x }) => Math.abs(x) > window.width / 2 - EDGE)) break
+        const off = low + (spare / 2) * (1 - lowered) - least
+        if (Math.abs(off) < 0.5) {
+          if (planet && !apart(enclose(points), planet)) break
+          return framing
+        }
+        // The point looked at slides along the floor: when it comes to the eye, the ship goes up.
+        const slid = (off * 2 * HALF * distance) / window.height / Math.sin(whole.tilt)
+        framing = { ...framing, x: framing.x + sinA * slid, z: framing.z + cosA * slid }
+      }
+    }
+  return whole
+}
+
+/** The place of the planet to reach in the view of the opening. None where it is not whole in the window, as in a high one. */
+function placeOf(framing: Framing, { width, height }: Size): Disc | null {
+  const { right, up, ahead } = axes(framing)
+  const [x, z, far] = [right, up, ahead].map((axis) => COMES.way.reduce((sum, way, i) => sum + way * (axis[i] as number), 0)) as [number, number, number]
+  const pixels = height / 2 / HALF
+  const disc = far > 0 ? discAt(COMES.radius, (x / far) * pixels, (z / far) * pixels, height) : null
+  return disc && Math.abs(disc.x) + disc.radius <= width / 2 ? { ...disc, radius: disc.radius + APART } : null
+}
 
 /** The framing that shows the planet whole, clear of the ship and of the panels, with as much of the ship as it can. Null when there
  * is none. The turn is the shortest from the azimuth shown. */
@@ -136,7 +179,7 @@ function turnedTo([x, y, z]: Axis, at: Point, height: number): Pick<Framing, 'az
 }
 
 /** The hull on the screen, in pixels from its centre. Null when a part of it is behind the camera. */
-function projected(framing: Framing, { height, hull }: Scenery): Point[] | null {
+function projected(framing: Framing, { height, hull }: Pick<Scenery, 'height' | 'hull'>): Point[] | null {
   const { right, up, ahead } = axes(framing)
   const pixels = height / 2 / HALF
   const [atX, atY, atZ] = [framing.x - ahead[0] * framing.distance, -ahead[1] * framing.distance, framing.z - ahead[2] * framing.distance]

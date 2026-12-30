@@ -4,7 +4,7 @@ import type { Cell, Deck } from '../api/contract'
 import { cellAt, rectangle, stroked } from './aim'
 import { aim } from './camera'
 import { CELL, DeckMesh, WALL } from './deck-mesh'
-import { floorAt, type Framing, frameAbove, HIGHEST, type Pointer } from './framing'
+import { floorAt, type Framing, frameAbove, HIGHEST, type Pointer, roomIn } from './framing'
 
 vi.mock('./palette', () => ({ themeColour: () => new Color() }))
 
@@ -28,7 +28,7 @@ function seen(camera: PerspectiveCamera, x: number, y: number, z: number): Point
 }
 
 it('aims at the top of a wall, which is seen beside its foot at both ends of the ship', () => {
-  const above = frameAbove(20, 12, WINDOW, WINDOW.width, 0)
+  const above = frameAbove(20, 12, WINDOW, roomIn(WINDOW, []), 0)
   const camera = cameraOf(above)
   for (const cell of [{ x: 0, z: 24 }, { x: 5, z: 30 }, { x: 74, z: 30 }, { x: 79, z: 24 }]) {
     const pointer = seen(camera, (cell.x + 0.5) * CELL, WALL, (cell.z + 0.5) * CELL)

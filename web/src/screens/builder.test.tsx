@@ -4,8 +4,8 @@ import type { Draft, Gesture, SeenRefusal, Strip } from '../api/contract'
 import type { Drafted } from '../api/draft'
 import type { Live } from '../api/live'
 import type { Tool } from '../api/tools'
-import { t } from '../i18n'
 import { Builder } from './Builder'
+import { buttonsOf } from './buttons.test.data'
 import { Game } from './Game'
 
 const world = vi.hoisted(() => ({ live: null as unknown }))
@@ -25,7 +25,7 @@ function page(more: Partial<Drafted> = {}, connected = true, tool: Tool = 'commo
   return renderToStaticMarkup(<Builder drafted={drafted} tool={tool} connected={connected} onTool={nothing} onTurn={nothing} onUndo={nothing} onDrop={nothing} onOrder={nothing} onClose={nothing} />)
 }
 /** The buttons of the page, with whether each may be pressed. */
-const buttons = (html: string) => new Map([...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, how = '', inside = '']) => [inside.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|').replace(/^\||\|$/g, ''), !how.includes('disabled')]))
+const buttons = (html: string) => new Map(buttonsOf(html))
 const may = (html: string, name: string) => buttons(html).get(name)
 
 it('shows each tool with what it has, and the one chosen', () => {
@@ -100,12 +100,11 @@ const game = (finger: boolean, more: Partial<Live> = {}) => {
 beforeEach(() => { world.live = null })
 afterEach(() => { vi.unstubAllGlobals() })
 
-it.each(['Stock', 'Technologies'])('offers %s in the top panel to all, with the link', (which) => {
-  expect([game(false), game(true)].map((html) => may(html, which))).toEqual([true, true])
-  expect(may(game(true, { connected: false }), which)).toBeUndefined()
+it.each(['Cap|C', 'Stock|S', 'Technologies|G'])('offers %s in the bar to all, with the link', (which) => {
+  expect(may(game(false), which)).toBe(true)
+  expect(may(game(true), which.split('|')[0] ?? '')).toBe(true) // a finger has no key
+  expect(may(game(true, { connected: false }), which.split('|')[0] ?? '')).toBeUndefined()
 })
-it('offers the builder in the top panel, but not to a finger', () => {
-  const [mouse, finger] = [game(false), game(true)]
-  expect([may(mouse, t.builder.open), mouse.includes('B : aménager. S : stock. G : technologies.')]).toEqual([true, true])
-  expect([may(finger, t.builder.open), finger.includes('B : aménager'), /S : stock|G : technologies/.test(finger)]).toEqual([undefined, false, false]) // nor any key
+it('offers the builder in the bar, but not to a finger', () => {
+  expect([may(game(false), 'Construire|B'), may(game(true), 'Construire')]).toEqual([true, undefined])
 })

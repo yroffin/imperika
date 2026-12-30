@@ -7,12 +7,25 @@
   --font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
 
   /* The interface */
-  --color-surface: #141925;
-  --color-border: #333c50;
+  --color-surface: rgb(12 17 27 / 93%); /* the panels and the band, over the view */
+  --color-raised: #1c2434; /* the buttons and the cards */
+  --color-voyage: #182031; /* the button of the voyage */
+  --color-border: #3a4660;
   --color-text: #f3f5f9;
-  --color-text-muted: #a5afc2;
+  --color-text-muted: #a9b4c8;
   --color-primary: #f2b84b;
+  --color-primary-edge: #ffd98a; /* around what is in gold, and around what has the focus */
   --color-on-primary: #1b1405;
+  --color-shadow: rgb(0 0 0 / 50%); /* under the panels */
+  /* The bars: their empty part, and what each tells */
+  --color-gauge: #2c364a;
+  --color-hunger: #e58a4a;
+  --color-fatigue: #8fb8ff;
+  --color-morale: #7fe3d4;
+  /* A material as dark as the panels still shows, by its edge. A planet has a side in the light, and one in the shade. */
+  --color-swatch-edge: rgb(255 255 255 / 45%);
+  --color-ball-lit: rgb(255 255 255 / 40%);
+  --color-ball-shade: rgb(0 0 0 / 45%);
 
   /* Space and the ship */
   --color-space: #070a11;

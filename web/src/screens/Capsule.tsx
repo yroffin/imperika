@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { decide, isRefused } from '../api/client'
 import type { DecisionRequest, KnownLore, KnownPlanet, SeenCapsule } from '../api/contract'
 import { t } from '../i18n'
+import { Close } from './Close'
 import { Matter } from './Matter'
 
 /** What a capsule does and brings, and whether it goes again: a choice shows once the server has it (ADR 0034). */
@@ -22,10 +23,10 @@ export function Capsule({ capsule, lore, planet, onClose, onRefused }: {
   }
   const { material, search } = capsule
   return (
-    <section ref={panel} className="panel sheet" tabIndex={-1} aria-label={t.capsule.title}>
+    <section ref={panel} className="panel sheet" data-over="" tabIndex={-1} aria-label={t.capsule.title}>
       <header>
         <h2>{t.capsule.title}</h2>
-        <button type="button" onClick={onClose}>{t.capsule.close}</button>
+        <Close onClose={onClose} />
       </header>
       <p className="figures">{t.capsule.state(capsule)}</p>
       <p className="quiet">{t.capsule.then(capsule)}</p>

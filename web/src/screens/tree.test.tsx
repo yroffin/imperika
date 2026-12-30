@@ -3,23 +3,34 @@ import { expect, it, vi } from 'vitest'
 import type { KnownLore, SeenStudy } from '../api/contract'
 import { busy, idle, lore, MATERIALS, more } from '../api/lore.test.data'
 import { t } from '../i18n'
+import { buttonsOf } from './buttons.test.data'
 import { labelsOf } from './labels'
 import { Technologies } from './Technologies'
-import { TreeOfLight } from './TreeOfLight'
+import { TreeOfLight, TreeTools } from './TreeOfLight'
 
 vi.mock('../api/client', () => ({ decide: () => { throw new Error('nothing may be sent') }, isRefused: () => false }))
 
 const nothing = () => {}
 const page = (picked: number | null, study: SeenStudy = idle, flat = false, known: KnownLore = lore) =>
-  renderToStaticMarkup(<TreeOfLight lore={known} study={study} picked={picked} flat={flat} side={null} onFlat={nothing} onList={nothing} onBack={nothing} onRefused={nothing} />)
+  renderToStaticMarkup(<TreeOfLight lore={known} study={study} picked={picked} flat={flat} goal={null} side={null} onList={nothing} onBack={nothing} onRefused={nothing} />)
 const text = (html: string) => html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|').replace(/^\||\|$/g, '')
 const lines = (known: KnownLore) => labelsOf(known).map(({ name, line }) => [name, line.map((piece) => piece.text).join('')])
 
-it('has the way back to the ship, the plane and the list, one button away', () => {
-  expect(text(page(null))).toBe('Revenir à l’arche|À plat|Liste')
-  expect(page(null)).toContain('aria-pressed="false">À plat')
-  expect(page(null, idle, true)).toContain('aria-pressed="true">À plat') // the same one folds it again
+it('has the plane and the list one button away, and the way back to the ship', () => {
+  const tools = (flat: boolean) => renderToStaticMarkup(<TreeTools flat={flat} onFlat={nothing} onList={nothing} />)
+  expect(text(tools(false))).toBe('À plat|Liste')
+  expect(tools(false)).toContain('aria-pressed="false">À plat')
+  expect(tools(true)).toContain('aria-pressed="true">À plat') // the same one folds it again
+  expect(buttonsOf(page(null))).toEqual([['Fermer', true], ['Choisir un objectif', true]])
   expect(t.technologies.tree.help).toMatch(/A et E.*R :.*flèches.*F :.*G ou Échap/)
+  expect([page(null), page(null, idle, true)].map((html) => [t.technologies.tree.help, t.technologies.tree.helpFlat].map((help) => html.includes(help)))).toEqual([[true, false], [false, true]])
+})
+it('tells at the left the goal, what it changes, what is studied and why it waits', () => {
+  const html = page(null, busy)
+  expect(text(html)).toContain('Technologies|Objectif|Grande soute|Cubes par trajet d’une capsule : 24 au lieu de 16|Étude en cours|Outillage|, 3 / 16 essais|Changer d’objectif|')
+  expect(html).toMatch(/class="studied" style="width:18\.75%"/)
+  expect(text(page(null))).toContain('Aucun objectif : choisissez une technologie à étudier.|Aucune imprimante n’étudie')
+  expect(text(page(null, { ...busy, misses: true }))).toContain('Il manque un logiciel, à trouver sur un monde oublié.')
 })
 it('tells at the side the same as the list of the one chosen, with the choice of the goal', () => {
   for (const [picked, study] of [[2, idle], [3, busy], [1, idle], [0, idle]] as const) {
@@ -29,7 +40,6 @@ it('tells at the side the same as the list of the one chosen, with the choice of
   }
   expect(page(2)).toContain('>En faire l’objectif</button>')
   expect(page(3, busy)).toContain('>Abandonner l’objectif</button>')
-  expect(text(page(2, busy))).toContain('Objectif : grande soute.|Étude en cours : outillage, 3 / 16 essais.')
 })
 it('writes each recipe in one line, with the names of the file and the real time of today', () => {
   const materials = [...MATERIALS, { id: 'plastic', name: 'Plastique', color: '#f0e27a' }, { id: 'battery', name: 'Batterie au lithium', color: '#5fc46b' }, { id: 'motor', name: 'Moteur électrique', color: '#e07a3a' }, { id: 'drill', name: 'Perceuse sans fil', color: '#d94f70' }]

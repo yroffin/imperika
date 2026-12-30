@@ -3,6 +3,7 @@ import { decide, isRefused } from '../api/client'
 import type { DecisionRequest, KnownLore, SeenPrinter, SeenStudy } from '../api/contract'
 import { materialOf, namesOf } from '../api/lore'
 import { t } from '../i18n'
+import { Close } from './Close'
 import { Matter } from './Matter'
 
 /** What a printer does, and the recipe it follows, or the study: a choice shows once the server has it. */
@@ -25,10 +26,10 @@ export function Printer({ printer, lore, study, onClose, onRefused }: {
   const about = printer.technology === null ? null : lore.technologies[printer.technology]?.about
   const progress = printer.technology === null ? null : study?.progress[printer.technology]
   return (
-    <section ref={panel} className="panel sheet" tabIndex={-1} aria-label={t.printer.title}>
+    <section ref={panel} className="panel sheet" data-over="" tabIndex={-1} aria-label={t.printer.title}>
       <header>
         <h2>{t.printer.title}</h2>
-        <button type="button" onClick={onClose}>{t.printer.close}</button>
+        <Close onClose={onClose} />
       </header>
       <p className="figures">{t.printer.state(printer, materialOf(lore, printer.lacks)?.name ?? null)}</p>
       {about && progress && (

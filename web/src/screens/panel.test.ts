@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { SeenCapsule, SeenPrinter, Thing } from '../api/contract'
+import { ENTRIES, entriesFor, VIEWS } from './entries'
 import { clicked, type Panel, pressed, toggled } from './panel'
 
 const reserve: Thing = { kind: 'reserve', at: { x: 4, z: 8 }, way: '' }
@@ -30,11 +31,36 @@ const key = (panel: Panel, key: string, finger = false, trees = true) => pressed
 /** The same from the tree, opened over that panel. */
 const inTree = (panel: Panel, key: string, finger = false) => pressed({ panel, tree: true }, key, finger, true)
 
-it('opens and closes the stock with S, also in place of the builder, and the builder with B', () => {
-  expect([null, 'course', 'builder', someone, one, 'stock'].map((panel) => key(panel as Panel, 's').panel)).toEqual(['stock', 'stock', 'stock', 'stock', 'stock', null])
-  expect(key('stock', 'S', true).panel).toBeNull() // with capitals too, and whatever the pointer
-  expect([null, 'stock', 'builder'].map((panel) => key(panel as Panel, 'b').panel)).toEqual(['builder', 'builder', null])
-  expect(key('stock', 'b', true).panel).toBe('stock') // one does not draw with a finger
+it('has each entry once, with a key of its own that the view does not use', () => {
+  expect(ENTRIES.map(({ opens, key }) => [opens, key])).toEqual([['builder', 'b'], ['course', 'c'], ['stock', 's'], ['technologies', 'g']])
+  const keys = [...ENTRIES, ...VIEWS].map(({ key }) => key)
+  expect(new Set([...keys, 't', 'f']).size).toBe(keys.length + 2)
+  expect(entriesFor(true).map(({ opens }) => opens)).toEqual(['course', 'stock', 'technologies'])
+})
+it.each(ENTRIES.filter(({ opens }) => opens !== 'technologies').flatMap((entry) => [false, true].map((finger) => ({ ...entry, there: entry.finger || !finger, finger }))))('opens $opens with $key, in place of any other, and closes it with the same key: a finger, $finger', ({ opens, key: letter, there, finger }) => {
+  const all: Panel[] = [null, 'course', 'builder', 'stock', 'technologies', 'menu', someone, one, other]
+  for (const panel of all) for (const pressing of [letter, letter.toUpperCase()]) {
+    expect(key(panel, pressing, finger)).toEqual({ panel: !there ? panel : panel === opens ? null : opens, tree: false })
+    expect(inTree(panel, pressing, finger)).toEqual(there ? { panel: opens, tree: false } : { panel, tree: true }) // open, also when it was there before
+  }
+  // Its button does the same.
+  for (const panel of all) {
+    expect(toggled({ panel, tree: false }, opens, true)).toEqual({ panel: panel === opens ? null : opens, tree: false })
+    expect(toggled({ panel, tree: true }, opens, true)).toEqual({ panel: opens, tree: false })
+  }
+})
+it('goes from any entry to any other in one move', () => {
+  for (const { opens: from } of ENTRIES) for (const { opens: to, key: letter } of ENTRIES) {
+    if (from === to) continue
+    const on = toggled({ panel: null, tree: false }, from, true)
+    expect(toggled(on, to, true)).toEqual({ panel: to === 'technologies' ? (from === 'builder' ? null : from) : to, tree: to === 'technologies' })
+    expect(pressed(on, letter, false, true)).toEqual(toggled(on, to, true))
+  }
+})
+it('opens the menu by its button in place of any panel, and closes it', () => {
+  for (const panel of [null, 'stock', someone] as Panel[]) for (const tree of [false, true]) expect(toggled({ panel, tree }, 'menu', true)).toEqual({ panel: 'menu', tree: false })
+  expect(toggled({ panel: 'menu', tree: false }, 'menu', true).panel).toBeNull()
+  expect(key('menu', 'g')).toEqual({ panel: null, tree: true }) // it does not wait behind the tree
 })
 it('opens the tree of the technologies with G, whole, and goes back to the ship as it was', () => {
   for (const panel of [null, 'course', 'stock', someone, one, other] as Panel[]) {
@@ -45,13 +71,7 @@ it('opens the tree of the technologies with G, whole, and goes back to the ship 
   expect(key('technologies', 'g')).toEqual({ panel: null, tree: true }) // the list is another form of the tree
   expect(key(null, 'G', true).tree).toBe(true)
 })
-it('goes back from the tree to the ship with B and S, and opens there what they open', () => {
-  for (const panel of [null, 'stock', someone] as Panel[]) {
-    expect(inTree(panel, 's')).toEqual({ panel: 'stock', tree: false }) // open, also when it was there before
-    expect(inTree(panel, 'b')).toEqual({ panel: 'builder', tree: false })
-    expect(toggled({ panel, tree: true }, 'course', true)).toEqual({ panel: 'course', tree: false })
-  }
-  expect(inTree(null, 'b', true)).toEqual({ panel: null, tree: true })
+it('does nothing in the tree with the keys that are not of an entry', () => {
   for (const waits of ['v', 't', 'a', 'f']) expect(inTree(someone, waits)).toEqual({ panel: someone, tree: true })
 })
 it('opens and closes the list with G where the tree cannot be shown', () => {
@@ -60,7 +80,7 @@ it('opens and closes the list with G where the tree cannot be shown', () => {
   expect(clicked('technologies', printer, known, away)).toEqual(one)
 })
 it('closes any panel with Escape, and none with another key', () => {
-  for (const panel of ['course', 'builder', 'stock', 'technologies', someone, one, other, null] as Panel[]) {
+  for (const panel of ['course', 'builder', 'stock', 'technologies', 'menu', someone, one, other, null] as Panel[]) {
     expect(key(panel, 'Escape').panel).toBeNull()
     expect(key(panel, 'v').panel).toBe(panel)
   }

@@ -23,13 +23,23 @@ export interface Size {
   readonly across: number
 }
 
+/** Pixels that are taken at each side of the window by what is over the tree. */
+export interface Over {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+export const NOTHING_OVER: Over = { top: 0, right: 0, bottom: 0, left: 0 }
+
 export const LOWEST = -0.5
 export const HIGHEST = 1.2
 /** The height of a name, in tiles, and the least one that is easy to read, in pixels. */
 export const NAME = 0.22
 export const READABLE = 12
-/** Share of the window that the tree takes when it opens: the panels are above and under it. */
+/** Share of the room left that the tree takes when it opens, in width and in height. */
 const FILLED = 0.76
+const TALL = 0.86
 const OPENING = 0.16
 /** Tiles kept between the eye and the ring, or the plane, and how much farther than the whole tree one goes. */
 const CLOSEST = 3.2
@@ -46,16 +56,16 @@ const TURNS = 0.07
 /** The part of the window where the one chosen may stay, from its middle. */
 const MIDDLE = 0.42
 
-/** The whole tree, seen from a little above. */
-export function openRound({ tall, around }: Size, aspect: number): Pose {
+/** The whole tree, seen from a little above. The aspect is the width of the room left, for a height of the window, and free is the share of that height that is left. */
+export function openRound({ tall, around }: Size, aspect: number, free = 1): Pose {
   // The names of those at the sides go beyond the ring.
-  const distance = Math.max((tall / 2 + 0.6) / (HALF * FILLED), (around + 2) / (HALF * FILLED * aspect)) + around * 0.6
+  const distance = Math.max((tall / 2 + 0.6) / (HALF * TALL * free), (around + 2.3) / (HALF * FILLED * aspect)) + around * 0.6
   return { turn: 0, tilt: OPENING, distance: Math.max(distance, around + CLOSEST), x: 0, y: tall / 2 }
 }
 
 /** The whole plane, or as much of it as lets one read the names in a window this high, in pixels: around the one looked for then, when there is one. */
-export function openFlat({ tall, across }: Size, aspect: number, height: number, around: { readonly x: number; readonly y: number } | null): Pose {
-  const whole = Math.max((tall / 2 + 0.6) / (HALF * FILLED), across / 2 / (HALF * 0.94 * aspect))
+export function openFlat({ tall, across }: Size, aspect: number, height: number, around: { readonly x: number; readonly y: number } | null, free = 1): Pose {
+  const whole = Math.max((tall / 2 + 0.6) / (HALF * TALL * free), across / 2 / (HALF * 0.94 * aspect))
   const distance = Math.min(whole, (height * NAME) / (2 * HALF * READABLE))
   const at = around && distance < whole ? around : { x: 0, y: tall / 2 }
   return { turn: 0, tilt: 0, distance, x: held(at.x, across / 2, HALF * aspect * distance), y: tall / 2 + held(at.y - tall / 2, tall / 2 + 0.6, HALF * distance) }
@@ -70,11 +80,14 @@ export class Turning {
   readonly shown: Moving
   /** From 0, round, to 1, on its plane. */
   fold = 0
-  /** Pixels that a panel takes at the right, as they are shown: the middle of the view goes aside. */
+  /** Pixels more that are taken at the right than at the left, as they are shown: the middle of the view goes aside. */
   aside = 0
+  /** Those more at the bottom than at the top: it goes up. */
+  lift = 0
   #size: Size
   #aspect = 1
   #height = 1
+  #free = 1
   /** What is asked for, round and flat. */
   #round: Moving
   #flat: Moving
@@ -85,12 +98,12 @@ export class Turning {
   #alone = ALONE
   #pace = 0
 
-  constructor(size: Size, width: number, height: number, flat: boolean, around: { readonly x: number; readonly y: number } | null) {
+  constructor(size: Size, width: number, height: number, flat: boolean, around: { readonly x: number; readonly y: number } | null, over = NOTHING_OVER) {
     this.#size = size
-    this.#aspect = width / height
-    this.#height = height
-    this.#round = { ...openRound(size, this.#aspect) }
-    this.#flat = { ...openFlat(size, this.#aspect, height, around) }
+    this.window(width, height, over)
+    this.aside = over.right - over.left
+    this.#round = { ...openRound(size, this.#aspect, this.#free) }
+    this.#flat = { ...openFlat(size, this.#aspect, height, around, this.#free) }
     this.#isFlat = flat
     this.fold = flat ? 1 : 0
     this.shown = { ...this.#asked }
@@ -105,10 +118,12 @@ export class Turning {
     this.#size = size
   }
 
-  /** The window has another size. */
-  window(width: number, height: number): void {
-    this.#aspect = width / height
+  /** The window has another size, or something else over it. */
+  window(width: number, height: number, { top, right, bottom, left }: Over): void {
+    this.#aspect = Math.max(width - left - right, 1) / height
     this.#height = height
+    this.#free = Math.max(height - top - bottom, 1) / height
+    this.lift = bottom - top
   }
 
   /** Drags by shares of the height of the window. Round, it turns with the hand. Flat, it slides with it. */
@@ -143,7 +158,7 @@ export class Turning {
     this.#touched()
     const { distance } = this.#asked
     const closest = this.#isFlat ? CLOSEST : this.#size.around + CLOSEST
-    const farthest = BEYOND * (this.#isFlat ? this.#whole() : openRound(this.#size, this.#aspect)).distance
+    const farthest = BEYOND * (this.#isFlat ? this.#whole() : openRound(this.#size, this.#aspect, this.#free)).distance
     this.#asked.distance = clamp(distance * factor, closest, Math.max(closest, farthest))
     const nearer = HALF * (distance - this.#asked.distance)
     this.#asked.y = clamp(this.#asked.y + up * nearer, 0, this.#size.tall)
@@ -153,10 +168,10 @@ export class Turning {
   /** The view of the opening again, round or flat. */
   back(around: { readonly x: number; readonly y: number } | null): void {
     this.#alone = ALONE
-    if (this.#isFlat) Object.assign(this.#flat, openFlat(this.#size, this.#aspect, this.#height, around))
+    if (this.#isFlat) Object.assign(this.#flat, openFlat(this.#size, this.#aspect, this.#height, around, this.#free))
     else {
       const turn = Math.round(this.#round.turn / (2 * Math.PI)) * 2 * Math.PI // the closest one
-      Object.assign(this.#round, openRound(this.#size, this.#aspect), { turn })
+      Object.assign(this.#round, openRound(this.#size, this.#aspect, this.#free), { turn })
     }
   }
 
@@ -196,7 +211,7 @@ export class Turning {
   }
 
   #whole(): Pose {
-    return openFlat(this.#size, this.#aspect, Infinity, null)
+    return openFlat(this.#size, this.#aspect, Infinity, null, this.#free)
   }
 
   #touched(): void {
@@ -224,14 +239,14 @@ export function placed({ ring, flat, now }: Places, turn: number, fold: number):
 }
 
 /** Where they are in the window: pixels from its left and its top, then tiles from the eye. It allocates nothing. */
-export function seenAt(into: Float32Array, { now }: Pick<Places, 'now'>, { tilt, distance, x, y }: Pose, aside: number, width: number, height: number): void {
+export function seenAt(into: Float32Array, { now }: Pick<Places, 'now'>, { tilt, distance, x, y }: Pose, aside: number, width: number, height: number, lift = 0): void {
   const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)]
   for (let i = 0; i < now.length; i += 3) {
     const [up, ahead] = [(now[i + 1] as number) - y, now[i + 2] as number]
     const away = distance - (up * sin + ahead * cos)
     const pixels = pixelsAt(away, height)
     into[i] = (width - aside) / 2 + ((now[i] as number) - x) * pixels
-    into[i + 1] = height / 2 - (up * cos - ahead * sin) * pixels
+    into[i + 1] = (height - lift) / 2 - (up * cos - ahead * sin) * pixels
     into[i + 2] = away
   }
 }

@@ -3,6 +3,7 @@ import { decide, isRefused } from '../api/client'
 import type { DecisionRequest, KnownLore, KnownPlanet, KnownSpeed, KnownSystem, Seen } from '../api/contract'
 import { systemOf, targetOf } from '../api/systems'
 import { t } from '../i18n'
+import { Close } from './Close'
 import { Matter } from './Matter'
 
 type Send = (kind: DecisionRequest['kind'], more?: Partial<DecisionRequest>) => void
@@ -29,10 +30,10 @@ export function Course({ seen, systems, speeds, lore, onLook, onClose, onRefused
       .then(() => setFailed(false), (error: unknown) => (isRefused(error) ? onRefused() : setFailed(true)))
   }
   return (
-    <section ref={panel} className="panel sheet course" tabIndex={-1} aria-label={t.course.title}>
+    <section ref={panel} className="panel sheet course" data-over="" tabIndex={-1} aria-label={t.entries.course}>
       <header>
-        <h2>{t.course.title}</h2>
-        <button type="button" onClick={onClose}>{t.course.close}</button>
+        <h2>{t.entries.course}</h2>
+        <Close onClose={onClose} />
       </header>
       <div className="speeds" role="group" aria-label={t.course.speed}>
         {speeds.map(({ speed, lasts }) => (

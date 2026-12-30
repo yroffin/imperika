@@ -3,7 +3,9 @@ import { decide, isRefused } from '../api/client'
 import type { DecisionRequest, KnownLore, SeenStudy } from '../api/contract'
 import { namesOf } from '../api/lore'
 import { t } from '../i18n'
+import { Close } from './Close'
 import { Changes } from './Found'
+import { Gauge } from './Gauge'
 
 type Choose = (kind: DecisionRequest['kind'], technology: string | null) => void
 
@@ -23,10 +25,10 @@ export function Technologies({ lore, study, onClose, onRefused }: { lore: KnownL
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
   return (
-    <section ref={panel} className="panel sheet technologies" tabIndex={-1} aria-label={t.technologies.title}>
+    <section ref={panel} className="panel tray technologies" data-over="" tabIndex={-1} aria-label={t.entries.technologies}>
       <header>
-        <h2>{t.technologies.title}</h2>
-        <button type="button" onClick={onClose}>{t.technologies.close}</button>
+        <h2>{t.entries.technologies}</h2>
+        <Close onClose={onClose} />
       </header>
       <Tree lore={lore} study={study} choose={choose} />
       <p role="alert">{failed && t.technologies.failed}</p>
@@ -34,12 +36,11 @@ export function Technologies({ lore, study, onClose, onRefused }: { lore: KnownL
   )
 }
 
-/** What is told at the side of the tree, of the one chosen: the same as in the panel (ADR 0037). */
+/** What is told at the right of the tree, of the one chosen: the same as in the list (ADR 0037). */
 export function Chosen({ lore, study, of, side, onRefused }: { lore: KnownLore; study: SeenStudy; of: number; side: Ref<HTMLElement>; onRefused: () => void }) {
   const [choose, failed] = useChoice(onRefused)
   return (
-    <section ref={side} className="panel sheet technologies side" aria-label={t.technologies.title}>
-      <Aims lore={lore} study={study} chooses />
+    <section ref={side} className="panel sheet technologies side" data-over="" aria-label={nameOf(lore, of)}>
       <Detail key={of} lore={lore} study={study} of={of} choose={choose} comes={false} />
       <p role="alert">{failed && t.technologies.failed}</p>
     </section>
@@ -48,15 +49,55 @@ export function Chosen({ lore, study, of, side, onRefused }: { lore: KnownLore; 
 
 const nameOf = ({ technologies }: Pick<KnownLore, 'technologies'>, i: number) => technologies[i]?.about?.name ?? t.technologies.unknown
 
-/** The goal, what is studied for it, and why it waits. */
+/** What is wanted and what it changes, what is studied for it, and why it waits: at the left of the tree. */
+export function Goal({ lore, study, side, chosen, help, onList, onClose }: { lore: KnownLore; study: SeenStudy; side: Ref<HTMLElement>; /** Whether another panel tells of one: a narrow window has no room for both and the tree. */ chosen: boolean; help: string; onList: () => void; onClose: () => void }) {
+  const about = study.goal === null ? null : lore.technologies[study.goal]?.about
+  const studied = study.studied === null ? undefined : study.progress[study.studied]
+  return (
+    <section ref={side} className={chosen ? 'panel goal yields' : 'panel goal'} data-over="" aria-label={t.entries.technologies}>
+      <header>
+        <h2>{t.entries.technologies}</h2>
+        <Close onClose={onClose} />
+      </header>
+      {study.goal === null ? <p>{t.technologies.noGoal}</p> : (
+        <div>
+          <p className="quiet">{t.technologies.isGoal}</p>
+          <strong>{nameOf(lore, study.goal)}</strong>
+          {about && <Changes about={about} />}
+        </div>
+      )}
+      {study.studied !== null && studied && (
+        <div>
+          <p className="quiet">{t.technologies.tree.studying}</p>
+          <p className="figures"><strong>{nameOf(lore, study.studied)}</strong>{t.technologies.tree.made(studied)}</p>
+          <Gauge of={(100 * studied.made) / Math.max(1, studied.made + studied.left)} tells="studied" />
+        </div>
+      )}
+      <Waits study={study} chooses />
+      <button type="button" onClick={onList}>{study.goal === null ? t.technologies.tree.aim : t.technologies.tree.change}</button>
+      <p className="quiet help">{help}</p>
+    </section>
+  )
+}
+
+/** Why what is wanted waits. */
+function Waits({ study, chooses }: { study: SeenStudy; chooses: boolean }) {
+  return (
+    <>
+      {study.misses && <p className="waits">{t.technologies.missing}</p>}
+      {study.printers === 0 && <p className="waits">{t.technologies.noPrinter(chooses)}</p>}
+    </>
+  )
+}
+
+/** The same in three lines, over the list. */
 function Aims({ lore, study, chooses }: { lore: Pick<KnownLore, 'technologies'>; study: SeenStudy; chooses: boolean }) {
   const studied = study.studied === null ? undefined : study.progress[study.studied]
   return (
     <>
       <p>{study.goal === null ? t.technologies.noGoal : t.technologies.goal(nameOf(lore, study.goal))}</p>
       {study.studied !== null && studied && <p className="figures">{t.technologies.studied(nameOf(lore, study.studied), studied)}</p>}
-      {study.misses && <p className="waits">{t.technologies.missing}</p>}
-      {study.printers === 0 && <p className="waits">{t.technologies.noPrinter(chooses)}</p>}
+      <Waits study={study} chooses={chooses} />
     </>
   )
 }

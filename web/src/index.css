@@ -2,7 +2,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
-body { background: var(--color-space); color: var(--color-text); font-family: var(--font); font-size: 15px; line-height: 1.5; }
+body { background: var(--color-space); color: var(--color-text); font-family: var(--font); font-size: 15px; line-height: 1.35; }
 h1 { margin: 0; font-size: 17px; }
 h2 { margin: 0 0 8px; font-size: 15px; }
 p { margin: 0 0 12px; }
@@ -14,12 +14,15 @@ a { color: var(--color-primary); }
 .guarded { color: var(--color-vigil); }
 .exposed { color: var(--color-primary); }
 
-button { min-height: 36px; padding: 0 14px; font: inherit; color: var(--color-text); background: transparent; border: 1px solid var(--color-border); border-radius: 7px; cursor: pointer; }
-button:hover { border-color: var(--color-text-muted); }
-button:disabled { cursor: default; color: var(--color-text-muted); }
-button.primary { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
-input { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding: 0 10px; font: inherit; color: var(--color-text); background: var(--color-space); border: 1px solid var(--color-border); border-radius: 7px; }
-:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+button { min-height: 36px; padding: 0 14px; font: inherit; color: var(--color-text); background: var(--color-raised); border: 1px solid var(--color-border); border-radius: 4px; cursor: pointer; transition: border-color 0.15s; }
+button:hover { border-color: var(--color-primary); }
+button:disabled { cursor: default; color: var(--color-text-muted); border-color: var(--color-border); }
+button.primary { background: var(--color-primary); border-color: var(--color-primary-edge); color: var(--color-on-primary); font-weight: 600; }
+input { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding: 0 10px; font: inherit; color: var(--color-text); background: var(--color-space); border: 1px solid var(--color-border); border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--color-primary-edge); outline-offset: 2px; }
+kbd { font: inherit; font-size: 13px; font-weight: 600; }
+.icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }
 
 .signin { max-width: 320px; margin: 0 auto; padding: 22vh 16px 0; }
 .signin h1 { margin-bottom: 24px; font-size: 32px; }
@@ -28,36 +31,118 @@ input { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding:
 .view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .view:active { cursor: grabbing; }
 .view.draws { cursor: crosshair; }
-.hud { position: fixed; inset: 0; padding: 16px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; justify-content: space-between; gap: 12px; pointer-events: none; }
-.hud a { pointer-events: auto; }
-.panel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; }
-.message { margin: 20vh auto 0; max-width: 420px; }
-/* The portrait is a hole: the canvas behind shows through. Its shadow is the ground of the panel around it. */
-.person { position: absolute; right: 16px; bottom: 56px; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; width: min(280px, 100vw - 32px); max-height: calc(100dvh - 124px); overflow: hidden; background: none; pointer-events: auto; }
-.person > * { flex: none; }
-.person h2, .person p { margin: 0; }
-.person dl { margin-top: 8px; }
-.portrait { min-height: 0; margin: 4px 0 12px; border-radius: 7px; box-shadow: 0 0 0 999px var(--color-surface); touch-action: none; cursor: grab; }
-.person > .portrait { flex: 0 1 300px; }
-.portrait:active { cursor: grabbing; }
-/* The panel never goes over the others: they would show through the portrait. */
-@media (max-width: 640px) { .person { bottom: 84px; max-height: calc(100dvh - 290px); } }
-@media (max-height: 560px) and (min-width: 480px) {
-  .person { display: grid; grid-template-columns: 150px 1fr; grid-template-rows: auto auto 1fr; column-gap: 16px; width: 430px; }
-  .portrait { grid-row: 1 / -1; min-height: 150px; margin: 4px 0; }
-}
-.hud > .panel > button { pointer-events: auto; }
-.voyage { display: inline-flex; flex-wrap: wrap; align-content: center; gap: 0 12px; padding: 2px 10px; text-align: left; pointer-events: auto; }
+/* All that is over the view: the band at the top, the bar at the bottom, and one panel between them (ADR 0041). */
+.hud { position: fixed; inset: 0; pointer-events: none; }
+.hud > *, .notices > * { pointer-events: auto; }
+.hud strong { font-weight: 600; }
+.panel, .bar { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 6px; box-shadow: 0 14px 40px var(--color-shadow); }
+.hud h2 { margin: 0; font-size: 20px; line-height: 1.35; }
+.hud .panel > header, .told > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.close { display: grid; place-items: center; flex: none; width: 36px; padding: 0; }
+.close .icon { width: 18px; height: 18px; }
 .planet-name { position: fixed; left: 0; top: 0; pointer-events: none; font-weight: 600; white-space: nowrap; text-shadow: 0 0 4px var(--color-space), 0 0 8px var(--color-space); }
 .planet-name.away { visibility: hidden; }
-/* What opens at the right: the course, the stock, the technologies, a printer, a capsule. */
-.sheet { position: absolute; right: 16px; bottom: 56px; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 8px; width: min(360px, 100vw - 32px); max-height: calc(100dvh - 124px); overflow: hidden auto; pointer-events: auto; }
+
+.band { position: absolute; inset: 0 0 auto; display: grid; grid-template-rows: 58px; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 20px; height: 58px; padding: 0 20px; background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+.band > * { min-width: 0; }
+.now, .have, .aboard, .states, .aboard > span, .states > span, .materials { display: flex; align-items: center; }
+.now { gap: 18px; }
+.clock { white-space: nowrap; color: var(--color-text-muted); }
+.clock strong { font-size: 20px; font-weight: 700; color: var(--color-text); }
+.states { gap: 2px 18px; min-width: 0; }
+.states > span { gap: 8px; }
+.have { justify-content: flex-end; gap: 18px; }
+.aboard { gap: 18px; }
+.materials + .aboard { height: 26px; padding-left: 18px; border-left: 1px solid var(--color-border); }
+.aboard > span { gap: 8px; }
+.to-menu { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; }
+.to-menu[aria-expanded='true'] { background: var(--color-primary); border-color: var(--color-primary-edge); color: var(--color-on-primary); }
+.voyage { display: flex; align-items: center; align-self: start; gap: 14px; height: 72px; padding: 0 26px; text-align: left; background: var(--color-voyage); border-top: 0; border-radius: 0 0 14px 14px; }
+.voyage[aria-expanded='true'] { border-color: var(--color-primary); }
+.voyage .ball { width: 42px; height: 42px; }
+.lines { display: grid; font-size: 14px; line-height: 1.35; white-space: nowrap; }
+.lines strong { font-size: 16px; }
+.when { color: var(--color-primary); }
+/* As much of the stock as there is room for. A name shows under the pointer, and with the focus. */
+.materials { flex: 1 1 0; justify-content: flex-end; min-width: 0; }
+.materials button { position: relative; display: flex; flex: none; align-items: center; gap: 7px; min-height: 40px; padding: 0 7px; background: none; border-color: transparent; }
+.materials button:hover { border-color: var(--color-primary); }
+.materials .swatch { width: 16px; height: 16px; }
+.name { display: none; position: absolute; z-index: 1; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); padding: 4px 10px; white-space: nowrap; background: var(--color-raised); border: 1px solid var(--color-border); border-radius: 4px; }
+.materials button:hover .name, .materials button:focus-visible .name { display: block; }
+.swatch { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--color-swatch-edge); } /* the coal is as dark as the panels */
+.ball { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0.3em 0.3em 0.5em var(--color-ball-lit), inset -0.35em -0.35em 0.7em var(--color-ball-shade); }
+
+/* Under the band, in the middle: what goes wrong, and what was just learned. */
+.notices { position: absolute; z-index: 1; left: 50%; top: 84px; transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; max-height: calc(100dvh - 204px); pointer-events: none; }
+.notices p.panel { margin: 0; padding: 10px 16px; max-width: 420px; }
+
+.bar { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; }
+.bar button { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; width: 104px; height: 74px; padding: 0; font-size: 14px; }
+.bar .icon { width: 30px; height: 30px; stroke-width: 1.7; }
+.bar kbd { position: absolute; right: 7px; top: 4px; }
+.bar button[aria-expanded='true'] { background: var(--color-primary); border-color: var(--color-primary-edge); color: var(--color-on-primary); }
+
+.camera, .tree-tools { position: absolute; right: 20px; bottom: 20px; display: flex; gap: 6px; }
+.camera button { display: grid; justify-items: center; align-content: center; gap: 4px; width: 48px; height: 58px; padding: 0; background: var(--color-surface); }
+.camera kbd { font-weight: 400; color: var(--color-text-muted); }
+.tree-tools button { height: 48px; padding: 0 18px; }
+.tree-tools button[aria-pressed='true'] { border-color: var(--color-primary); }
+
+/* The portrait is a hole: the canvas behind shows through. Its shadow is the ground of the panel around it. */
+.person { position: absolute; left: 20px; bottom: 116px; display: flex; gap: 14px; width: 400px; padding: 12px; overflow: hidden; background: none; }
+@media (min-width: 1800px) { .person { bottom: 20px; } } /* beside the bar */
+.portrait { flex: none; width: 128px; height: 168px; border-radius: 4px; box-shadow: 0 0 0 999px var(--color-surface); touch-action: none; cursor: grab; }
+.portrait:active { cursor: grabbing; }
+.told { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.told > header { align-items: start; min-height: 32px; }
+.told p { margin: 0; }
+.told > p:not(.quiet) { font-size: 14px; color: var(--color-text-muted); }
+.told > .quiet { margin-top: auto; }
+.told .close { width: 32px; min-height: 32px; }
+.told dl { grid-template-columns: 1fr; gap: 7px; margin: 8px 0; font-size: 14px; }
+.told dl > div { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; }
+.told dd { display: grid; grid-template-columns: 1fr 28px; align-items: center; gap: 8px; font-weight: 600; }
+.suit { display: inline-block; width: 12px; height: 12px; margin-left: 8px; border-radius: 3px; }
+/* A bar: how much of the whole. */
+.gauge { display: block; height: 8px; overflow: hidden; background: var(--color-gauge); border-radius: 4px; }
+.gauge > span { display: block; height: 100%; border-radius: 4px; }
+.hunger { background: var(--color-hunger); }
+.fatigue { background: var(--color-fatigue); }
+.morale { background: var(--color-morale); }
+.gauge > .studied { background: var(--color-primary); }
+
+/* What opens at the right, under the band. */
+.sheet { position: absolute; right: 20px; top: 84px; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 10px; width: 400px; max-height: calc(100dvh - 204px); padding: 16px 18px; overflow: hidden auto; }
+/* What opens over the bar, and needs more room. */
+.tray { position: absolute; left: 50%; bottom: 116px; transform: translateX(-50%); display: flex; flex-flow: column nowrap; align-items: stretch; gap: 10px; width: min(1360px, 100vw - 40px); max-height: calc(100dvh - 200px); padding: 16px 18px; overflow: hidden auto; }
+.tray > * { flex: none; }
+.tray h3 { margin: 0; font-size: 14px; }
+.tray p:empty { display: none; }
+.tray { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
+/* The menu: a key, then what it does. */
+.menu .version { margin-left: 6px; font-weight: 400; }
+.menu dl { grid-template-columns: 1fr; gap: 6px; }
+.menu dl > div { display: grid; grid-template-columns: 124px 1fr; gap: 12px; }
+.menu dd { text-align: left; }
+/* The stock: each bar is as long as there are cubes, and cut in where they are. */
+.holds-all { gap: 12px; padding-bottom: 8px; }
+.holds-all ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.holds-all li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--color-gauge); }
+.holds-all .matter { gap: 10px; font-size: 16px; font-weight: 600; }
+.holds-all .swatch { width: 20px; height: 20px; }
+.holds-all li p { font-size: 14px; }
+.total { margin-left: auto; font-size: 22px; font-weight: 700; }
+.parts { display: flex; gap: 2px; height: 8px; min-width: 24px; overflow: hidden; border-radius: 4px; }
+.parts > span { flex: 0 1 0; min-width: 4px; box-shadow: inset 0 0 0 1px var(--color-swatch-edge); }
+.parts .printers { opacity: 0.65; }
+.parts .capsules { opacity: 0.5; }
+.parts .robots { opacity: 0.4; }
 .sheet, .sheet ul { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .sheet > * { flex: none; }
-.sheet h2, .sheet h3, .sheet p { margin: 0; }
+.sheet h3, .sheet p { margin: 0; }
 .sheet h3 { font-size: 14px; }
 .sheet p:empty { display: none; }
-.sheet header { display: flex; align-items: center; justify-content: space-between; }
 .recipes { display: grid; gap: 4px; }
 .recipes button { padding: 4px 10px; text-align: left; line-height: 1.35; }
 .recipes button[aria-pressed='true'] { border-color: var(--color-primary); }
@@ -76,21 +161,26 @@ input { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding:
 .forgotten button { min-height: 28px; padding: 0 10px; font-size: 13px; }
 .forgotten p { flex-basis: 100%; }
 blockquote { margin: 0; font-style: italic; }
-/* Above the panels, for a while: under those at the top, and never over the buttons of the one at the right on a large screen. */
-.found { position: absolute; z-index: 1; left: 50%; top: 84px; transform: translateX(-50%); display: flex; flex-flow: column nowrap; align-items: stretch; gap: 8px; width: min(420px, 100vw - 32px); max-height: calc(100dvh - 140px); overflow: auto; pointer-events: auto; border-color: var(--color-primary); }
-.found > * { flex: none; }
-.found header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.found h2, .found p, .found ul { margin: 0; }
-/* The technologies: a column after another, from what builds on nothing, then what there is to read of the one picked. */
-.sheet.technologies { width: min(760px, 100vw - 32px); }
-.sheet.technologies.side { width: min(340px, 100vw - 32px); }
-.side .detail { padding-top: 8px; }
-/* The buttons of the tree of light: above the keys, away from what opens at the right. */
-.tree-tools { position: absolute; left: 16px; bottom: 56px; gap: 8px; pointer-events: auto; }
-.tree-tools button[aria-pressed='true'] { border-color: var(--color-primary); }
+.found { display: flex; flex-flow: column nowrap; gap: 8px; width: min(420px, 100vw - 32px); padding: 12px 16px; overflow: auto; border-color: var(--color-primary); }
+.notices .found { max-height: inherit; }
+.found h2 { font-size: 17px; }
+.found p, .found ul { margin: 0; }
+/* Around the tree of light: the goal at the left, and the one chosen at the right. */
+.goal { position: absolute; left: 20px; top: 84px; display: grid; gap: 14px; width: 340px; max-height: calc(100dvh - 204px); padding: 16px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
+.goal p, .goal ul { margin: 0; }
+.goal strong { font-size: 17px; }
+.goal .quiet { font-size: 14px; }
+.goal .help { font-size: 13px; }
+.goal .changes { padding: 0; list-style: none; }
+.goal .gauge { height: 6px; margin-top: 6px; }
+.goal button:not(.close) { min-height: 42px; }
+.sheet.side { width: 340px; }
+.side .detail { padding-top: 0; border-top: 0; }
+.side .detail h3 { font-size: 20px; }
 .technologies p, .technologies h3, .technologies h4 { margin: 0; }
 .technologies h3 { font-size: 14px; }
 .technologies h4 { margin-top: 6px; font-size: 13px; color: var(--color-text-muted); font-weight: 500; }
+/* The technologies: a column after another, from what builds on nothing, then what there is to read of the one picked. */
 .tree { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(158px, 1fr); gap: 16px; padding: 4px 4px 8px; margin: 0 -4px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .tree ul { display: grid; gap: 6px; align-content: start; margin: 0; padding: 0; list-style: none; }
 /* Each standing has its words, its mark and its edge: none is told by its colour alone. */
@@ -114,27 +204,8 @@ blockquote { margin: 0; font-style: italic; }
 .jump { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--color-border); }
 .known { display: grid; flex: 1; }
 .state { font-size: 13px; color: var(--color-primary); }
-.ball { flex: none; width: 20px; height: 20px; border-radius: 50%; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-button.primary:disabled { background: transparent; border-color: var(--color-border); color: var(--color-text-muted); }
-@media (max-width: 640px) {
-  .voyage { flex: 1 1 100%; } /* the buttons are under it, on one line */
-  .hud > .panel > button:not(.voyage) { padding: 0 10px; }
-  .sheet, .builder { bottom: 84px; max-height: calc(100dvh - 290px); }
-  .course > ul { flex: none; overflow: visible; }
-}
-/* On a phone on its side, the panels at the top stay on one line. */
-@media (max-height: 560px) and (min-width: 480px) {
-  .hud > .panel:not(.person, .sheet, .builder) { gap: 4px 8px; font-size: 13px; }
-  .hud > .panel > button { padding: 0 8px; }
-  .hud .version { display: none; } /* there is only room for what one needs to play */
-  .voyage { flex-direction: column; min-height: 0; line-height: 1.2; }
-  .person, .sheet, .builder { max-height: calc(100dvh - 134px); }
-  .course > ul { flex: none; overflow: visible; }
-}
-.builder { position: absolute; right: 16px; bottom: 56px; display: grid; gap: 10px; width: min(340px, 100vw - 32px); max-height: calc(100dvh - 124px); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; pointer-events: auto; }
-.builder header { display: flex; align-items: center; justify-content: space-between; }
-.builder h2, .builder h3, .builder p { margin: 0; }
+button.primary:disabled { background: var(--color-raised); border-color: var(--color-border); color: var(--color-text-muted); }
 .builder h3 { display: flex; align-items: baseline; justify-content: space-between; font-size: 14px; }
 .builder p:empty { display: none; }
 /* Its line is kept, or the tools would move under the pointer. */
@@ -146,16 +217,13 @@ button.primary:disabled { background: transparent; border-color: var(--color-bor
 .builder .actions button { flex: 1 1 auto; }
 /* It waits for an answer after each stroke, too short to be seen. */
 .builder button.primary { transition: background-color 0.25s, border-color 0.25s; }
-.swatch { flex: none; width: 14px; height: 14px; border-radius: 3px; }
-.suit { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; }
-.help { position: absolute; left: 16px; right: 16px; bottom: 16px; margin: 0; }
 
 .admin { max-width: 1200px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 24px; }
 .admin header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .admin header h1 { font-size: 24px; }
 .admin header p { margin: 0; flex: 1 1 280px; }
 .admin nav { display: flex; align-items: center; gap: 16px; }
-.admin section { padding: 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; }
+.admin section { padding: 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 6px; }
 .admin .technologies { contain: inline-size; } /* its columns scroll: they never make the page wider */
 .aside { display: grid; gap: 16px; align-content: start; }
 .aside form { display: flex; align-items: end; gap: 12px; margin-bottom: 12px; }
@@ -175,9 +243,46 @@ td:first-child { white-space: nowrap; }
 .stock tbody th { font-size: inherit; font-weight: inherit; color: inherit; }
 .stock tbody tr:last-child > * { border-bottom: 0; }
 .matter { display: flex; align-items: center; gap: 8px; }
-.matter .swatch { border: 1px solid var(--color-text-muted); } /* the coal is as dark as the panels */
 .crew { max-height: 420px; overflow: auto; }
 .check { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; color: var(--color-text-muted); }
 .check input { width: auto; min-height: 0; margin: 0; }
 .ordered td:nth-child(2) { color: var(--color-primary); }
 @media (min-width: 900px) { .admin { grid-template-columns: 380px 1fr; } .admin header { grid-column: 1 / -1; } }
+
+/* Between a phone and a desk, what is told of the Vigil and of the works is on two lines. */
+@media (max-width: 1700px) { .states { display: grid; font-size: 14px; } }
+@media (max-width: 1200px) {
+  .band { gap: 14px; padding: 0 16px; }
+  .now, .have { gap: 14px; }
+  .clock { display: grid; line-height: 1.2; }
+  .voyage { padding: 0 18px; }
+  .goal.yields { display: none; }
+}
+/* Small windows: the band, then a panel as wide as the window, then the bar. As in Game.tsx. */
+@media (max-width: 640px), (max-height: 560px) {
+  .hud { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .hud > * { position: static; grid-area: 2 / 1; transform: none; }
+  .band { grid-area: 1 / 1; height: auto; min-height: 48px; }
+  .voyage { height: auto; min-height: 48px; padding: 4px 14px; }
+  .voyage .ball { width: 30px; height: 30px; }
+  .now, .have, .states { font-size: 13px; }
+  .aboard { gap: 10px; }
+  .hud > .panel { align-self: end; width: auto; max-height: calc(100% - 12px); margin: 0 8px; }
+  .course > ul { flex: none; overflow: visible; }
+  .notices { position: relative; align-self: start; justify-self: center; max-height: 100%; margin-top: 8px; }
+  .bar { grid-area: 3 / 1; justify-self: center; margin: 8px; }
+  .bar button { width: auto; min-width: 74px; height: 50px; padding: 0 8px; gap: 1px; font-size: 13px; }
+  .bar .icon { width: 22px; height: 22px; }
+  .bar kbd { display: none; }
+  .camera { align-self: end; justify-self: end; margin: 0 8px; }
+  .camera button { width: 44px; height: 44px; }
+  .camera kbd, .opened .camera { display: none; }
+}
+@media (max-width: 640px) {
+  .band { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 6px 12px 0; }
+  .now { flex-wrap: wrap; gap: 0 10px; }
+  .clock { display: block; }
+  .voyage { grid-area: 2 / 1 / auto / -1; justify-content: center; margin: 0 -12px; border-width: 1px 0 0; border-radius: 0; }
+  .bar button { flex: 1 1 auto; min-width: 0; }
+  .bar { justify-self: stretch; }
+}

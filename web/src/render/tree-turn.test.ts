@@ -26,6 +26,19 @@ it('opens on the whole tree, whatever the shape of the window', () => {
     }
   }
 })
+it('opens between what is at the top and at the bottom, beside the panels', () => {
+  const over = { top: 72, right: 380, bottom: 108, left: 360 }
+  for (const [width, height] of [[1400, 850], [1366, 768], [1024, 640], [1920, 1080]] as const) for (const flat of [false, true]) {
+    const turning = new Turning(size, width, height, flat, null, over)
+    const points = new Float32Array(Array.from({ length: 16 }, (_, i) => [0, size.tall].flatMap((y) => (flat ? [0, y, 0] : [size.around * Math.sin((i * Math.PI) / 8), y, size.around * Math.cos((i * Math.PI) / 8)]))).flat())
+    const seen = new Float32Array(points.length)
+    seenAt(seen, { now: points }, turning.shown, turning.aside, width, height, turning.lift)
+    for (let i = 0; i < seen.length; i += 3) {
+      const [x, y] = [seen[i] as number, seen[i + 1] as number]
+      expect([x > over.left, x < width - over.right, y > over.top, y < height - over.bottom], `${width} by ${height}: ${x}, ${y}`).toEqual([true, true, true, true])
+    }
+  }
+})
 it('opens flat with names that one can read, and all of it when it fits', () => {
   const small = openFlat(size, 1400 / 850, 850, { x: 5, y: 0 })
   expect([small.x, small.y, small.tilt]).toEqual([0, size.tall / 2, 0])
@@ -140,11 +153,11 @@ it('tells where each is in the window as the camera shows it', () => {
   const camera = new PerspectiveCamera((FIELD * 180) / Math.PI, 1400 / 850, 0.1, 100)
   camera.position.set(pose.x, pose.y + Math.sin(pose.tilt) * pose.distance, Math.cos(pose.tilt) * pose.distance)
   camera.rotation.set(-pose.tilt, 0, 0)
-  camera.setViewOffset(1400, 850, 150, 0, 1400, 850)
+  camera.setViewOffset(1400, 850, 150, 20, 1400, 850)
   camera.updateMatrixWorld()
   for (const fold of [0, 0.4, 1]) {
     placed(places, pose.turn, fold)
-    seenAt(seen, places, pose, 300, 1400, 850)
+    seenAt(seen, places, pose, 300, 1400, 850, 40)
     for (const i of [0, 3]) {
       const point = new Vector3(...places.now.slice(i, i + 3) as unknown as [number, number, number]).project(camera)
       expect(seen[i]).toBeCloseTo(((point.x + 1) / 2) * 1400, 1)

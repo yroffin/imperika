@@ -3,6 +3,7 @@ import { LONGEST_DRAFT, MOST_MARKS, MOST_THINGS } from '../api/contract'
 import type { Drafted } from '../api/draft'
 import { PAINTS, PLACES, THINGS, type Tool, turns } from '../api/tools'
 import { t } from '../i18n'
+import { Close } from './Close'
 
 /** The tools to draw a target, and the order to build it (ADR 0029). The server says what the draft gives, and whether one could live there. */
 export function Builder({ drafted, tool, connected, onTool, onTurn, onUndo, onDrop, onOrder, onClose }: {
@@ -24,10 +25,10 @@ export function Builder({ drafted, tool, connected, onTool, onTurn, onUndo, onDr
   const unchanged = answer !== null && answer.unchanged
   const refusals = [missed, answer?.refusal ?? null].flatMap((refusal) => (refusal ? [t.builder.refused(refusal, answer?.areas ?? [])] : []))
   return (
-    <section ref={panel} className="panel builder" tabIndex={-1} aria-label={t.builder.title}>
+    <section ref={panel} className="panel sheet builder" data-over="" tabIndex={-1} aria-label={t.entries.builder}>
       <header>
-        <h2>{t.builder.title}</h2>
-        <button type="button" onClick={onClose}>{t.builder.close}</button>
+        <h2>{t.entries.builder}</h2>
+        <Close onClose={onClose} />
       </header>
       <div className="tools" role="group" aria-label={t.builder.tools}>
         {PLACES.map((place) => {
@@ -68,6 +69,7 @@ export function Builder({ drafted, tool, connected, onTool, onTurn, onUndo, onDr
         <button type="button" disabled={strokes.length === 0 || ordering} onClick={onDrop}>{t.builder.drop}</button>
       </div>
       <p role="alert">{failed && t.builder.failed}</p>
+      <p className="quiet">{t.builder.help}</p>
     </section>
   )
 }

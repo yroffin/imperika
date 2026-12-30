@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { NumberName, SeenCapsule, SeenCourse, SeenJump, SeenRefusal, SeenSpeed } from './api/contract'
 import { t } from './i18n'
+import { ENTRIES, VIEWS } from './screens/entries'
 
 it('tells the time aboard', () => {
   expect(t.time({ day: 3, hour: 7, minute: 5 })).toBe('Jour 3, 07:05')
@@ -18,9 +19,9 @@ it('signs the interventions', () => {
   expect(t.admin.cause({ why: 'time', by: '' })).toBe('c’était l’heure')
 })
 it('tells the keys as they are', () => {
-  expect(t.help(true)).toContain('Bouton droit : tourner, et passer dessous.')
-  expect(t.help(true)).toContain('Clic, vu du dessus : en savoir plus.')
-  expect([t.help(true), t.help(false)].map((help) => help.includes('B : aménager.'))).toEqual([true, false])
+  expect(t.menu.pointers).toContainEqual(['Bouton droit', 'tourner, et passer dessous'])
+  expect(t.menu.pointers).toContainEqual(['Clic, vu du dessus', 'en savoir plus'])
+  expect([...ENTRIES, ...VIEWS].map(({ key, name }) => `${key} ${name}`)).toEqual(['b Construire', 'c Cap', 's Stock', 'g Technologies', 'a Tourner à gauche', 'e Tourner à droite', 'r Vue de départ', 'v Voir la planète'])
   expect(t.builder.help).toContain('Espace et glisser : se déplacer. Échap ou B : fermer.')
 })
 it('tells who goes where', () => {
@@ -31,8 +32,9 @@ it('tells who goes where', () => {
   expect(t.admin.told({ kind: 'morale_back', choice: null, who: { name: 'Anouk', robot: 0 }, planet: null, system: null, speed: null, cells: null })).toBe('Anouk reprend le moral')
   expect(t.name({ name: 'Anouk', robot: 0 })).toBe('Anouk')
   expect((['stays', 'walks', 'eats', 'sleeps', 'works'] as const).map((doing) => t.crew.activity({ doing, thing: null }, null))).toEqual(['Reste sur place', 'Marche', 'Mange', 'Dort', 'Travaille'])
-  expect(t.crew.points(62)).toBe('62 / 100')
-  expect([t.crew.kind({ name: 'Anouk', robot: 0 }), t.crew.kind({ name: '', robot: 3 })]).toEqual(['Humain', 'Robot'])
+  expect(t.crew.points(62)).toBe('62')
+  const since = { day: 8, hour: 5, minute: 3 }
+  expect([t.crew.who({ name: 'Anouk', robot: 0 }, since), t.crew.who({ name: '', robot: 3 }, since)]).toEqual(['Humain, depuis le jour 8, 05:03', 'Robot, depuis le jour 8, 05:03'])
   expect(t.crew.place('corridor')).toBe('Couloir')
 })
 it('tells where the ark is, and where it goes', () => {
@@ -62,7 +64,6 @@ it('tells the course', () => {
   expect(t.admin.told({ ...event, kind: 'course_chosen' })).toBe('Cap choisi : HD 110067 e')
   expect(t.admin.told({ ...event, kind: 'course_dropped' })).toBe('Cap abandonné : HD 110067 e')
   expect(t.admin.cause({ why: 'player', by: 'a@example.com' })).toBe('décision de a@example.com')
-  expect(t.help(true)).toContain('V : voir la planète.')
 })
 it('tells the jump, and why it is not possible', () => {
   const jump = (can: SeenJump['can'], wait = 0, to: SeenJump['to'] = null): SeenJump => ({ can, wait, to, open: [] })
@@ -153,7 +154,17 @@ it('tells what a robot carries, and where to', () => {
   expect(t.crew.activity({ ...free, thing: 'printer' }, 'Charbon')).toBe('Transporte : charbon')
   expect(t.crew.activity({ ...free, doing: 'stays' }, 'Minerai de fer')).toBe('Transporte : minerai de fer') // no reserve for now: it waits with it
   const to = [{ thing: 'reserve' }, { thing: 'printer' }, { room: 'greenhouse' }, { site: { x: 1, z: 1 } }, {}] as const
-  expect(to.map((where) => t.crew.destination({ ...free, ...where }))).toEqual(['Réserve', 'Imprimante', 'Serre', 'Chantier', ''])
+  expect(to.map((where) => t.crew.tells({ ...free, place: 'corridor', ...where }, null))).toEqual([
+    'Transporte, dans le couloir, vers une réserve', 'Transporte, dans le couloir, vers une imprimante', 'Marche, dans le couloir, vers la serre', 'Marche, dans le couloir, vers un chantier', 'Marche, dans le couloir',
+  ])
+  expect(t.crew.tells({ ...free, doing: 'sleeps', room: 'dormitory', place: 'dormitory' }, null)).toBe('Dort, au dortoir') // no longer on its way
+  expect(t.crew.tells({ ...free, thing: 'reserve', place: 'engines' }, 'Acier')).toBe('Transporte : acier, aux moteurs, vers une réserve')
+})
+it('tells where the cubes are, and writes nothing of where there is none', () => {
+  const none = { stock: 0, printers: 0, capsules: 0, robots: 0 }
+  expect(t.stock.parts({ stock: 18, printers: 2, capsules: 1, robots: 1 })).toBe('18 en réserve, 2 aux imprimantes, 1 dans une capsule, 1 en route')
+  expect(t.stock.parts({ ...none, capsules: 1200 })).toBe('1 200 dans les capsules')
+  expect(t.stock.parts(none)).toBe('Rien à bord')
 })
 it('tells what a printer does, or why it waits', () => {
   const still = { trial: false, left: null, held: false } as const

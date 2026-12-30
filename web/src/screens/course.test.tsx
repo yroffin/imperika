@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 import type { KnownLore, KnownSystem, Seen, SeenCourse, SeenJump } from '../api/contract'
 import { lore, more } from '../api/lore.test.data'
 import { systems as sample, wider } from '../api/systems.test.data'
+import { buttonsOf } from './buttons.test.data'
 import { Course } from './Course'
 
 vi.mock('../api/client', () => ({ decide: () => { throw new Error('nothing may be sent') }, isRefused: () => false }))
@@ -21,7 +22,7 @@ const page = (system: Seen['system'], jump: Partial<SeenJump>, course: Partial<S
   return renderToStaticMarkup(<Course seen={seen} systems={all} speeds={[]} lore={known} onLook={() => {}} onClose={() => {}} onRefused={() => {}} />)
 }
 /** The buttons of the page, with whether each may be pressed. */
-const buttons = (html: string) => new Map([...html.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)].map(([, how = '', text = '']) => [text, !how.includes('disabled')]))
+const buttons = (html: string) => new Map(buttonsOf(html))
 
 it('offers the jump with what is known of the two systems, and does not confirm by itself', () => {
   const html = page('hd110067', {})

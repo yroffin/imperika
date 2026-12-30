@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { KnownLore, SeenPrinter, SeenStock, SeenStudy } from '../api/contract'
 import { busy, idle, lore, more as found } from '../api/lore.test.data'
+import { buttonsOf } from './buttons.test.data'
 import { Printer } from './Printer'
 import { StockTable } from './Stock'
 
@@ -45,7 +46,7 @@ it('lets nobody change the recipe of a printer that is to be taken away', () => 
   const html = page({ held: true, state: 'leaving', lacks: null })
   expect(html).toContain('Se vide avant d’être démontée')
   expect(offered(html).map(([, , may]) => may)).toEqual([false, false, false])
-  expect(html).toContain('>Fermer</button>')
+  expect(buttonsOf(html)[0]).toEqual(['Fermer', true])
 })
 
 it('may study instead, and shows what it is trying and the trials', () => {

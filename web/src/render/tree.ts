@@ -7,7 +7,7 @@ import { type Look, looksOf, spreads } from './tree-looks'
 import { type Label, TreeNames } from './tree-names'
 import { RING, TreeNodes } from './tree-nodes'
 import { APART, type Arrow, flattened, LEVEL, type Order, orderOf, ringed, type Ringed, towards, wayTo } from './tree-places'
-import { pixelsAt, type Places, placed, READABLE, seenAt, type Size, sizeOf, Turning } from './tree-turn'
+import { type Over, pixelsAt, type Places, placed, READABLE, seenAt, type Size, sizeOf, Turning } from './tree-turn'
 
 /** What the tree is to show. The same objects until something changes. */
 export interface TreeShown {
@@ -19,8 +19,8 @@ export interface TreeShown {
   readonly picked: number | null
   /** Whether it is unfolded on a plane. */
   readonly flat: boolean
-  /** Pixels that a panel takes at the right of the window. */
-  readonly aside: number
+  /** What is over the tree at each side of the window. The same object until it changes. */
+  readonly over: Over
 }
 
 /** Pixels the pointer may move and still be a click, and those around a node that still choose it. */
@@ -88,7 +88,7 @@ export class TreeScene {
     this.#nodes = new TreeNodes(count)
     this.#links = new TreeLinks(this.#order.links, this.#at, paint)
     const { clientWidth: width, clientHeight } = canvas
-    this.#turning = new Turning(this.#size, width, Math.max(clientHeight, 1), shown.flat, this.#around(study.goal))
+    this.#turning = new Turning(this.#size, width, Math.max(clientHeight, 1), shown.flat, this.#around(study.goal), shown.over)
     this.#light()
     this.scene.add(this.#links.mesh, this.#nodes.mesh, this.#names.mesh)
     this.#listen()
@@ -120,13 +120,13 @@ export class TreeScene {
 
     const { clientWidth: width, clientHeight } = this.#canvas
     const height = Math.max(clientHeight, 1)
-    this.#turning.window(width, height)
-    this.#turning.advance(seconds, shown.flat, shown.picked !== null, moves, shown.aside)
-    const { shown: pose, fold, aside } = this.#turning
+    this.#turning.window(width, height, shown.over)
+    this.#turning.advance(seconds, shown.flat, shown.picked !== null, moves, shown.over.right - shown.over.left)
+    const { shown: pose, fold, aside, lift } = this.#turning
     placed(this.#places, pose.turn, fold)
-    seenAt(this.#seen, this.#places, pose, aside, width, height)
+    seenAt(this.#seen, this.#places, pose, aside, width, height, lift)
     this.#camera.aspect = width / height
-    this.#camera.setViewOffset(width, height, aside / 2, 0, width, height) // it gives the lens its new shape too
+    this.#camera.setViewOffset(width, height, aside / 2, lift / 2, width, height) // it gives the lens its new shape too
     this.#camera.position.set(pose.x, pose.y + Math.sin(pose.tilt) * pose.distance, Math.cos(pose.tilt) * pose.distance)
     this.#camera.rotation.set(-pose.tilt, 0, 0)
     const { around } = this.#size
@@ -244,7 +244,7 @@ export class TreeScene {
       event.preventDefault()
       const { left, top, width, height } = canvas.getBoundingClientRect()
       const half = height / 2
-      this.#turning.zoom(Math.exp(Math.sign(event.deltaY) * 0.1), (event.clientX - left - (width - this.#turning.aside) / 2) / half, 1 - (event.clientY - top) / half)
+      this.#turning.zoom(Math.exp(Math.sign(event.deltaY) * 0.1), (event.clientX - left - (width - this.#turning.aside) / 2) / half, 1 - (event.clientY - top + this.#turning.lift / 2) / half)
     }, { passive: false, signal })
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
     canvas.addEventListener('pointerdown', (event) => {

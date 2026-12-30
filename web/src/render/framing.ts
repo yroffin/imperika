@@ -18,6 +18,20 @@ export interface Pointer {
   readonly up: number
 }
 
+/** A part of the window, in pixels from its top left: what is over the view, or what is left free of it. */
+export interface Rect {
+  readonly left: number
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+}
+
+/** The size of the window, in pixels. */
+export interface Size {
+  readonly width: number
+  readonly height: number
+}
+
 /** Angle seen from top to bottom, in radians: narrow, so that the edges are not stretched. */
 export const FIELD = (35 * Math.PI) / 180
 export const CLOSEST = 3
@@ -37,6 +51,10 @@ export const HALF = Math.tan(FIELD / 2)
 const TOP = 1
 /** Share of the screen the deck takes when the game opens. */
 const FILLED = 0.9
+/** Share of the room left that the deck takes from above, to be drawn on. */
+const FILLED_ABOVE = 0.93
+/** The least width, and twice the least height, where the deck is worth drawing on: a cell then has 2 pixels or so. */
+const LEAST = 240
 
 /** Where the game opens from: the bow at the lower right, and the planet beside the ark in sight at the upper right (ADR 0039). */
 const OPENING = (24 * Math.PI) / 180
@@ -56,14 +74,23 @@ export function frameDeck(width: number, depth: number, aspect: number): Framing
   return { ...view, distance: Math.min(distance, FARTHEST) }
 }
 
-/** From straight above, the bow to the right: the whole deck in the middle of what the tools leave of the window, at their left.
- * When they take more than half of it, in the whole window. The turn is the shortest from the azimuth shown. */
-export function frameAbove(width: number, depth: number, window: { readonly width: number; readonly height: number }, toolsLeft: number, shown: number): Framing {
-  const room = toolsLeft < window.width / 2 ? window.width : toolsLeft
+/** What is left of the window between what is over its top and what is over its bottom. */
+export function roomIn({ width, height }: Size, over: readonly Rect[]): Rect {
+  let [top, bottom] = [0, height]
+  for (const one of over)
+    if (one.top + one.bottom < height) top = Math.max(top, one.bottom)
+    else bottom = Math.min(bottom, one.top)
+  return { left: 0, top, right: width, bottom }
+}
+
+/** From straight above, the bow to the right: the whole deck in the middle of the room left. When there is hardly any, in the whole window. The turn is the shortest from the azimuth shown. */
+export function frameAbove(width: number, depth: number, window: Size, room: Rect, shown: number): Framing {
+  const { left, top, right, bottom } = Math.min(room.right - room.left, 2 * (room.bottom - room.top)) < LEAST ? { left: 0, top: 0, right: window.width, bottom: window.height } : room
   const pixels = window.height / 2 / HALF // for a tangent of 1
-  const distance = Math.min(FARTHEST, TOP + pixels * Math.max(width / (room * FILLED), depth / (window.height * FILLED)))
-  const aside = ((room - window.width) / 2 / pixels) * (distance - TOP)
-  return { x: width / 2 - aside, z: depth / 2, distance, azimuth: Math.round(shown / (2 * Math.PI)) * 2 * Math.PI, tilt: HIGHEST }
+  const distance = Math.min(FARTHEST, TOP + pixels * Math.max(width / ((right - left) * FILLED_ABOVE), depth / ((bottom - top) * FILLED_ABOVE)))
+  const tiles = (distance - TOP) / pixels // of a pixel
+  const [aside, under] = [((left + right - window.width) / 2) * tiles, ((top + bottom - window.height) / 2) * tiles]
+  return { x: width / 2 - aside, z: depth / 2 - under, distance, azimuth: Math.round(shown / (2 * Math.PI)) * 2 * Math.PI, tilt: HIGHEST }
 }
 
 /** Comes closer or goes farther. Going farther starts from the distance shown, when the ship keeps the camera away. */
