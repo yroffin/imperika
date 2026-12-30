@@ -1,30 +1,115 @@
 /* The look of the game: its font and all its colours (ADR 0008). The 3D view reads them too.
-   This is the only file to edit. */
+   This is the only file to edit, but for the cubes, the planets and the stars they go around: their colours come from the files of the
+   technologies (ADR 0036) and of the systems (ADR 0038). */
 @import '@fontsource-variable/geist';
 
 :root {
   --font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
 
   /* The interface */
-  --color-surface: #141925;
-  --color-border: #333c50;
+  --color-surface: rgb(12 17 27 / 93%); /* the panels and the band, over the view */
+  --color-raised: #1c2434; /* the buttons and the cards */
+  --color-voyage: #182031; /* the button of the voyage */
+  --color-border: #3a4660;
   --color-text: #f3f5f9;
-  --color-text-muted: #a5afc2;
+  --color-text-muted: #a9b4c8;
   --color-primary: #f2b84b;
+  --color-primary-edge: #ffd98a; /* around what is in gold, and around what has the focus */
   --color-on-primary: #1b1405;
+  --color-shadow: rgb(0 0 0 / 50%); /* under the panels */
+  /* The bars: their empty part, and what each tells */
+  --color-gauge: #2c364a;
+  --color-hunger: #e58a4a;
+  --color-fatigue: #8fb8ff;
+  --color-morale: #7fe3d4;
+  /* A material as dark as the panels still shows, by its edge. A planet has a side in the light, and one in the shade. */
+  --color-swatch-edge: rgb(255 255 255 / 45%);
+  --color-ball-lit: rgb(255 255 255 / 40%);
+  --color-ball-shade: rgb(0 0 0 / 45%);
 
   /* Space and the ship */
   --color-space: #070a11;
-  --color-star: #c9d6f2;
+  --color-star: #c9d6f2; /* the dust that goes by */
+  --color-star-blue: #8fb8ff; /* the stars, from the hottest to the coolest */
+  --color-star-white: #fbf8f2;
+  --color-star-orange: #ff9a52;
   --color-vigil: #7fe3d4;
   --color-sunlight: #fff1dc;
   --color-ambient: #8fa6d8;
+  --color-hull: #cfcdc8;
+  --color-hull-dark: #2c3445;
+  --color-hull-light: #ffd98a; /* the portholes */
   --color-wall: #8e99ae;
   --color-grid: #0b0f18; /* between two cubes of the floor */
   --color-door: #f2b84b;
+  /* The marks on the floors, and their thin edge */
+  --color-paint-white: #f4f6fa;
+  --color-paint-yellow: #ffd02e;
+  --color-paint-edge: #1a2030;
   --color-corridor: #59647a;
   --color-dormitory: #5d6fb5;
   --color-greenhouse: #4f9a63;
   --color-infirmary: #cfd8e3;
   --color-engines: #b5603f;
+  --color-common: #3f9fb3;
+  --color-brig: #8a4a6b;
+  /* The things: the block under them, the printer with its light when it works, and the reserve with the light inside */
+  --color-thing: #4a5266;
+  --color-printer: #d8d4ca;
+  --color-printer-dark: #262c3a;
+  --color-printer-trim: #e07a3a;
+  --color-printer-light: #7dffa8;
+  --color-reserve: #1d2230;
+  --color-reserve-light: #2f7f96;
+  /* The capsule and its cradle, with the lights that only show without it */
+  --color-capsule: #ece7da;
+  --color-capsule-dark: #222836;
+  --color-capsule-trim: #ffd02e;
+  --color-capsule-light: #8fe6ff;
+  /* The builder: what is ordered and not there yet, what is only drawn, the cells under the pointer, and why a plan is refused */
+  --color-ordered: #ffd23f;
+  --color-drafted: #ff5cf0;
+  --color-aimed: #ffffff;
+  --color-refused: #ff3b30;
+  /* The tree of the technologies: the light of each state, of the links, and of the way to the goal */
+  --color-tree-known: #7fe3d4;
+  --color-tree-studied: #f2b84b;
+  --color-tree-reach: #e6ecfa;
+  --color-tree-later: #8296c4;
+  --color-tree-link: #4c65a8;
+  --color-tree-way: #ffc861;
+  /* The humans: their skins and hairs, and what they all wear */
+  --color-skin-1: #f0c3a0;
+  --color-skin-2: #a86b45;
+  --color-skin-3: #e0a57c;
+  --color-skin-4: #6f4530;
+  --color-skin-5: #c98d62;
+  --color-hair-1: #2a1d1a;
+  --color-hair-2: #7a4526;
+  --color-hair-3: #d9a856;
+  --color-hair-4: #8f8373;
+  --color-boots: #2b303c;
+  --color-uniform: #e4e0d6; /* the cloth of the suits */
+  --color-charcoal: #3b4048; /* the knees, sides and forearms of a suit */
+  --color-robot-shell: #e4d6b9;
+  --color-robot: #1fb4d2;
+  --color-robot-trim: #e8701f;
+  --color-robot-metal: #7d8796;
+  --color-robot-dark: #1d2836;
+  --color-robot-eye: #fff6c9;
+  --color-portrait: #28324a; /* behind the one looked at */
+  --color-chosen: #ffffff;
+  /* The suits, one for each human */
+  --color-suit-1: #f0524f;
+  --color-suit-2: #ff9a3c;
+  --color-suit-3: #ffd84a;
+  --color-suit-4: #b4e04a;
+  --color-suit-5: #3fbf6b;
+  --color-suit-6: #1f6f5c;
+  --color-suit-7: #4a7dff;
+  --color-suit-8: #8a5cf0;
+  --color-suit-9: #e056c8;
+  --color-suit-10: #ffb3d1;
+  --color-suit-11: #23c4c9;
+  --color-suit-12: #7b4b33;
 }

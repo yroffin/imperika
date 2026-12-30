@@ -42,3 +42,24 @@ func TestDemo(t *testing.T) {
 		t.Errorf("got %+v, %v", s, err)
 	}
 }
+
+// Unset, the files are those of the binary, and nothing is wrong.
+func TestTheFilesOfTheGame(t *testing.T) {
+	const file = "/etc/imperika/other.yaml"
+	for variable, read := range map[string]func(Settings) string{
+		"TECHNOLOGIES_FILE": func(s Settings) string { return s.TechnologiesFile },
+		"SYSTEMS_FILE":      func(s Settings) string { return s.SystemsFile },
+	} {
+		for _, c := range []struct{ value, want string }{{"", ""}, {"CHANGE_ME", ""}, {file, file}} {
+			for _, demo := range []string{"", "1"} {
+				env := map[string]string{variable: c.value, "DEMO": demo}
+				if demo == "1" {
+					env["OIDC_CLIENT_ID"] = ""
+				}
+				if s, err := load(env); err != nil || read(s) != c.want || s.TechnologiesFile+s.SystemsFile != c.want {
+					t.Errorf("%s: %q, demo %q: got %q, %v", variable, c.value, demo, read(s), err)
+				}
+			}
+		}
+	}
+}

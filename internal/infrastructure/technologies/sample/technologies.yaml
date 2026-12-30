@@ -1,0 +1,148 @@
+# Ce que l'arche peut fabriquer et apprendre (fiche 0026).
+# À copier dans config/technologies.yaml. Lu au démarrage du serveur : une erreur l'arrête, en disant où.
+# Un id ne change jamais une fois joué, car les mondes sauvés s'en servent. Tout le reste peut changer.
+version: 1
+
+# Un cube de 50 cm de chaque matière. start : les cubes d'un monde neuf. raw : se collecte, ne se fabrique pas.
+materials:
+  - { id: iron_ore,   name: Minerai de fer,      color: "#a63a2c", raw: true, start: 32 }
+  - { id: coal,       name: Charbon,             color: "#30333d", raw: true, start: 32 }
+  - { id: steel,      name: Acier,               color: "#bccad8" }
+  - { id: copper_ore, name: Minerai de cuivre,   color: "#c8743a", raw: true }
+  - { id: ice,        name: Glace,               color: "#bfe9f5", raw: true }
+  - { id: lithium,    name: Lithium,             color: "#d9b8e8", raw: true }
+  - { id: plastic,    name: Plastique,           color: "#f0e27a" }
+  - { id: battery,    name: Batterie au lithium, color: "#5fc46b" }
+  - { id: motor,      name: Moteur électrique,   color: "#e07a3a" }
+  - { id: drill,      name: Perceuse sans fil,   color: "#d94f70" }
+
+# Les recettes des imprimantes : un cube de chaque entrée (4 au plus) donne un cube.
+# minutes : durée à bord. Une minute à bord dure une seconde réelle.
+recipes:
+  - id: steel
+    name: Acier
+    description: Le minerai de fer fondu avec du charbon.
+    role: La base de tout ce qui est solide à bord.
+    takes: [iron_ore, coal]
+    gives: steel
+    minutes: 30
+  - id: plastic
+    name: Plastique
+    description: Du charbon et de la glace, recomposés en une matière légère.
+    role: Les coques et les isolants des machines.
+    takes: [coal, ice]
+    gives: plastic
+    minutes: 30
+  - id: motor
+    name: Moteur électrique
+    description: Des bobines de cuivre dans une carcasse d'acier.
+    role: Fait tourner tout ce qui bouge.
+    takes: [steel, copper_ore]
+    gives: motor
+    minutes: 45
+  - id: battery
+    name: Batterie au lithium
+    description: Du lithium et du cuivre, en couches serrées.
+    role: Donne de l'énergie loin des moteurs de l'arche.
+    takes: [lithium, copper_ore]
+    gives: battery
+    minutes: 45
+  - id: drill
+    name: Perceuse sans fil
+    description: Un moteur et une batterie dans une coque de plastique.
+    role: L'outil des grands chantiers.
+    takes: [plastic, battery, motor]
+    gives: drill
+    minutes: 60
+
+# Les technologies. from : start (connue au départ), found (logiciel d'un monde oublié) ou study (étudiée à bord).
+# recipe : la recette qu'elle débloque. Une recette est donnée par une seule technologie.
+# study : un essai prend un cube de chaque matière (4 au plus) et dure toujours 30 minutes à bord.
+# changes : les nombres qu'elle change, parmi ceux que le jeu connaît :
+#   wall_make_minutes, wall_away_minutes   construire ou retirer une cellule de mur, de porte ou d'objet (30 et 15)
+#   capsule_cubes, capsule_way_minutes     cubes par trajet, durée de l'aller, et autant au retour (16 et 60, 60 au plus)
+#   recipe_speed_percent                   vitesse des recettes (100)
+#   jump_rest_hours                        repos des moteurs après un saut (12)
+# Si plusieurs technologies connues changent le même nombre, la dernière de cette liste l'emporte.
+technologies:
+  - id: steel
+    name: Acier
+    description: Ce que l'arche n'a jamais oublié.
+    from: start
+    recipe: steel
+  - id: plastic
+    name: Plastique
+    description: Le logiciel d'une colonie qui manquait de tout, sauf de fer.
+    from: found
+    world: { system: hd110067, planet: d }
+    words: Nous étions trois cents. Le fer ne manquait pas, le reste si. Prenez ce qui tourne encore.
+    recipe: plastic
+  - id: battery
+    name: Batterie au lithium
+    description: Le logiciel de machines restées allumées.
+    from: found
+    world: { system: hd136352, planet: c }
+    words: Les derniers sont partis ce matin. Nous laissons les machines allumées, au cas où quelqu’un reviendrait.
+    recipe: battery
+  - id: motor
+    name: Moteur électrique
+    description: Le logiciel de moteurs qui ont tenu plus longtemps que leurs auteurs.
+    from: found
+    world: { system: hd110067, planet: g }
+    words: Les moteurs ont tenu plus longtemps que nous. Si vous rentrez, dites que nous avions essayé.
+    recipe: motor
+  - id: drill
+    name: Perceuse sans fil
+    description: Le logiciel d'un outil qui réunit trois savoirs.
+    from: found
+    world: { system: hd136352, planet: d }
+    words: On nous a dit que la Terre n’existait pas. Nous avons gardé la carte quand même.
+    recipe: drill
+  - id: tools
+    name: Outillage
+    description: De vrais outils pour les travaux du pont.
+    from: study
+    study: { takes: [steel, coal], trials: 16 }
+    changes: { wall_make_minutes: 20, wall_away_minutes: 10 }
+  - id: hold
+    name: Grande soute
+    description: Une soute mieux rangée pour les capsules.
+    from: study
+    study: { takes: [steel, copper_ore], trials: 16 }
+    changes: { capsule_cubes: 24 }
+  - id: fast_printing
+    name: Impression rapide
+    description: Des têtes plus légères et plus vives.
+    from: study
+    study: { takes: [plastic, motor], trials: 24 }
+    changes: { recipe_speed_percent: 150 }
+  - id: electric_capsules
+    name: Capsules électriques
+    description: Des capsules qui font la route deux fois plus vite.
+    from: study
+    study: { takes: [battery, steel], trials: 24 }
+    changes: { capsule_way_minutes: 30 }
+  - id: quick_recharge
+    name: Recharge rapide
+    description: Les moteurs de l'arche se remettent plus vite d'un saut.
+    from: study
+    study: { takes: [battery, motor], trials: 24 }
+    changes: { jump_rest_hours: 6 }
+  - id: power_works
+    name: Chantier motorisé
+    description: Tout l'équipage perce, visse et démonte sans effort.
+    from: study
+    study: { takes: [drill, steel], trials: 16 }
+    changes: { wall_make_minutes: 10, wall_away_minutes: 5 }
+
+# Le graphe : un graphe orienté sans boucle (DAG). Chaque ligne dit sur quoi une technologie s'appuie.
+# Celles qui n'y sont pas n'ont besoin de rien. L'ordre des lignes ne compte pas.
+graph:
+  - { to: motor,             needs: [steel] }
+  - { to: drill,             needs: [plastic, battery, motor] }
+  - { to: tools,             needs: [steel] }
+  - { to: hold,              needs: [tools] }
+  - { to: fast_printing,     needs: [plastic, motor] }
+  - { to: electric_capsules, needs: [hold, battery] }
+  - { to: quick_recharge,    needs: [battery, motor] }
+  - { to: power_works,       needs: [tools, drill] }

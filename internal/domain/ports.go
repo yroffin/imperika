@@ -21,6 +21,6 @@ type Store interface {
 	// matches the world.
 	Save(ctx context.Context, saved Saved, events []Event) error
 	// Events gives the latest events numbered under before, the last one first. Without choices, those of a room
-	// are left out.
+	// or of a work are left out, see EventKind.Choice.
 	Events(ctx context.Context, before int64, limit int, choices bool) ([]Event, error)
 }

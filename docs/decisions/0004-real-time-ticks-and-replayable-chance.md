@@ -1,6 +1,6 @@
 # ADR 0004: One tick per real second, and replayable chance
 
-Status: proposed (2026-12-27)
+Status: accepted (2026-12-27)
 
 ## Context
 The world lives day and night. Too fast, a night of sleep would be months aboard; too slow, nothing would

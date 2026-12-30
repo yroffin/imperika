@@ -1,0 +1,18 @@
+{
+  "hd110067": {
+    "parsecs": 32.1585,
+    "ascension": 189.8396,
+    "declination": 20.0277888889,
+    "turned": 300,
+    "hip": null,
+    "sun": false
+  },
+  "hd136352": {
+    "parsecs": 14.682,
+    "ascension": 230.440125,
+    "declination": -48.3188166667,
+    "turned": 320,
+    "hip": 75181,
+    "sun": true
+  }
+}

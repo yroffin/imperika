@@ -4,6 +4,7 @@ package contract
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/yroffin/imperika/internal/application"
@@ -12,14 +13,35 @@ import (
 )
 
 // sent lists what crosses the network. The types they hold follow by themselves.
-var sent = []any{application.Me{}, application.Welcome{}, application.News{}, application.Forecast{}, httpapi.OrderRequest{}, httpapi.ForecastRequest{}}
+var sent = []any{application.Me{}, application.Welcome{}, application.News{}, application.Forecast{}, httpapi.OrderRequest{}, httpapi.DecisionRequest{}, httpapi.DraftRequest{}, application.Draft{}, httpapi.ForecastRequest{}}
 
 // values gives the possible values of the types made of a few words.
 var values = map[reflect.Type][]string{
-	reflect.TypeFor[domain.Tile]():      words(domain.Tiles),
-	reflect.TypeFor[domain.EventKind](): words(domain.EventKinds),
-	reflect.TypeFor[domain.Cause]():     words(domain.Causes),
-	reflect.TypeFor[domain.OrderKind](): words(domain.OrderKinds),
+	reflect.TypeFor[domain.Place]():      words(domain.Places),
+	reflect.TypeFor[domain.Paint]():      words(domain.Paints),
+	reflect.TypeFor[domain.ThingKind]():  words(domain.ThingKinds),
+	reflect.TypeFor[domain.Way]():        words(domain.Ways),
+	reflect.TypeFor[domain.EventKind]():  words(domain.EventKinds),
+	reflect.TypeFor[domain.Cause]():      words(domain.Causes),
+	reflect.TypeFor[domain.Activity]():   words(domain.Activities),
+	reflect.TypeFor[domain.Speed]():      words(domain.Speeds),
+	reflect.TypeFor[domain.Throttle]():   words(domain.Throttles),
+	reflect.TypeFor[domain.Leaving]():    words(domain.Leavings),
+	reflect.TypeFor[domain.Jumping]():    words(domain.Jumpings),
+	reflect.TypeFor[domain.Refused]():    words(domain.Reasons),
+	reflect.TypeFor[domain.NumberName](): words(numbers()),
+	reflect.TypeFor[domain.Standing]():   words(domain.Standings),
+	reflect.TypeFor[domain.Printing]():   words(domain.Printings),
+	reflect.TypeFor[domain.Gathering]():  words(domain.Gatherings),
+	reflect.TypeFor[domain.Searching]():  words(domain.Searchings),
+	reflect.TypeFor[domain.OrderKind]():  words(slices.Concat(domain.AdminOrders, domain.PlayerOrders)),
+}
+
+func numbers() (names []domain.NumberName) {
+	for _, n := range domain.ChangedNumbers {
+		names = append(names, n.Name)
+	}
+	return names
 }
 
 func words[T ~string](all []T) []string {
@@ -38,8 +60,20 @@ func TypeScript() (string, error) {
 			return "", err
 		}
 	}
+	signs := ""
+	for i, place := range domain.Places {
+		signs += fmt.Sprintf("  '%c': '%s',\n", domain.Signs[i], place)
+	}
 	return "// Generated from the Go types by `make contract`. Do not edit.\n\n" +
-		fmt.Sprintf("export const CELLS_PER_TILE = %d\n", domain.CellsPerTile) + strings.Join(w.out, ""), nil
+		fmt.Sprintf("export const CELLS_PER_TILE = %d\n", domain.CellsPerTile) +
+		fmt.Sprintf("\n/** The most strokes in a draft, and what they may paint: the last one clears. */\nexport const LONGEST_DRAFT = %d\nexport const ZONES = [%s] as const\n", domain.LongestDraft, strings.Join(words(domain.Zones), ", ")) +
+		fmt.Sprintf("\n/** The most marks on a deck, and their sizes in cells. */\nexport const MOST_MARKS = %d\nexport const ARROW_LONG = %d\nexport const ARROW_WIDE = %d\nexport const LANDING_WIDE = %d\nexport const SHORTEST_MARK = %d\n", domain.MostMarks, domain.ArrowLong, domain.ArrowWide, domain.LandingWide, domain.ShortestMark) +
+		fmt.Sprintf("\n/** The most things on a deck, and the cells each takes both ways. */\nexport const MOST_THINGS = %d\nexport const THING_WIDE = %d\n", domain.MostThings, domain.ThingWide) +
+		fmt.Sprintf("\n/** The most cubes at each input of a printer, and at its output. */\nexport const MOST_CUBES = %d\n", domain.MostCubes) +
+		fmt.Sprintf("\n/** The most planets of a system. */\nexport const MOST_PLANETS = %d\n", domain.MostPlanets) +
+		fmt.Sprintf("\n/** The cells of the landing pad of a capsule on each side of it. */\nexport const PAD_AROUND = %d\n", domain.PadAround) +
+		"\n/** What each sign of the rows of a deck means. */\nexport const SIGNS: Readonly<Record<string, Place>> = {\n" + signs + "}\n" +
+		strings.Join(w.out, ""), nil
 }
 
 type writer struct {
@@ -61,6 +95,9 @@ func (w *writer) name(t reflect.Type) (string, error) {
 		return inner + " | null", err
 	case t.Kind() == reflect.Slice:
 		inner, err := w.name(t.Elem())
+		if strings.Contains(inner, " ") {
+			inner = "(" + inner + ")"
+		}
 		return "readonly " + inner + "[]", err
 	case t.Kind() == reflect.Struct:
 		return t.Name(), w.write(t)

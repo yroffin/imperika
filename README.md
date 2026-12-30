@@ -1,11 +1,11 @@
 # Imperika
 
-Une flotte en exil depuis des générations retourne vers son origine, la Terre. Jeu en 3D isométrique dans le
+Une flotte en exil depuis des générations retourne vers son origine, la Terre. Jeu en 3D dans le
 navigateur, dont le monde vit sur un serveur, même quand personne ne regarde.
 
 **État** : un monde qui avance seul et survit aux redémarrages, douze humains et vingt-quatre robots qui vont de pièce en
 pièce, la Veille qui protège l'arche en l'absence des joueurs, et une page d'observation avec l'équipage, le journal, les
-interventions et un bac à sable. Le jeu en 3D ne montre pas encore l'équipage.
+interventions et un bac à sable. Le jeu en 3D montre chacun sur le pont ; un clic dit qui c'est.
 
 ## Essayer en cinq minutes
 
@@ -30,6 +30,8 @@ pre-commit install
 ```
 
 Sans `.env`, `make dev` tourne en mode démo. Son monde est dans `dev_data/` : supprimer ce dossier pour repartir de zéro.
+Il crée aussi, à chaque démarrage, un compte pour l'interface de PocketBase, http://localhost:8090/_/ : son adresse et son mot de
+passe sont ceux de `DEV_SUPERUSER`, dans le `Makefile`.
 
 ## Installer
 
@@ -41,6 +43,13 @@ Sans `.env`, `make dev` tourne en mode démo. Son monde est dans `dev_data/` : s
    `docker compose exec imperika imperika --dir /data superuser upsert vous@example.com <mot-de-passe>`
 
 - **À sauvegarder** : le volume `imperika-data`.
+- **Les technologies** : tout ce que l'arche sait fabriquer et apprendre est dans `config/technologies.yaml`, inclus dans le binaire. Pour en changer
+  sans reconstruire, en monter un autre, par exemple depuis une ConfigMap, et le nommer dans `TECHNOLOGIES_FILE`. Il est lu au démarrage : une erreur
+  arrête le serveur, en disant à quelle ligne. Un id déjà joué ne change jamais.
+- **Les systèmes** : les étoiles où l'arche peut aller, leurs planètes, ce qu'on y collecte et leur aspect sont dans `config/systems.yaml`, de la même façon,
+  avec `SYSTEMS_FILE`. Un nouveau système, ou un autre lieu dans le ciel, demande aussi son fichier d'étoiles : `node assets/sky/make.mjs`, puis reconstruire
+  ([assets/sky](assets/sky/README.md)).
+- `version`, dans ces deux fichiers, est leur forme et non leur contenu : on n'y touche pas en changeant une valeur.
 - **Une seule instance par monde.** Dans Kubernetes : un replica, stratégie `Recreate`, un volume sur `/data`.
 - Si le jeu est public, réserver `/_/` au réseau interne dans le reverse proxy.
 
@@ -49,10 +58,13 @@ Sans `.env`, `make dev` tourne en mode démo. Son monde est dans `dev_data/` : s
 ```
 AGENTS.md            <- règles des agents de code (source unique), CLAUDE.md l'importe
 main.go              <- assemblage
+config/
+  technologies.yaml  <- ce que l'arche sait fabriquer et apprendre : matières, recettes, technologies
+  systems.yaml       <- où elle peut aller : étoiles, planètes, ce qu'on y collecte, leur aspect
 internal/
   domain/            <- le monde et ses règles (sans E/S, sans horloge, sans hasard extérieur)
   application/       <- le monde vivant, le bac à sable, ce que reçoivent les pages
-  infrastructure/    <- cœur, routes, PocketBase, contrat TypeScript, réglages, verrou
+  infrastructure/    <- cœur, routes, PocketBase, contrat TypeScript, fichiers de config/, réglages, verrou
   architecture/      <- test qui fait respecter les couches
 migrations/          <- schéma des collections
 web/src/

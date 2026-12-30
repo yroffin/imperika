@@ -12,7 +12,17 @@ import (
 	"github.com/yroffin/imperika/internal/application"
 	"github.com/yroffin/imperika/internal/infrastructure/httpapi"
 	"github.com/yroffin/imperika/internal/infrastructure/settings"
+	"github.com/yroffin/imperika/internal/infrastructure/systems"
+	"github.com/yroffin/imperika/internal/infrastructure/technologies/sample"
 )
+
+var atlas = func() *application.Atlas {
+	file, err := systems.Read(sample.Systems)
+	if err != nil {
+		panic(err)
+	}
+	return file.Atlas
+}()
 
 // The real routes behind the real sessions, beside the pages: no route may clash with another.
 func TestWhoEnters(t *testing.T) {
@@ -46,7 +56,7 @@ func TestWhoEnters(t *testing.T) {
 				return app
 			},
 			BeforeTestFunc: func(tb testing.TB, app *tests.TestApp, e *core.ServeEvent) {
-				world, err := application.Wake(tb.Context(), Store{App: app}, 1, time.Now())
+				world, err := application.Wake(tb.Context(), Store{App: app, Lore: sample.Lore}, sample.Lore, atlas, 1, time.Now())
 				if err != nil {
 					tb.Fatal(err)
 				}

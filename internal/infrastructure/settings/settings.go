@@ -23,6 +23,10 @@ type Settings struct {
 	OIDCClientSecret string
 	// Demo opens a password login and is refused together with OIDC.
 	Demo bool
+	// TechnologiesFile is the file of the technologies to read, empty for the one of the binary (ADR 0036).
+	TechnologiesFile string
+	// SystemsFile is the same for the systems (ADR 0038).
+	SystemsFile string
 }
 
 const placeholder = "CHANGE_ME"
@@ -36,7 +40,7 @@ func Load(getenv func(string) string) (Settings, error) {
 		return ""
 	}
 	s := Settings{OIDCIssuer: get("OIDC_ISSUER"), OIDCClientID: get("OIDC_CLIENT_ID"), OIDCClientSecret: get("OIDC_CLIENT_SECRET"),
-		Demo: get("DEMO") == "1"}
+		Demo: get("DEMO") == "1", TechnologiesFile: get("TECHNOLOGIES_FILE"), SystemsFile: get("SYSTEMS_FILE")}
 	if s.Demo {
 		if s.OIDCClientID != "" {
 			return s, errors.New("DEMO=1 opens a password login: unset it, or unset OIDC_CLIENT_ID")

@@ -27,16 +27,22 @@ const (
 	unread = 32
 )
 
-// ErrUnknownOrder refuses an order that does not exist.
-var ErrUnknownOrder = errors.New("unknown order")
+var (
+	// ErrUnknownOrder refuses an order that does not exist, or that is not theirs to give.
+	ErrUnknownOrder = errors.New("unknown order")
+	// ErrTarget refuses a target that could not be one for this deck, or marks that could not be on it, whatever is ordered before it.
+	ErrTarget = errors.New("not a plan for this deck")
+)
 
 // LivingWorld is the one world of the server. It goes on whether someone watches or not.
 type LivingWorld struct {
 	store  domain.Store
+	atlas  *Atlas
 	saving sync.Mutex // one save at a time, taken before mu
 
 	mu       sync.Mutex
 	world    domain.World
+	chart    chart
 	at       time.Time // real time the world has reached
 	lastSeen time.Time // last sign of a player
 	orders   []domain.Order
@@ -44,17 +50,19 @@ type LivingWorld struct {
 	pages    map[chan News]struct{}
 }
 
-// Wake takes the world back where it was saved, or starts a new one with this seed.
-func Wake(ctx context.Context, store domain.Store, seed uint64, now time.Time) (*LivingWorld, error) {
-	l := &LivingWorld{store: store, at: now, pages: map[chan News]struct{}{}}
+// Wake takes the world back where it was saved, or starts a new one with this seed. The store reads it with the same lore, and
+// the atlas is the one of the same file.
+func Wake(ctx context.Context, store domain.Store, lore *domain.Lore, atlas *Atlas, seed uint64, now time.Time) (*LivingWorld, error) {
+	l := &LivingWorld{store: store, atlas: atlas, chart: chart{atlas: atlas}, at: now, pages: map[chan News]struct{}{}}
 	saved, found, err := store.Load(ctx)
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("load the world: %w", err)
 	case found:
-		l.world, l.at = saved.World, saved.At
+		l.at = saved.At
+		l.world, l.unsaved = domain.Reopen(saved.World)
 	default:
-		l.world, l.unsaved = domain.NewWorld(seed)
+		l.world, l.unsaved = domain.NewWorld(lore, seed)
 	}
 	return l, nil
 }
@@ -73,7 +81,7 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	}
 	lived = min(due, catchUpStep)
 	in := domain.Input{Watched: due <= late && now.Sub(l.lastSeen) < PresenceLasts, Orders: l.orders}
-	before := seeCrew(l.world)
+	before := l.world
 	var events []domain.Event
 	for range lived {
 		var told []domain.Event
@@ -84,7 +92,12 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	l.orders = nil
 	l.at = l.at.Add(time.Duration(lived) * TickLasts)
 	l.unsaved = append(l.unsaved, events...)
-	l.publish(News{Seen: see(l.world), Events: tell(events), Crew: changed(before, seeCrew(l.world))})
+	built, things, target := rebuilt(before, l.world)
+	marks, painted := repainted(before, l.world)
+	printers, gone := printed(before, l.world)
+	capsules, dismantled := gathered(before, l.world)
+	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(l.world.Lore, l.atlas, events), Crew: changed(before, l.world, lived), Printers: printers, Gone: gone, Capsules: capsules, Dismantled: dismantled, Stock: restocked(before, l.world), Lore: learned(before, l.world), Study: studied(before, l.world),
+		Built: built, Things: things, Target: target, Marks: marks, Painted: painted})
 	return lived, due > lived
 }
 
@@ -107,7 +120,8 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	defer l.mu.Unlock()
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
-	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Crew: seeCrew(l.world)}, page, func() {
+	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Marks: listed(l.world.Marks), Painted: listed(l.world.Painted()), Systems: l.atlas.describe(l.world.Lore), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world),
+		Printers: seePrinters(l.world), Capsules: seeCapsules(l.world), Stock: seeStock(l.world), Lore: seeLore(l.world), Study: seeStudy(l.world)}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if _, open := l.pages[page]; open {
@@ -124,13 +138,21 @@ func (l *LivingWorld) Present(now time.Time) {
 	l.lastSeen = now
 }
 
-// Ask takes an order of an admin, obeyed at the next tick.
-func (l *LivingWorld) Ask(order domain.Order) error {
-	if !domain.KnownOrder(order.Kind) {
+// Intervene takes an order of an admin, obeyed at the next tick.
+func (l *LivingWorld) Intervene(order domain.Order) error { return l.ask(order, domain.AdminOrders) }
+
+// Decide takes an order of a player, obeyed at the next tick.
+func (l *LivingWorld) Decide(order domain.Order) error { return l.ask(order, domain.PlayerOrders) }
+
+func (l *LivingWorld) ask(order domain.Order, theirs []domain.OrderKind) error {
+	if !slices.Contains(theirs, order.Kind) {
 		return fmt.Errorf("%w: %q", ErrUnknownOrder, order.Kind)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if order.Kind == domain.OrderWorks && (!l.world.Deck.MayBecome(order.Target) || !order.Target.MayBear(order.Marks)) {
+		return ErrTarget
+	}
 	l.orders = append(l.orders, order)
 	return nil
 }
@@ -152,21 +174,21 @@ func (l *LivingWorld) Save(ctx context.Context) error {
 }
 
 // Journal gives the latest events numbered under before, the last one first, saved or not yet. Without choices,
-// those of a room are left out: they would hide the rest (ADR 0014).
+// those of a room or of a work are left out: they would hide the rest (ADR 0014).
 func (l *LivingWorld) Journal(ctx context.Context, before int64, limit int, choices bool) ([]Told, error) {
 	l.saving.Lock() // no event may move to the store between the two readings
 	defer l.saving.Unlock()
 	l.mu.Lock()
-	unsaved := slices.Clone(l.unsaved)
+	unsaved, lore := slices.Clone(l.unsaved), l.world.Lore
 	l.mu.Unlock()
 	var events []domain.Event
 	for _, e := range slices.Backward(unsaved) {
-		if e.Seq < before && len(events) < limit && (choices || e.Kind != domain.RoomChosen) {
+		if e.Seq < before && len(events) < limit && (choices || !e.Kind.Choice()) {
 			events = append(events, e)
 		}
 	}
 	if len(events) == limit {
-		return tell(events), nil
+		return tell(lore, l.atlas, events), nil
 	}
 	if len(events) > 0 {
 		before = events[len(events)-1].Seq
@@ -175,8 +197,11 @@ func (l *LivingWorld) Journal(ctx context.Context, before int64, limit int, choi
 	if err != nil {
 		return nil, fmt.Errorf("read the journal: %w", err)
 	}
-	return tell(append(events, kept...)), nil
+	return tell(lore, l.atlas, append(events, kept...)), nil
 }
+
+// Lore gives all that the ark can make and learn: it never changes while the server runs.
+func (l *LivingWorld) Lore() *domain.Lore { return l.Copy().Lore }
 
 // Copy gives the world as it is now, to try things on it: nothing done to the copy reaches the real one.
 func (l *LivingWorld) Copy() domain.World {
