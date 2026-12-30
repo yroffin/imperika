@@ -8,7 +8,7 @@ const SHIP: Box = { low: [-0.8, -2.1, -0.8], high: [22.4, 1.3, 12.8] }
 /** The top of the hull and of the walls, half a capsule, from its middle to a corner when it is turned, in tiles, and its lowest point. */
 const TOP = 1.05
 const [SIDE, LOW] = [(THING_WIDE * CELL) / 2, 0.15]
-/** The planet beside the ark is 25 degrees under the floor, whatever the bow, and right on the left. */
+/** The planet beside the ark is right on the left, whatever the bow: 25 degrees under the floor as the ark comes, then level with it in orbit. */
 const UNDER = (25 * Math.PI) / 180
 const LEFT = -Math.PI / 2
 const planet = (azimuth: number, under = UNDER) => ({ x: Math.cos(under) * Math.cos(azimuth), y: -Math.sin(under), z: Math.cos(under) * Math.sin(azimuth) })
@@ -25,7 +25,7 @@ it('leaves its cradle straight up, and is on it, as it was, at the beginning', (
 })
 it('never crosses the walls nor the hull, from anywhere to anywhere', () => {
   for (const azimuth of AZIMUTHS)
-    for (const under of [UNDER, 0.7, 1.5, 0.05, -0.5])
+    for (const under of [UNDER, 0, 0.7, 1.5, 0.05, -0.5])
       for (const [x, z] of CRADLES)
         for (let seconds = 0; seconds <= LEAVES; seconds += 0.05) {
           const p = at(seconds, x, z, planet(azimuth, under))
@@ -43,7 +43,7 @@ it('never crosses the walls nor the hull, from anywhere to anywhere', () => {
           expect(outside, `${azimuth} ${under} ${x} ${z} at ${seconds}`).toBe(true)
         }
 })
-it.each([[LEFT, UNDER], [-163 * Math.PI / 180, 0.7]])('goes without a jump, farther and farther, towards the planet, and smaller until it is gone: %f, %f', (around, under) => {
+it.each([[LEFT, 0], [LEFT, UNDER], [-163 * Math.PI / 180, 0.7]])('goes without a jump, farther and farther, towards the planet, and smaller until it is gone: %f, %f', (around, under) => {
   const to = planet(around, under)
   let before = at(0, 10, 6, to)
   let step = 0
@@ -64,7 +64,7 @@ it.each([[LEFT, UNDER], [-163 * Math.PI / 180, 0.7]])('goes without a jump, fart
 })
 it('turns the same way with the planet a hair on each side of the left, from one image to the next', () => {
   for (let seconds = 0; seconds <= LEAVES; seconds += 0.05) {
-    const [ahead, right, behind] = [1e-6, 0, -1e-6].map((hair) => at(seconds, 10, 6, planet(LEFT + hair))) as [Position, Position, Position]
+    const [ahead, right, behind] = [1e-6, 0, -1e-6].map((hair) => at(seconds, 10, 6, planet(LEFT + hair, hair))) as [Position, Position, Position]
     for (const one of [ahead, behind]) for (const what of ['x', 'y', 'z', 'turn', 'size'] as const) expect(one[what], `${what} at ${seconds}`).toBeCloseTo(right[what], 3)
   }
   // And a few degrees more or less only turn it by as much.

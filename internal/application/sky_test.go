@@ -16,6 +16,11 @@ const degree = math.Pi / 180
 
 func dot(a, b Direction) float64 { return a.X*b.X + a.Y*b.Y + a.Z*b.Z }
 
+// angle is the one between two directions, in degrees: precise for the smallest ones, as an arc cosine is not.
+func angle(a, b Direction) float64 {
+	return 2 * math.Asin(min(1, math.Sqrt((a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y)+(a.Z-b.Z)*(a.Z-b.Z))/2)) / degree
+}
+
 func apart(a, b place) float64 { return a.plus(b, -1).length() }
 
 // planet gives one of the planets seen.
@@ -40,6 +45,9 @@ func atlasOf(lore *domain.Lore) *Atlas {
 func fresh(w domain.World) *chart         { return &chart{atlas: atlasOf(w.Lore)} }
 func of(w domain.World) *system           { return atlasOf(w.Lore).systems[w.System] }
 func bowAt(w domain.World) (_, _ float64) { return of(w).bowAt(w) }
+
+// flank is where the left side of the ark points, level with its deck.
+func flank(sky SeenSky) Direction { return Direction{X: math.Sin(sky.Bow), Z: -math.Cos(sky.Bow)} }
 
 // there is a system of a file.
 type there struct {
@@ -153,13 +161,12 @@ func TestBesideAPlanet(t *testing.T) {
 			if far := apart(arkAt(w), s.planetAt(w.Voyage.To, float64(w.Tick))) / earthRadius / of(w).orbits[w.Voyage.To].radius; math.Abs(far-12) > 1e-6 {
 				t.Fatalf("%v radii away", far)
 			}
-			// Always on the same side of the ship, under the horizon: 25 degrees below, right on the left.
-			if under := math.Asin(-seen.At.Y) / degree; math.Abs(under-25) > 0.01 {
-				t.Fatalf("%v degrees under the horizon", under)
+			// Right on the left of the ark, level with its deck: it goes around its centre.
+			if off := angle(seen.At, flank(sky)); off > 0.001 || sky.Bow != sky.Bound {
+				t.Fatalf("%v degrees from the left side: %+v", off, sky)
 			}
-			side := math.Remainder(math.Atan2(seen.At.Z, seen.At.X)-sky.Bow, 2*math.Pi) / degree
-			if math.Abs(side+90) > 0.01 || sky.Bow != sky.Bound {
-				t.Fatalf("at %v degrees from the bow", side)
+			if at := arkAt(w); math.Abs(at.y) > 1 { // a kilometre
+				t.Fatalf("%v km over the plane of the planets", at.y)
 			}
 		})
 	})
@@ -188,7 +195,8 @@ func TestAVoyageIsGentleAndClearOfEverything(t *testing.T) {
 				}
 				// Seen from the planet it leaves, then from the one it reaches, it hardly moves at first and at last.
 				fromNow, toNow := at.plus(s.planetAt(v.From, float64(tick)), -1), at.plus(s.planetAt(v.To, float64(tick)), -1)
-				if tick > v.Left && tick <= v.Left+40 && apart(fromNow, from) > earthRadius*s.wider() {
+				// It goes around the first and up from its plane meanwhile, by half its radius in a tick at most.
+				if tick > v.Left && tick <= v.Left+40 && apart(fromNow, from) > earthRadius*(s.wider()+4*0.5*s.orbits[v.From].radius) {
 					t.Fatalf("it leaves %+v with a jolt at %d", v, tick-v.Left)
 				}
 				if tick > v.Arrives-40 && apart(toNow, to) > earthRadius*s.wider() {
@@ -228,7 +236,8 @@ func TestWithNothingInTheWayTheLineIsStraight(t *testing.T) {
 			for _, since := range []int64{300, 1440, 2500} {
 				w.Tick = w.Voyage.Left + since
 				tick := float64(w.Tick)
-				from, to := s.mooring(w.Voyage.From, restsOf(w), tick), s.mooring(w.Voyage.To, bowOf(w, w.Voyage), tick)
+				from := s.planetAt(w.Voyage.From, tick).plus(s.moor(w.Voyage.From, restsOf(w), 0), 1)
+				to := s.planetAt(w.Voyage.To, tick).plus(s.moor(w.Voyage.To, bowOf(w, w.Voyage), 0), 1)
 				at := arkAt(w)
 				if apart(from, at)+apart(at, to)-apart(from, to) < 1 { // a kilometre
 					straight++
@@ -252,7 +261,7 @@ func TestTheBowTurnsTowardsThePlanetToReach(t *testing.T) {
 			}
 			// It goes on around the planet by a few degrees, less and less, and turns the short way from there.
 			rests := first - restsOf(w)
-			if rests < 0 || rests > 3.75*degree+1e-9 {
+			if rests < 0 || rests > 11.25*degree+1e-9 {
 				t.Fatalf("it goes on by %v degrees", rests/degree)
 			}
 			turned := 0.0

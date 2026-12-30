@@ -61,7 +61,7 @@ function faults({ way, radius }: Ball, { width, height, panels }: Scenery, frami
   return found
 }
 
-// The planet to reach goes from the horizon to 25 degrees under it, and is the largest at the end. Any height is tried all the same.
+// The planet to reach goes from the horizon to 25 degrees under it, and is the largest at the end. Any height is tried all the same, and it in orbit below.
 // In two halves, with time to spare: they are heavy, and the machine may be busy.
 const halves = { 'near the horizon': [0, -13, -26, -39], 'far under it': [-52, -65, -78, -86] }
 const cases = Object.entries(windows).flatMap(([name, scenery]) => Object.entries(halves).map(([where, heights]) => ({ name, scenery, where, heights })))
@@ -80,6 +80,13 @@ it('turns by the shortest side', () => {
   const ball = { way: way(1, -0.6), radius: 0.08 }
   const view = windows['a window'] as Scenery
   for (const shown of [-20, 0, 9]) expect(Math.abs((lookAt(ball, view, shown)?.azimuth ?? NaN) - shown)).toBeLessThanOrEqual(Math.PI)
+})
+it('finds the planet in orbit, right on the left and level with the deck', () => {
+  const ball: Ball = { way: way(-Math.PI / 2, 0), radius: Math.asin(1 / 12) }
+  for (const [name, scenery] of Object.entries(windows)) {
+    const framing = lookAt(ball, scenery, 0.42)
+    expect(framing ? faults(ball, scenery, framing) : ['none'], name).toEqual([])
+  }
 })
 it('knows when the ship comes in front', () => {
   const view = windows['a window'] as Scenery

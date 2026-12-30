@@ -35,14 +35,15 @@
   shown with the other. The new stars are loaded during the preparation; late, they come when they are there. It is the same with reduced motion, without the dust. When the page opens, comes back or misses ticks, there
   is no fading.
 - **Star and planets**: seen from where the ark is, in front of the stars, at their true sizes, but never smaller than a bright
-  star. Beside a planet, it is a disc of about 10 degrees, under the horizon of the deck, on the left of the ship. In the view of the opening on a
-  wide screen, it is whole, at the upper right, and neither the ship nor a panel hides it. From afar it is a bright point. It
+  star. Beside a planet, it is a disc of about 10 degrees. As the ark comes, it is under the horizon of the deck, on the left of the ship: in the view of the opening on a
+  wide screen, it is whole, at the upper right, and neither the ship nor a panel hides it. In orbit, it is on the left of the ship, at the horizon, out of that view: one sees it by tilting the view close to the floor, or with V. From afar it is a bright point. It
   grows as the ark comes, and shrinks as it leaves.
 - The star and the far planets are at the horizon: one sees them by tilting the view close to the floor, and the planet to reach
   by looking towards the bow.
 - The planets of all the systems look different, and always the same: the colour of each star, and for each planet the colours of its clouds and of its bands, how many bands, how much they wave and where they begin, are in the file of the systems (`simulation.md`). How the real ones look is not known. Each has a lit side, towards
   its star, and a dark one, which can still be told from the sky. The light on the deck does not change.
-- Beside a planet, the sky turns slowly around the ship, as the ark goes around the planet (`simulation.md`): the planet stays where it is, and shows its day, then its night.
+- As the ark comes to a planet, that one goes up to the horizon in a minute. Then the sky turns slowly around the ship, as the ark goes
+  around the planet (`simulation.md`): the planet stays where it is, and shows its day, then its night. The star hides behind it at each turn.
 - The star, the planets and the sky slide from one tick to the next. With reduced motion, they go there at once, and the bow turns at
   once at the departure; beside a planet, nothing turns: all of it is put in place together once per minute, and at once at the arrival, at the departure and when the page opens. Without reduced motion, when the page opens, comes back or misses ticks, they are put where they are.
 - **Crew**: everyone aboard stands on their cell. Humans are adults of about 1.70 m, with a face, hands, and a suit, a skin, a
@@ -117,7 +118,7 @@
 - **Looking at the Sun**: a button of the course turns the view to it in the same way, and writes "Le Soleil" under it. From HD 110067, the button says that it is too faint to be seen.
 - During a jump, there is nothing to look at: V does nothing.
 - Then the name of the planet, from the file of the systems, is written under it, and follows it on the screen. It goes as soon as the player moves the camera, or
-  when the planet is no longer in sight. The view does not follow the planet: V finds it again. The one the ark is beside stays
+  when the planet is no longer in sight. The view does not follow the planet: V finds it again. The one the ark is around stays
   in sight with its name. The Sun leaves the view little by little, as the ark goes around its planet, and its button finds it again.
 - **Vigil**: a pale glow of facets surrounds the deck while it guards, and fades as it goes.
 - **Panels**: name and version on the left; day, hour and Vigil on the right, with the time left before it comes

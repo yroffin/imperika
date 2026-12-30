@@ -107,8 +107,8 @@ it('shows them where they are, never smaller than a bright star, and never chang
   expect(planets.mesh.material.vertexShader).toContain('max(size.x, smallest)')
 })
 
-// The place the server gives it: 25 degrees under the horizon, right on the left of the bow (application/sky.go).
-it.each([[1920, 1080], [1920, 940], [1400, 850], [2560, 1080]])('shows the planet beside whole and clear of the ship when the game opens on a wide screen, %d by %d', (width, height) => {
+// The place the server gives it as the ark comes, before it goes down to its orbit: 25 degrees under the horizon, right on the left of the bow (application/sky.go).
+it.each([[1920, 1080], [1920, 940], [1400, 850], [2560, 1080]])('shows the planet reached whole and clear of the ship in the view of the opening on a wide screen, %d by %d', (width, height) => {
   const plan = readFileSync(new URL('../../../internal/domain/deck.go', import.meta.url), 'utf8')
   const rows = [...plan.matchAll(/^\t\t"(.*)",$/gm)].map(([, row = '']) => row)
   expect(rows).toHaveLength(48)

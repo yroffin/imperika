@@ -35,12 +35,12 @@ func TestTheArkGoesAroundItsPlanetAlongTheTangent(t *testing.T) {
 			for since := int64(0); since <= settles+circles; since++ {
 				at, next := known.from(p, w, came+since), known.from(p, w, came+since+1)
 				step := around(angleOf(next) - angleOf(at))
-				// From nothing, more and more for an hour, then a quarter of a degree at each tick. Down from x to -z, as the planets.
-				if -step < pace-1e-6 || -step > 0.25+1e-6 || since == 0 && -step > 0.001 || since >= settles && -step < 0.25-1e-6 {
+				// From nothing, more and more for an hour, then three quarters of a degree at each tick. Down from x to -z, as the planets.
+				if -step < pace-1e-6 || -step > 0.75+1e-6 || since == 0 && -step > 0.001 || since >= settles && -step < 0.75-1e-6 {
 					t.Fatalf("%d ticks after it came: %v degrees in a tick, %v before", since, step, pace)
 				}
 				pace = -step
-				if turned += pace; since == settles+circles-1 && math.Abs(turned-360-7.5) > 0.001 {
+				if turned += pace; since == settles+circles-1 && math.Abs(turned-360-22.5) > 0.001 {
 					t.Fatalf("%v degrees after its first hour and a turn", turned)
 				}
 				if since == 0 {
@@ -49,8 +49,21 @@ func TestTheArkGoesAroundItsPlanetAlongTheTangent(t *testing.T) {
 				// The way it really makes, from the tick before to the next one.
 				before := known.from(p, w, came+since-1)
 				bow, bound := bowAt(seenAt(w, came+since))
-				if off := around(angleOf(next.plus(before, -1)) - bow); since > 1 && math.Abs(off) > 0.1 || bow != bound {
+				// Until then, the planet is right on the left of the bow while the ark goes down to its orbit.
+				way := next.plus(before, -1)
+				if side := around(angleOf(at) - bow); math.Abs(side-90) > 1e-6 || bow != bound {
+					t.Fatalf("%d ticks after it came: the ark is at %v degrees from the bow, seen from the planet", since, side)
+				}
+				if since <= settles {
+					continue
+				}
+				if off := around(angleOf(way) - bow); math.Abs(off) > 0.1 {
 					t.Fatalf("%d ticks after it came: the bow is %v degrees from its way", since, off)
+				}
+				// Once in its orbit, that way is level, around the centre of the planet, which is right on the left, level with the deck.
+				sky := *known.see(seenAt(w, came+since))
+				if off := angle(planet(sky, p).Body.At, flank(sky)); off > 0.001 || math.Abs(way.y) > 1 || math.Abs(at.y) > 1 {
+					t.Fatalf("%d ticks after it came: the left side is %v degrees from the planet, the way %v", since, off, way)
 				}
 			}
 		})
@@ -89,8 +102,11 @@ func TestTheArkLeavesAndJoinsItsOrbitWithoutAJolt(t *testing.T) {
 								wrong("a jolt, in radii", tick, jolt)
 							}
 							now, _ := bowAt(seenAt(w, tick))
-							if turn := math.Abs(around(now - bow)); turn > 11.4 {
+							if turn := math.Abs(around(now - bow)); turn > 12 {
 								wrong("the bow jumps, in degrees", tick, turn)
+							}
+							if far := at.length() / radius; tick < v.Left && math.Abs(far-moored) > 1e-6 {
+								wrong("not at 12 radii", tick, far)
 							}
 							one, two, bow = two, at, now
 						}
@@ -156,7 +172,7 @@ func TestANewWorldGoesAroundItsPlanetToo(t *testing.T) {
 		}
 	}
 	first, last := bows(0, 100)
-	turn(first, last, 17.5) // the first hour is worth half of one
+	turn(first, last, 52.5) // the first hour is worth half of one
 	if err := l.Save(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -175,5 +191,37 @@ func TestANewWorldGoesAroundItsPlanetToo(t *testing.T) {
 		t.Fatalf("%d, %+v", l.world.Tick, l.world.Voyage)
 	}
 	first, last = bows(161, 100)
-	turn(first, last, 17.5)
+	turn(first, last, 52.5)
+}
+
+// The ark comes high over the plane of the planets, goes down to it in the hour after, and up again as it leaves, from wherever it is.
+func TestTheArkGoesDownToItsOrbit(t *testing.T) {
+	eachSystem(t, func(t *testing.T, s there) {
+		everyVoyage(s, func(w domain.World) {
+			v, known := w.Voyage, fresh(w)
+			height := func(p domain.Planet, tick int64) float64 {
+				at := known.from(p, w, tick)
+				return math.Asin(at.y/at.length()) / degree
+			}
+			if high := height(v.To, v.Arrives); math.Abs(high-25) > 0.001 {
+				t.Fatalf("%+v: it comes %v degrees over the plane", v, high)
+			}
+			last := 25.0
+			for tick := v.Arrives; tick <= v.Arrives+settles; tick++ {
+				high := height(v.To, tick)
+				if high > last+1e-9 {
+					t.Fatalf("%+v: from %v to %v degrees at %d", v, last, high, tick)
+				}
+				last = high
+			}
+			if math.Abs(last) > 0.001 {
+				t.Fatalf("%+v: %v degrees over the plane after an hour", v, last)
+			}
+			// Nothing jumps as it leaves, and it is high again before it is far.
+			before, now := height(v.From, v.Left-1), height(v.From, v.Left)
+			if math.Abs(now-before) > 1 || known.from(v.From, w, v.Left+climbs).y < 5*s.orbits[v.From].radius*earthRadius {
+				t.Fatalf("%+v: it leaves at %v degrees, %v before", v, now, before)
+			}
+		})
+	})
 }
