@@ -34,9 +34,9 @@ describe('framing', () => {
     const bow = onScreen(opening, 1.5, 20, 0, 6)
     expect([bow.right > 0.5, bow.up < 0]).toEqual([true, true])
   })
-  // Room taken at the top and at the bottom, then beside the tools at the right too.
+  // Room taken at the top by the button of the voyage and at the bottom by the tray of the builder, as in a browser, then at the right too.
   it.each([
-    [1920, 1080, 1920, 74, 304], [1366, 768, 1366, 66, 230], [2560, 1080, 2560, 74, 304], [1000, 1000, 1000, 72, 300], [1920, 1080, 1500, 72, 108], [1024, 640, 604, 72, 108], [1280, 720, 1280, 0, 0],
+    [1920, 1080, 1920, 72, 313], [1366, 768, 1366, 72, 224], [2560, 1080, 2560, 72, 313], [1024, 640, 1024, 72, 274], [1000, 1000, 1000, 72, 300], [1920, 1080, 1500, 72, 108], [1024, 640, 604, 72, 108], [1280, 720, 1280, 0, 0],
   ])('shows the whole deck from above in %i by %i, in the middle of what is left: up to %i, %i at the top and %i at the bottom', (width, height, right, top, bottom) => {
     const room = { left: 0, top, right, bottom: height - bottom }
     const framing = frameAbove(20, 12, { width, height }, room, 7)
@@ -49,8 +49,8 @@ describe('framing', () => {
     const [least, most, highest, lowest] = [Math.min(...lefts), Math.max(...lefts), Math.min(...tops), Math.max(...tops)]
     // Large enough to be aimed at, with the tools over the bar.
     const cell = (onScreen(framing, width / height, 20, 0, 6).right - onScreen(framing, width / height, 0, 0, 6).right) / 2 * width / 80
-    if (bottom === 304 && width === 1920) expect(cell).toBeGreaterThan(13)
-    if (bottom === 230) expect(cell).toBeGreaterThan(8.5)
+    if (bottom === 313 && width === 1920) expect(cell).toBeGreaterThan(13)
+    if (bottom === 224) expect(cell).toBeGreaterThan(8.5)
     expect([least > 0, most < right, highest > room.top, lowest < room.bottom]).toEqual([true, true, true, true])
     // As large as it may be, in the middle, and the bow to the right.
     expect(Math.max((most - least) / right, (lowest - highest) / (room.bottom - room.top))).toBeCloseTo(0.9, 1)

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import type { SeenCapsule, SeenPrinter, Thing } from '../api/contract'
+import type { SeenCapsule, SeenPrinter, Thing, Undecided } from '../api/contract'
 import { ENTRIES, entriesFor, VIEWS } from './entries'
-import { clicked, type Panel, pressed, toggled } from './panel'
+import { clicked, decided, listed, type Panel, pressed, toggled } from './panel'
 
 const reserve: Thing = { kind: 'reserve', at: { x: 4, z: 8 }, way: '' }
 const printer: Thing = { kind: 'printer', at: { x: 20, z: 8 }, way: 'bow' }
@@ -84,4 +84,27 @@ it('closes any panel with Escape, and none with another key', () => {
     expect(key(panel, 'Escape').panel).toBeNull()
     expect(key(panel, 'v').panel).toBe(panel)
   }
+})
+it('has what is to be decided with the ship alone, someone, a thing and the stock, and not with what needs its place', () => {
+  expect([null, 'deciding', 'stock', someone, one, other].map((panel) => listed(panel as Panel))).toEqual(Array.from({ length: 6 }, () => true))
+  expect(['builder', 'course', 'technologies', 'menu'].map((panel) => listed(panel as Panel))).toEqual([false, false, false, false])
+})
+it('opens from each line where its choice is made', () => {
+  const at = { x: 20, z: 8 }
+  const opens = (kind: Undecided, panel: Panel, trees = true) => decided({ panel, tree: false }, { kind, at: kind === 'search' || kind === 'recipe' ? at : null }, trees)
+  for (const panel of [null, 'deciding', 'stock', someone, other] as Panel[]) {
+    expect(opens('course', panel)).toEqual({ panel: 'course', tree: false })
+    expect(opens('search', panel)).toEqual({ panel: { capsule: at }, tree: false })
+    expect(opens('recipe', panel)).toEqual({ panel: { printer: at }, tree: false })
+    for (const kind of ['goal', 'study'] as const) {
+      expect(opens(kind, panel)).toEqual({ panel: panel === 'deciding' ? null : panel, tree: true })
+      expect(opens(kind, panel, false)).toEqual({ panel: 'technologies', tree: false })
+    }
+  }
+})
+it('opens the list from its button in place of any panel, and closes it as the others', () => {
+  for (const panel of [null, 'stock', someone, one] as Panel[]) expect(toggled({ panel, tree: false }, 'deciding', false).panel).toBe('deciding')
+  expect(toggled({ panel: 'deciding', tree: false }, 'deciding', false).panel).toBeNull()
+  expect(key('deciding', 'Escape').panel).toBeNull()
+  expect(clicked('deciding', 'Anouk', known, away)).toEqual({ chosen: 'Anouk' })
 })

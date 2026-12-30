@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Seen, SeenPerson, SeenStock } from '../api/contract'
+import type { Seen, SeenDecision, SeenPerson, SeenStock } from '../api/contract'
 import type { Live } from '../api/live'
 import { lore } from '../api/lore.test.data'
 import { systems } from '../api/systems.test.data'
@@ -60,9 +60,11 @@ it('leaves out first the materials that are not aboard, then the last of the lis
   expect(totals(Infinity)).toEqual([[12, 9, 21, 0], 0])
   expect(totals(200)).toEqual([[12, 9, 21, 0], 0]) // just enough
   expect(totals(199)).toEqual([[12, 9, 21], 1])
-  expect(totals(194)).toEqual([[12, 9], 2])
-  expect(totals(100)).toEqual([[12], 3])
-  expect(totals(10)).toEqual([[], 4])
+  expect(totals(194)).toEqual([[12, 21], 2]) // the coal goes, not the steel
+  expect(totals(100)).toEqual([[21], 3])
+  // The steel stays whatever the room, also with none aboard.
+  for (const cubes of [21, 0]) for (const room of [150, 60, 10, 0]) expect(fitting([line('iron_ore', 6), line('steel', cubes), line('ice', 30)], room).shown.map(({ material }) => material), `${room}`).toContain('steel')
+  expect(fitting([line('steel', 0), line('ice', 30)], 0)).toEqual({ shown: [line('steel', 0)], left: 1 })
   const many = [line('a', 0), line('b', 5), line('c', 0), line('d', 7)]
   expect([180, 179, 170].map((room) => fitting(many, room).shown.map(({ material }) => material).join(''))).toEqual(['abcd', 'abd', 'bd']) // the last one with none goes first
 })
@@ -87,6 +89,9 @@ it('has the name, the version and all the keys in the menu, and the page of an a
   const keys = [...menu(false).matchAll(/<kbd>(.*?)<\/kbd><\/dt><dd>(.*?)<\/dd>/g)].map(([, key, does]) => `${key} ${does}`)
   expect(keys).toEqual(['B Construire', 'C Cap', 'S Stock', 'G Technologies', 'A Tourner à gauche', 'E Tourner à droite', 'R Vue de départ', 'V Voir la planète', 'T Construire : tourner la flèche ou l’imprimante', 'F Technologies : mettre l’arbre à plat', 'Échap Fermer, ou revenir à l’arche'])
   expect(menu(false, true)).not.toContain('<kbd>')
+  // A finger has neither buttons nor a wheel.
+  expect(menu(false)).toMatch(/<h3>Souris<.*Bouton droit.*Molette/)
+  expect(text(menu(false, true))).toBe('Imperika |v0.31.0|Au doigt|Glisser|se déplacer|Toucher, vu du dessus|en savoir plus')
 })
 it('tells what someone does and where, then their needs, each with its number, and whether they are a human', () => {
   const html = renderToStaticMarkup(<Person person={person} load={null} suit={4} portrait={null} onClose={nothing} />)
@@ -105,10 +110,10 @@ it('lists the stock with a bar cut in its parts, the longest for the material th
   expect([...html.matchAll(/class="(stock|printers|capsules|robots)" style="flex-grow:(\d+)/g)].map(([, place, cubes]) => `${place} ${cubes}`)).toEqual(['stock 6', 'printers 5', 'robots 1', 'stock 9', 'stock 18', 'printers 2', 'robots 1'])
 })
 
-const live: Live = { seen, deck: null, target: null, marks: [], painted: [], systems, speeds: [], sky: null, crew: [person, robot], printers: [], capsules: [], stock, lore, study: null, connected: true }
-const game = (more: Partial<Live> = {}, finger = false) => {
+const live: Live = { seen, deck: null, target: null, marks: [], painted: [], systems, speeds: [], sky: null, crew: [person, robot], printers: [], capsules: [], stock, lore, study: null, decisions: [], connected: true }
+const game = (more: Partial<Live> = {}, finger = false, small = false) => {
   world.live = { ...live, ...more }
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: finger && query === '(pointer: coarse)' }))
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: (finger && query === '(pointer: coarse)') || (small && query.includes('max-width: 640px')) }))
   return renderToStaticMarkup(<Game me={{ email: 'p@example.com', admin: true }} version="dev" onRefused={nothing} />)
 }
 beforeEach(() => { world.live = null })
@@ -120,6 +125,14 @@ it('puts all in the order of the screen: the band, the bar, then the buttons of 
     'Construire', 'Cap', 'Stock', 'Technologies', 'Tourner à gauche', 'Tourner à droite', 'Vue de départ', 'Voir la planète',
   ])
   expect(buttonsOf(game({}, true)).map(([name]) => name)).not.toContain('Construire')
+})
+it('has what is to be decided between the band and the bar, with the link, and as one button in a small window', () => {
+  const decisions: SeenDecision[] = [{ kind: 'course', count: 1, at: null, zone: null, planet: null, technology: null }, { kind: 'recipe', count: 2, at: { x: 4, z: 8 }, zone: null, planet: null, technology: null }]
+  const names = (more: Partial<Live>, small = false) => buttonsOf(game({ decisions, ...more }, false, small)).map(([name]) => name.split('|')[0])
+  expect(names({}).slice(6, 9)).toEqual(['Choisir le prochain cap', '2 imprimantes sont sans recette', 'Construire'])
+  expect(names({}, true).slice(1, 4)).toEqual(['Menu', 'À décider (2)', 'Construire'])
+  expect(names({ connected: false })).toEqual(names({ connected: false, decisions: [] }))
+  expect(names({ decisions: [] }, true)).toEqual(['En orbite : HD 110067 c', 'Menu', 'Construire', 'Cap', 'Stock', 'Technologies', 'Tourner à gauche', 'Tourner à droite', 'Vue de départ', 'Voir la planète'])
 })
 it('marks all that is over the view, and what is always at its top and at its bottom', () => {
   expect([...game().matchAll(/class="([\w-]+)[^"]*" data-over="edge"/g)].map(([, name]) => name)).toEqual(['band', 'voyage', 'bar'])

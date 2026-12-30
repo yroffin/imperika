@@ -184,12 +184,7 @@ func learned(before, after domain.World) *KnownLore {
 }
 
 func seeStudy(w domain.World) SeenStudy {
-	seen := SeenStudy{Goal: position(w.Goal), Studied: position(w.Studied()), Misses: w.Misses(), Open: []int{}, Progress: make([]SeenProgress, len(w.Lore.Technologies)-1)}
-	for _, p := range w.Printers {
-		if p.Studies && w.Stays(p) {
-			seen.Printers++
-		}
-	}
+	seen := SeenStudy{Goal: position(w.Goal), Studied: position(w.Studied()), Misses: w.Misses(), Printers: w.Studying(), Open: []int{}, Progress: make([]SeenProgress, len(w.Lore.Technologies)-1)}
 	for i := range seen.Progress {
 		t := domain.Technology(i + 1)
 		seen.Progress[i] = SeenProgress{Standing: w.Standing(t), Made: w.Made(t)}

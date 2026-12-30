@@ -122,6 +122,16 @@ func (w *World) trying(t Technology) (count int) {
 	return count
 }
 
+// Studying counts the printers that study, but for those that the works are to take away.
+func (w *World) Studying() (count int) {
+	for _, p := range w.Printers {
+		if p.Studies && w.Stays(p) {
+			count++
+		}
+	}
+	return count
+}
+
 // Aims tells whether a technology may be chosen for the goal: any one to study, not known yet, even far in the graph.
 func (w *World) Aims(t Technology) bool {
 	return t > 0 && int(t) < len(w.Lore.Technologies) && t != w.Goal && w.Lore.Technologies[t].From == FromStudy && !w.Knows(t)

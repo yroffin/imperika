@@ -11,13 +11,18 @@ const DIGIT = 10
 /** Those of "+3". */
 const MORE = 40
 
-/** The materials for which there is room, in their order, and how many are left out: those with no cube go first, from the last, then the last of the list. */
-export function fitting<Line extends Pick<SeenStock, 'total'>>(stock: readonly Line[], room: number): { readonly shown: readonly Line[]; readonly left: number } {
+/** The one that always stays: all that is built aboard takes some. An id of the file never changes (ADR 0036). */
+const KEPT = 'steel'
+
+/** The materials for which there is room, in their order, and how many are left out: those with no cube go first, from the last, then the last of the list, but never the steel. */
+export function fitting<Line extends Pick<SeenStock, 'material' | 'total'>>(stock: readonly Line[], room: number): { readonly shown: readonly Line[]; readonly left: number } {
   const wide = (lines: readonly Line[]) => lines.reduce((sum, { total }) => sum + COLOUR + DIGIT * String(total).length, 0)
   let shown = stock
-  while (shown.length > 0 && wide(shown) + (shown.length < stock.length ? MORE : 0) > room) {
-    const empty = shown.findLastIndex(({ total }) => total === 0)
-    shown = shown.toSpliced(empty < 0 ? shown.length - 1 : empty, 1)
+  while (wide(shown) + (shown.length < stock.length ? MORE : 0) > room) {
+    const empty = shown.findLastIndex(({ material, total }) => total === 0 && material !== KEPT)
+    const out = empty < 0 ? shown.findLastIndex(({ material }) => material !== KEPT) : empty
+    if (out < 0) break
+    shown = shown.toSpliced(out, 1)
   }
   return { shown, left: stock.length - shown.length }
 }

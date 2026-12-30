@@ -89,6 +89,22 @@ kbd { font: inherit; font-size: 13px; font-weight: 600; }
 .tree-tools button { height: 48px; padding: 0 18px; }
 .tree-tools button[aria-pressed='true'] { border-color: var(--color-primary); }
 
+/* What is to be decided, at the left: one card for each choice. Without room for it beside a panel, one button. */
+.deciding { position: absolute; left: 20px; top: 84px; display: grid; gap: 8px; width: 320px; }
+.deciding h2 { margin-bottom: 2px; font-size: 15px; font-weight: 600; text-shadow: 0 1px 4px var(--color-space); }
+.deciding.folded { visibility: hidden; }
+.line { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; text-align: left; line-height: 1.35; background: var(--color-surface); border-radius: 6px; box-shadow: 0 14px 40px var(--color-shadow); }
+.line .icon { width: 24px; height: 24px; color: var(--color-primary); }
+.line .tells { flex: 1; gap: 2px; min-width: 0; }
+.line .more { font-size: 14px; color: var(--color-text-muted); }
+.line .gauge { height: 6px; margin-top: 5px; }
+.studies .icon { color: var(--color-study); }
+.line .gauge > .studied { background: var(--color-study); }
+.to-decide { position: absolute; left: 20px; top: 84px; min-height: 40px; font-weight: 600; background: var(--color-surface); border-radius: 6px; box-shadow: 0 14px 40px var(--color-shadow); }
+.to-decide[aria-expanded='true'] { background: var(--color-primary); border-color: var(--color-primary-edge); color: var(--color-on-primary); }
+.decides { gap: 8px; padding: 10px 14px 14px; }
+.decides .line { background: var(--color-raised); box-shadow: none; }
+
 /* The portrait is a hole: the canvas behind shows through. Its shadow is the ground of the panel around it. */
 .person { position: absolute; left: 20px; bottom: 116px; display: flex; gap: 14px; width: 400px; padding: 12px; overflow: hidden; background: none; }
 @media (min-width: 1800px) { .person { bottom: 20px; } } /* beside the bar */
@@ -119,6 +135,86 @@ kbd { font: inherit; font-size: 13px; font-weight: 600; }
 .tray > * { flex: none; }
 .tray h3 { margin: 0; font-size: 14px; }
 .tray p:empty { display: none; }
+.tray.builder, .tray.course { gap: 0; padding: 0; }
+.tray > .body { display: flex; }
+/* What is chosen, among the cards, the planets and the speeds. */
+.body button[aria-pressed='true'], .leaving button[aria-expanded='true'] { background: var(--color-card-chosen); border-color: var(--color-primary); }
+
+/* The builder. What is said takes no place from the cards nor from the buttons: with more lines, the tray grows by its top only. */
+.builder > header { align-items: end; gap: 12px; padding: 0 10px; border-bottom: 1px solid var(--color-border); }
+.builder > header > * { flex: none; margin: 0; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { height: 44px; padding: 3px 16px 0; font-weight: 600; color: var(--color-text-muted); background: none; border: 0 solid transparent; border-bottom-width: 3px; border-radius: 0; }
+.tabs button:hover { color: var(--color-text); }
+.tabs button:focus-visible { outline-offset: -3px; }
+.tabs button[aria-selected='true'] { color: var(--color-text); border-color: var(--color-primary); }
+.builder > header > .said { flex: 1 1 0; align-self: center; min-width: 0; text-align: right; font-size: 14px; line-height: 1.25; }
+.said p { margin: 0; text-wrap: pretty; }
+.said [role='status'] { color: var(--color-primary); }
+.builder .draft, .builder .count { margin: 0; color: var(--color-text-muted); }
+.builder .draft strong { color: var(--color-text); }
+.builder > header > .draft, .builder .count { align-self: end; font-size: 14px; line-height: 44px; }
+.builder .close { margin: 4px 0; }
+.builder > .body { gap: 12px; padding: 12px; }
+.cards { display: flex; flex: 1; gap: 8px; min-width: 0; }
+.card { display: flex; flex: 0 1 152px; flex-flow: column; min-width: 0; padding: 0; overflow: hidden; text-align: left; line-height: 1.35; border-width: 2px; }
+.card img, .picture { flex: none; width: 100%; height: 70px; }
+.card img { display: block; object-fit: cover; }
+.picture { display: grid; place-items: center; }
+.picture .icon { width: 40px; height: 40px; stroke-width: 1.6; }
+.card .tells { padding: 6px 7px 8px; }
+.card strong { white-space: nowrap; }
+.tells { display: grid; }
+.card .quiet { min-height: 1.35em; }
+.card:disabled { opacity: 0.6; }
+.besides { display: grid; flex: none; grid-auto-rows: minmax(0, 1fr); gap: 8px; width: 116px; }
+.besides button { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 0 10px; text-align: left; line-height: 1.25; }
+.besides kbd { margin-left: auto; color: var(--color-text-muted); }
+.order { display: grid; flex: none; grid-template-columns: 1fr 1fr; align-content: space-between; gap: 5px 8px; width: 290px; padding-left: 14px; border-left: 1px solid var(--color-border); }
+.order .draft, .order .primary { grid-column: 1 / -1; }
+.order .draft { line-height: 1.2; }
+.order .primary { height: 46px; font-size: 16px; font-weight: 700; }
+
+/* The course, with the words of a forgotten world above it when they are read. */
+.over-bar { position: absolute; left: 50%; bottom: 116px; transform: translateX(-50%); display: flex; flex-direction: column; justify-content: end; align-items: center; gap: 8px; width: min(1360px, 100vw - 40px); max-height: calc(100dvh - 200px); }
+.hud > .over-bar { pointer-events: none; }
+.over-bar > * { pointer-events: auto; }
+.over-bar > .tray { position: static; flex: 0 1 auto; width: 100%; min-height: 0; max-height: none; transform: none; }
+.message { flex: none; max-width: 560px; padding: 12px 16px; }
+.message p { margin: 8px 0; }
+.course > header { min-height: 48px; padding: 5px 10px 5px 18px; border-bottom: 1px solid var(--color-border); }
+.course h2 { font-size: 17px; white-space: nowrap; }
+.course > header p { flex: 1; margin: 0; text-align: right; }
+.far { color: var(--color-text-muted); }
+.course > .body { gap: 14px; padding: 12px; }
+.places { display: grid; flex: 1; align-content: space-between; gap: 10px; min-width: 0; }
+.places .actions { align-items: center; }
+.planets { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+/* The line they are on, behind them. */
+.planets::before { position: absolute; left: 0; right: 0; top: 38px; height: 2px; content: ''; background: var(--color-border); }
+.planets li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.planet { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; width: 100%; padding: 8px 4px 10px; text-align: center; line-height: 1.35; background: none; border: 2px solid transparent; }
+.planet:disabled { border-color: transparent; }
+.planet strong { font-size: 16px; white-space: nowrap; color: var(--color-text); }
+.orbit { display: grid; place-items: center; height: 60px; }
+.planet .ball { box-shadow: none; background-image: radial-gradient(circle at 32% 32%, var(--color-ball-lit), transparent 50%, var(--color-ball-shade) 90%); }
+.state { font-size: 13px; color: var(--color-primary); }
+.state.guarded { color: var(--color-vigil); }
+.holds { display: grid; margin-top: 2px; font-size: 14px; color: var(--color-text); }
+.holds .matter { justify-content: center; gap: 6px; }
+.holds .swatch { width: 11px; height: 11px; border-radius: 2px; }
+.leaving { display: flex; flex: none; flex-direction: column; justify-content: end; gap: 8px; width: 340px; padding-left: 14px; border-left: 1px solid var(--color-border); }
+.reasons { display: contents; }
+.leaving p { margin: 0; }
+.leaving .primary { min-height: 46px; font-size: 16px; font-weight: 700; }
+.speeds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 4px; margin-bottom: auto; }
+.speeds h3 { grid-column: 1 / -1; font-size: 15px; font-weight: 400; color: var(--color-text-muted); }
+.speeds button { display: grid; justify-items: center; padding: 6px 0; line-height: 1.35; }
+.speeds strong { font-size: 14px; }
+.jump { display: grid; flex: 1; align-content: start; gap: 6px; min-width: 0; padding: 0 6px; }
+.jump p { margin: 0; }
+.jump h3 { font-size: 17px; }
+.jump > .actions { margin-top: 4px; }
 .tray { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 /* The menu: a key, then what it does. */
 .menu .version { margin-left: 6px; font-weight: 400; }
@@ -134,10 +230,10 @@ kbd { font: inherit; font-size: 13px; font-weight: 600; }
 .holds-all li p { font-size: 14px; }
 .total { margin-left: auto; font-size: 22px; font-weight: 700; }
 .parts { display: flex; gap: 2px; height: 8px; min-width: 24px; overflow: hidden; border-radius: 4px; }
-.parts > span { flex: 0 1 0; min-width: 4px; box-shadow: inset 0 0 0 1px var(--color-swatch-edge); }
-.parts .printers { opacity: 0.65; }
-.parts .capsules { opacity: 0.5; }
-.parts .robots { opacity: 0.4; }
+.parts > span { flex: 0 1 0; min-width: 4px; background: oklab(from var(--of) max(l, var(--least-light)) a b); }
+.parts .printers { opacity: 0.7; }
+.parts .capsules { opacity: 0.55; }
+.parts .robots { opacity: 0.45; }
 .sheet, .sheet ul { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .sheet > * { flex: none; }
 .sheet h3, .sheet p { margin: 0; }
@@ -148,18 +244,6 @@ kbd { font: inherit; font-size: 13px; font-weight: 600; }
 .recipes button[aria-pressed='true'] { border-color: var(--color-primary); }
 .cubes { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .cubes .figures { margin-left: auto; }
-/* Only the list gives way when there is no room: the buttons stay in sight. */
-.course > ul { flex: 0 1 auto; min-height: 104px; overflow: auto; }
-.course ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.course li button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 10px; text-align: left; line-height: 1.35; }
-.course li button[aria-pressed='true'] { border-color: var(--color-primary); }
-/* What can be gathered on a planet. */
-.holds { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; }
-.holds .matter { gap: 6px; }
-/* A world where people once lived: under its planet, and the message found there. */
-.forgotten { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 10px 4px 41px; }
-.forgotten button { min-height: 28px; padding: 0 10px; font-size: 13px; }
-.forgotten p { flex-basis: 100%; }
 blockquote { margin: 0; font-style: italic; }
 .found { display: flex; flex-flow: column nowrap; gap: 8px; width: min(420px, 100vw - 32px); padding: 12px 16px; overflow: auto; border-color: var(--color-primary); }
 .notices .found { max-height: inherit; }
@@ -198,23 +282,8 @@ blockquote { margin: 0; font-style: italic; }
 .detail { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--color-border); }
 .detail .actions { margin-top: 8px; }
 .changes, .needs { margin: 0; padding-left: 18px; }
-.speeds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.speeds button { display: grid; padding: 4px; line-height: 1.35; }
-.speeds button[aria-pressed='true'] { border-color: var(--color-primary); }
-.jump { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--color-border); }
-.known { display: grid; flex: 1; }
-.state { font-size: 13px; color: var(--color-primary); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 button.primary:disabled { background: var(--color-raised); border-color: var(--color-border); color: var(--color-text-muted); }
-.builder h3 { display: flex; align-items: baseline; justify-content: space-between; font-size: 14px; }
-.builder p:empty { display: none; }
-/* Its line is kept, or the tools would move under the pointer. */
-.builder p[role='status'] { display: block; min-height: 1.5em; }
-.builder .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.builder .tools button { display: flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; line-height: 1.35; }
-.builder .tools:not(.things) button:last-child { grid-column: 1 / -1; }
-.builder .tools button[aria-pressed='true'] { border-color: var(--color-primary); }
-.builder .actions button { flex: 1 1 auto; }
 /* It waits for an answer after each stroke, too short to be seen. */
 .builder button.primary { transition: background-color 0.25s, border-color 0.25s; }
 
@@ -249,34 +318,145 @@ td:first-child { white-space: nowrap; }
 .ordered td:nth-child(2) { color: var(--color-primary); }
 @media (min-width: 900px) { .admin { grid-template-columns: 380px 1fr; } .admin header { grid-column: 1 / -1; } }
 
+/* Low windows: the bar and the tray of the builder are lower, for the deck above them. As in Game.tsx. */
+@media (max-height: 799px) {
+  .building .bar { bottom: 12px; }
+  .building .bar button { height: 48px; gap: 1px; }
+  .building .bar .icon { width: 22px; height: 22px; }
+  .building .camera { bottom: 12px; }
+  .tray.builder { bottom: 80px; }
+  .tabs button { height: 38px; }
+  .builder > header > .draft, .builder .count { line-height: 38px; }
+  .builder .close { width: 30px; height: 30px; min-height: 0; }
+  .builder > .body { padding: 8px; }
+  .card img, .picture { height: 38px; }
+  .picture .icon { width: 28px; height: 28px; }
+  .card .tells { padding: 3px 7px 4px; }
+  .order .primary { height: 40px; }
+}
 /* Between a phone and a desk, what is told of the Vigil and of the works is on two lines. */
 @media (max-width: 1700px) { .states { display: grid; font-size: 14px; } }
+/* A message goes beside the list, not over it. */
+@media (min-width: 641px) and (max-width: 1130px) and (min-height: 561px) {
+  .hud:has(.deciding) .notices { left: 360px; right: 20px; transform: none; justify-items: start; }
+  .notices .found { width: min(420px, 100%); }
+}
 @media (max-width: 1200px) {
   .band { gap: 14px; padding: 0 16px; }
   .now, .have { gap: 14px; }
   .clock { display: grid; line-height: 1.2; }
   .voyage { padding: 0 18px; }
   .goal.yields { display: none; }
+  .builder > header { flex-wrap: wrap; column-gap: 8px; }
+  .builder > header > .said { order: -1; flex-basis: 100%; padding-top: 6px; text-align: left; }
+  .builder .close, .builder .count { margin-left: auto; }
+  .builder .count + .close { margin-left: 0; }
+  /* A name goes on two lines when it has to: the cards are as high in all the tabs, or these would move. */
+  .cards { min-height: 102px; }
+  .card strong { white-space: normal; line-height: 1.2; }
+  .order { width: 240px; }
+  /* The planets need the whole width: what is beside them goes under them. */
+  .course > .body { flex-direction: column; gap: 8px; padding: 8px 12px; }
+  .orbit { height: 54px; }
+  .planets::before { top: 36px; }
+  .leaving { display: grid; grid-template-columns: 340px minmax(0, 1fr) auto; gap: 6px 14px; width: auto; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--color-border); }
+  .reasons > p { grid-column: 1 / -1; order: 1; }
+  .leaving > .speeds { grid-area: 1 / 1 / span 2; margin: 0; }
+  .leaving > .primary { grid-column: 2 / -1; }
+}
+/* Low and narrow: all the buttons of the course are in sight in a window of 1024 by 600. The bar is lower as with the builder, and what is told goes beside the buttons of the view. */
+@media (max-width: 1200px) and (min-width: 941px) and (max-height: 700px) and (min-height: 561px) {
+  .hud:has(.course) .bar { bottom: 12px; }
+  .hud:has(.course) .bar button { height: 48px; gap: 1px; }
+  .hud:has(.course) .bar .icon { width: 22px; height: 22px; }
+  .hud:has(.course) .camera { bottom: 12px; }
+  .over-bar { bottom: 80px; max-height: calc(100dvh - 160px); }
+  .course > header { min-height: 40px; padding-block: 1px; }
+  .course > .body { display: grid; grid-template-columns: 167px 167px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; padding: 4px 12px 6px; }
+  .places, .places .actions, .leaving { display: contents; }
+  .planets, .jump { grid-column: 1 / -1; }
+  .planet { padding-block: 0 4px; }
+  .planets li { gap: 0; }
+  .planets li > button:not(.planet) { min-height: 28px; }
+  .orbit { grid-template-rows: 38px; height: 38px; }
+  .orbit .ball { transform: scale(0.65); }
+  .planets::before { top: 20px; }
+  .leaving > .speeds { grid-area: 2 / 1 / span 2 / span 2; }
+  .leaving > .primary { grid-area: 2 / 3 / auto / span 2; min-height: 40px; }
+  .leaving > button:not(.primary) { grid-row: 3; }
+  .places .actions button { grid-row: 4 / span 2; align-self: start; }
+  .places .actions .quiet { grid-area: 4 / 3 / auto / span 2; }
+  .reasons { display: grid; grid-area: 5 / 3 / auto / span 2; }
+}
+/* The bar leaves their place to the buttons of the view, and gets narrower with the window. */
+@media (max-width: 940px) and (min-width: 641px) and (min-height: 561px) {
+  .bar { left: 20px; transform: none; max-width: calc(100vw - 262px); }
+  .bar button { flex: 0 1 104px; min-width: 0; }
+}
+@media (max-width: 720px) and (min-width: 641px) and (min-height: 561px) {
+  .bar { max-width: calc(100vw - 246px); }
+  .bar button { font-size: 13px; }
+  .camera button { width: 44px; }
+}
+/* The steel stays in the band: it goes over the crew. */
+@media (max-width: 760px) {
+  .leaving { grid-template-columns: 1fr 1fr; }
+  .leaving > .speeds, .leaving > .primary { grid-area: auto / 1 / auto / span 2; }
+}
+@media (max-width: 800px) {
+  .band { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .states { font-size: 13px; }
+  .states .icon, .voyage .ball { display: none; }
+  .voyage { padding: 0 10px; }
+  .planet strong { font-size: 14px; }
+  .have { display: grid; grid-template-columns: auto auto; gap: 0 12px; }
+  .materials { width: 0; min-width: 100%; }
+  .materials button { min-height: 26px; }
+  .materials + .aboard { height: auto; padding: 0; border: 0; }
+  .to-menu { grid-area: 1 / 2 / span 2; }
+}
+/* The builder, for a mouse in a narrow or a small window: its cards are over its buttons. */
+@media (max-width: 1000px), (max-height: 560px) {
+  .builder > .body { flex-wrap: wrap; gap: 8px; }
+  .cards { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); min-height: 0; }
+  .besides { flex: 1 1 116px; width: auto; }
+  .besides button { min-height: 36px; }
+  .order { flex: 2 1 240px; width: auto; }
+  .tabs { flex-wrap: wrap; }
+  .tabs button { padding: 3px 8px 0; }
 }
 /* Small windows: the band, then a panel as wide as the window, then the bar. As in Game.tsx. */
 @media (max-width: 640px), (max-height: 560px) {
-  .hud { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
-  .hud > * { position: static; grid-area: 2 / 1; transform: none; }
-  .band { grid-area: 1 / 1; height: auto; min-height: 48px; }
+  .hud { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .hud > * { position: static; grid-area: 3 / 1; transform: none; }
+  .band { grid-area: 1 / 1; grid-template-rows: auto; height: auto; min-height: 48px; }
   .voyage { height: auto; min-height: 48px; padding: 4px 14px; }
-  .voyage .ball { width: 30px; height: 30px; }
+  .voyage .ball { display: block; width: 30px; height: 30px; }
   .now, .have, .states { font-size: 13px; }
   .aboard { gap: 10px; }
-  .hud > .panel { align-self: end; width: auto; max-height: calc(100% - 12px); margin: 0 8px; }
-  .course > ul { flex: none; overflow: visible; }
+  .hud > .panel, .over-bar { align-self: end; width: auto; max-height: calc(100% - 12px); margin: 0 8px; }
+  .over-bar { justify-self: stretch; }
   .notices { position: relative; align-self: start; justify-self: center; max-height: 100%; margin-top: 8px; }
-  .bar { grid-area: 3 / 1; justify-self: center; margin: 8px; }
+  .to-decide { grid-area: 2 / 1; justify-self: start; min-height: 36px; margin: 8px 8px 0; font-size: 14px; }
+  .bar { grid-area: 4 / 1; justify-self: center; margin: 8px; }
   .bar button { width: auto; min-width: 74px; height: 50px; padding: 0 8px; gap: 1px; font-size: 13px; }
   .bar .icon { width: 22px; height: 22px; }
   .bar kbd { display: none; }
   .camera { align-self: end; justify-self: end; margin: 0 8px; }
   .camera button { width: 44px; height: 44px; }
   .camera kbd, .opened .camera { display: none; }
+  /* The course: the planets one under the other, each a line. */
+  .course > header { flex-wrap: wrap; gap: 0 12px; }
+  .course h2 { flex: 1; }
+  .course .close { order: 1; }
+  .course .far, .course > header p { flex: 1 1 100%; order: 2; text-align: left; font-size: 14px; }
+  .planets { grid-auto-flow: row; }
+  .planets::before { display: none; }
+  .planets li { align-items: stretch; }
+  .planet { display: grid; grid-template-columns: 60px 1fr; justify-items: start; column-gap: 12px; text-align: left; }
+  .orbit { grid-row: 1 / span 6; width: 60px; height: auto; align-self: center; }
+  .holds { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .leaving { display: flex; }
 }
 @media (max-width: 640px) {
   .band { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 6px 12px 0; }
@@ -286,3 +466,5 @@ td:first-child { white-space: nowrap; }
   .bar button { flex: 1 1 auto; min-width: 0; }
   .bar { justify-self: stretch; }
 }
+/* Low, but wide enough: it is beside the bar, and the panel keeps all the height. */
+@media (min-width: 700px) and (max-height: 560px) { .to-decide { grid-area: 4 / 1; align-self: center; margin: 0 8px; } }

@@ -1,5 +1,5 @@
 import { MOST_CUBES, MOST_MARKS, MOST_THINGS } from './api/contract'
-import type { AboutTechnology, Activity, Area, Cause, EventKind, KnownChange, KnownPlanet, KnownRecipe, KnownSystem, NumberName, Paint, Place, SearchedWorld, SeenCapsule, SeenCourse, SeenJump, SeenPerson, SeenPrinter, SeenProgress, SeenRefusal, SeenSpeed, SeenStock, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, Standing, Throttle, ThingKind, Told, Who } from './api/contract'
+import type { AboutTechnology, Activity, Area, Cause, EventKind, KnownChange, KnownPlanet, KnownRecipe, KnownSystem, NumberName, Paint, Place, SearchedWorld, SeenCapsule, SeenCourse, SeenDecision, SeenJump, SeenPerson, SeenPrinter, SeenProgress, SeenRefusal, SeenSpeed, SeenStock, SeenVigil, SeenVoyage, SeenWorks, ShipTime, Speed, Standing, Throttle, ThingKind, Told, Who } from './api/contract'
 
 // Every text on screen lives here, in French, but for those of the file of the technologies: the server sends them (ADR 0036). Code stays in English.
 
@@ -200,6 +200,21 @@ export const t = {
     robots: (robots: number) => several(robots, 'robot', 'robots'),
     menu: 'Menu',
   },
+  /** What waits for a choice of the players, and what is studied. */
+  deciding: {
+    title: 'À décider',
+    folded: (waits: number) => `À décider (${count.format(waits)})`,
+    /** What is to be chosen, then what there is to know of it: the planet to search, or the goal, by its name. */
+    tells: ({ kind, count: printers, zone }: Pick<SeenDecision, 'kind' | 'count' | 'zone'>, planet: string | null, goal: string | null): readonly [string, string] => ({
+      course: ['Choisir le prochain cap', 'Sinon, une planète sera tirée au sort.'],
+      search: ['Un monde oublié à fouiller', planet ?? ''],
+      recipe: [printers > 1 ? `${count.format(printers)} imprimantes sont sans recette` : 'Une imprimante est sans recette', zone ? places[zone][0] : ''],
+      goal: ['Choisir un objectif d’étude', ''],
+      study: ['Aucune imprimante n’étudie', goal ? `Objectif : ${low(goal)}` : ''],
+    } as const)[kind],
+    studies: (technology: string | null) => `Étude : ${low(technology ?? '')}`,
+    trials,
+  },
   /** The view of the ship: what its buttons do, as its keys. */
   camera: { name: 'Vue', left: 'Tourner à gauche', right: 'Tourner à droite', back: 'Vue de départ', planet: 'Voir la planète' },
   menu: {
@@ -208,8 +223,16 @@ export const t = {
     /** A key and what it does. The names of the entries and of the buttons of the view come from their tables. */
     others: [['T', 'Construire : tourner la flèche ou l’imprimante'], ['F', 'Technologies : mettre l’arbre à plat'], ['Échap', 'Fermer, ou revenir à l’arche']],
     pointers: [['Glisser', 'se déplacer'], ['Bouton droit', 'tourner, et passer dessous'], ['Molette', 'approcher ou s’éloigner'], ['Clic, vu du dessus', 'en savoir plus']],
+    /** Where the main pointer is a finger. */
+    finger: 'Au doigt',
+    fingers: [['Glisser', 'se déplacer'], ['Toucher, vu du dessus', 'en savoir plus']],
   },
   course: {
+    system: (name: string) => `Système ${name}`,
+    /** The place of a system, during a jump. */
+    between: 'Entre deux systèmes',
+    far: ({ lightYears }: Pick<KnownSystem, 'lightYears'>) => `${decimal.format(lightYears)} années-lumière du Soleil`,
+    planet: 'Planète',
     size: ({ size }: KnownPlanet) => `${decimal.format(size)} fois la Terre`,
     rank: ({ rank }: KnownPlanet) => (rank === 1 ? '1re depuis l’étoile' : `${rank}e depuis l’étoile`),
     here: 'L’arche est ici',
@@ -217,12 +240,11 @@ export const t = {
     chosen: 'Choisie',
     forgotten: (searched: boolean) => (searched ? 'Monde oublié, déjà fouillé' : 'Monde oublié, à fouiller'),
     read: 'Lire le message',
-    hide: 'Replier le message',
     departs: ({ departs, next }: SeenCourse, voyage: SeenVoyage | null) =>
       departs === null ? 'Le cap et la vitesse attendent la fin du saut.'
         : `Départ${voyage?.left ? ', après la prochaine escale,' : ''} dans ${duration(departs)}${next ? '' : ', vers une planète tirée au sort'}.`,
     drop: 'Annuler le choix',
-    leave: 'Partir maintenant',
+    leave: (planet: string | undefined) => (planet ? `Partir vers ${planet}` : 'Partir maintenant'),
     leaving: ({ leaving, wait }: SeenCourse) => ({
       ready: '',
       under_way: 'Partir maintenant : impossible pendant un voyage.',
@@ -234,6 +256,7 @@ export const t = {
     /** Before one leaves: how long the capsules need. Nothing when none is away, or once it is asked for. */
     recall: ({ recall, leaving }: Pick<SeenCourse, 'recall' | 'leaving'>) => (recall > 0 && leaving === 'ready' ? `Partir maintenant rappelle les capsules : elles seront revenues dans ${duration(recall)}.` : ''),
     speed: 'Vitesse',
+    speedAndTime: 'Vitesse, et durée du voyage',
     speeds,
     lasts: (ticks: number) => `${ticks / 60} min`,
     /** Why the others cannot be chosen: once when it is the same for all, by speed otherwise. */
@@ -248,6 +271,10 @@ export const t = {
     sunTooFaint: 'Le Soleil est trop pâle pour être vu d’ici.',
     jump: {
       title: 'Saut',
+      /** What puts its part in place of the planets, and what puts them back. */
+      prepare: (system: string) => `Préparer un saut vers ${system}`,
+      prepareAny: 'Préparer un saut',
+      back: 'Revenir aux planètes',
       /** Only when there are several. */
       choose: 'Où sauter',
       there: ({ name, planets, lightYears }: KnownSystem) => `${name} : ${planets.length} planètes, à ${decimal.format(lightYears)} années-lumière du Soleil.`,
@@ -271,17 +298,21 @@ export const t = {
     tools: 'Outils',
     /** What a tool paints. The last one clears: the bare floor is the corridor. */
     tool: (place: Place) => (place === 'corridor' ? 'Effacer' : places[place][0]),
+    squareMetres: area,
     area: (place: Place, squareMetres: number) => (place === 'corridor' ? `${places.corridor[0]} : ${area(squareMetres)}` : area(squareMetres)),
+    tabs: { zones: 'Zones', walls: 'Murs et portes', paint: 'Peinture' },
     things: 'Équipements',
     thing: (kind: ThingKind) => things[kind],
     thingSize: '2 × 2 m',
     placed: (number: number, most: number) => `${several(number, 'équipement', 'équipements')} sur ${count.format(most)}`,
-    paint: 'Peinture au sol',
     paints: { arrow: 'Flèche', line: 'Ligne', walkway: 'Passage piéton', landing: 'Atterrissage' } satisfies Record<Paint, string>,
-    sizes: { arrow: '1 × 2 m', line: '1 m ou plus', walkway: '1 × 1 m ou plus', landing: '6 × 6 m' } satisfies Record<Paint, string>,
+    sizes: { wall: 'Glisser une ligne', door: '2 m', arrow: '1 × 2 m', line: '1 m ou plus', walkway: '1 × 1 m ou plus', landing: '6 × 6 m' } satisfies Record<Paint | 'wall' | 'door', string>,
     marks: (marks: number, most: number) => `${several(marks, 'marque', 'marques')} sur ${count.format(most)}`,
     rub: 'Gommer',
-    turn: 'Tourner (T)',
+    turn: 'Tourner',
+    draft: 'Brouillon',
+    /** What was drawn, in one line. The marks change no cell. */
+    drawn: (strokes: number, changed: number) => (strokes === 0 ? 'aucun trait' : `${several(strokes, 'trait', 'traits')}${changed > 0 ? `, ${cells(changed)} à changer` : ''}`),
     /** Why the target may not be ordered. */
     refused: ({ why, room, least }: SeenRefusal, areas: readonly Area[]) => {
       if (why === 'no_door') return 'Une porte se pose sur 2 m de mur droit, ou dans une ouverture de 2 m au plus, avec du sol des deux côtés.'
@@ -299,11 +330,12 @@ export const t = {
     },
     full: (most: number) => `${most} traits au plus : lancez les travaux, ou annulez-en.`,
     unchanged: 'Le brouillon ne change rien.',
-    undo: 'Annuler le dernier trait',
-    drop: 'Abandonner le brouillon',
+    /** What each button says, then what it does. */
+    undo: ['Annuler', 'Annuler le dernier trait'],
+    drop: ['Abandonner', 'Abandonner le brouillon'],
     order: 'Lancer les travaux',
     failed: 'L’ordre n’est pas parti. Réessayez.',
-    help: 'Glisser : dessiner. T : tourner la flèche ou l’imprimante. Bouton droit : tourner. Molette : zoom. Bouton du milieu, ou Espace et glisser : se déplacer. Échap ou B : fermer.',
+    help: 'Glisser : dessiner. Bouton droit : tourner. Molette : zoom. Bouton du milieu, ou Espace et glisser : se déplacer. Échap ou B : fermer.',
   },
   name,
   material: matter,

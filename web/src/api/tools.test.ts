@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest'
-import type { Mark } from './contract'
-import { berthAt, berths, gestureOf, keptMarks, markOf, PLACES, sameMarks, shapeOf, turned, turns } from './tools'
+import { type Mark, ZONES } from './contract'
+import { berthAt, berths, gestureOf, keptMarks, markOf, sameMarks, shapeOf, turned, turns } from './tools'
 
 const at = { x: 10, z: 20 }
 const to = (wide: number, deep: number) => ({ x: at.x + wide - 1, z: at.z + deep - 1 })
 
 it('gives each tool what it covers', () => {
-  expect(PLACES.map((place) => shapeOf(place, 'bow'))).toEqual([...Array.from({ length: 6 }, () => 'rectangle'), 'line', 'cell', 'rectangle'])
+  expect(([...ZONES.filter((zone) => zone !== 'corridor'), 'wall', 'door', 'corridor'] as const).map((place) => shapeOf(place, 'bow'))).toEqual([...Array.from({ length: 6 }, () => 'rectangle'), 'line', 'cell', 'rectangle'])
   expect((['line', 'walkway', 'rub'] as const).map((tool) => shapeOf(tool, 'bow'))).toEqual(['line', 'rectangle', 'rectangle'])
   expect(shapeOf('landing', 'port')).toEqual({ wide: 12, deep: 12 })
   expect((['bow', 'starboard', 'stern', 'port'] as const).map((way) => shapeOf('arrow', way))).toEqual([{ wide: 4, deep: 2 }, { wide: 2, deep: 4 }, { wide: 4, deep: 2 }, { wide: 2, deep: 4 }])

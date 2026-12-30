@@ -21,8 +21,8 @@ export function Menu({ version, admin, finger, onClose }: { version: string; adm
           <dl>{[...keys, ...t.menu.others].map(([key, does]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{does}</dd></div>)}</dl>
         </>
       )}
-      <h3>{t.menu.pointer}</h3>
-      <dl>{t.menu.pointers.map(([how, does]) => <div key={how}><dt>{how}</dt><dd>{does}</dd></div>)}</dl>
+      <h3>{finger ? t.menu.finger : t.menu.pointer}</h3>
+      <dl>{(finger ? t.menu.fingers : t.menu.pointers).map(([how, does]) => <div key={how}><dt>{how}</dt><dd>{does}</dd></div>)}</dl>
     </section>
   )
 }

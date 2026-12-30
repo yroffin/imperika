@@ -96,7 +96,11 @@ func (l *LivingWorld) Advance(now time.Time) (lived int, more bool) {
 	marks, painted := repainted(before, l.world)
 	printers, gone := printed(before, l.world)
 	capsules, dismantled := gathered(before, l.world)
-	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(l.world.Lore, l.atlas, events), Crew: changed(before, l.world, lived), Printers: printers, Gone: gone, Capsules: capsules, Dismantled: dismantled, Stock: restocked(before, l.world), Lore: learned(before, l.world), Study: studied(before, l.world),
+	var decisions *[]SeenDecision
+	if len(l.pages) > 0 { // only for those who follow
+		decisions = undecided(before, l.world)
+	}
+	l.publish(News{Seen: see(l.world), Sky: l.chart.see(l.world), Events: tell(l.world.Lore, l.atlas, events), Crew: changed(before, l.world, lived), Printers: printers, Gone: gone, Capsules: capsules, Dismantled: dismantled, Stock: restocked(before, l.world), Lore: learned(before, l.world), Study: studied(before, l.world), Decisions: decisions,
 		Built: built, Things: things, Target: target, Marks: marks, Painted: painted})
 	return lived, due > lived
 }
@@ -121,7 +125,7 @@ func (l *LivingWorld) Follow() (welcome Welcome, news <-chan News, stop func()) 
 	page := make(chan News, unread)
 	l.pages[page] = struct{}{}
 	return Welcome{Seen: see(l.world), Deck: l.world.Deck, Target: l.world.Target, Marks: listed(l.world.Marks), Painted: listed(l.world.Painted()), Systems: l.atlas.describe(l.world.Lore), Speeds: paces(), Sky: l.chart.see(l.world), Crew: seeCrew(l.world),
-		Printers: seePrinters(l.world), Capsules: seeCapsules(l.world), Stock: seeStock(l.world), Lore: seeLore(l.world), Study: seeStudy(l.world)}, page, func() {
+		Printers: seePrinters(l.world), Capsules: seeCapsules(l.world), Stock: seeStock(l.world), Lore: seeLore(l.world), Study: seeStudy(l.world), Decisions: seeDecisions(l.world)}, page, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if _, open := l.pages[page]; open {

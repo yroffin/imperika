@@ -34,6 +34,7 @@ var values = map[reflect.Type][]string{
 	reflect.TypeFor[domain.Printing]():   words(domain.Printings),
 	reflect.TypeFor[domain.Gathering]():  words(domain.Gatherings),
 	reflect.TypeFor[domain.Searching]():  words(domain.Searchings),
+	reflect.TypeFor[domain.Undecided]():  words(domain.Undecideds),
 	reflect.TypeFor[domain.OrderKind]():  words(slices.Concat(domain.AdminOrders, domain.PlayerOrders)),
 }
 

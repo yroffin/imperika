@@ -123,6 +123,8 @@ type Welcome struct {
 	// Lore is what the players may know of all that the ark can make and learn, and Study what it studies.
 	Lore  KnownLore `json:"lore"`
 	Study SeenStudy `json:"study"`
+	// Decisions are what waits for a choice of the players, in the order to tell them.
+	Decisions []SeenDecision `json:"decisions"`
 }
 
 // News is sent after each tick.
@@ -145,6 +147,8 @@ type News struct {
 	// Lore is null but when something was learned, and Study but when it changed.
 	Lore  *KnownLore `json:"lore"`
 	Study *SeenStudy `json:"study"`
+	// Decisions is null but when it changed.
+	Decisions *[]SeenDecision `json:"decisions"`
 	// Built is what changed of the deck since the last news, most often nothing.
 	Built []domain.Strip `json:"built"`
 	// Things are all those on the deck, null but when one came or went.

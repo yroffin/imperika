@@ -355,6 +355,17 @@ export interface SeenStudy {
   readonly progress: readonly SeenProgress[]
 }
 
+export type Undecided = 'course' | 'search' | 'recipe' | 'goal' | 'study'
+
+export interface SeenDecision {
+  readonly kind: Undecided
+  readonly count: number
+  readonly at: Cell | null
+  readonly zone: Place | null
+  readonly planet: string | null
+  readonly technology: number | null
+}
+
 export interface Welcome {
   readonly seen: Seen
   readonly deck: Deck
@@ -370,6 +381,7 @@ export interface Welcome {
   readonly stock: readonly SeenStock[]
   readonly lore: KnownLore
   readonly study: SeenStudy
+  readonly decisions: readonly SeenDecision[]
 }
 
 export type EventKind = 'world_born' | 'day_began' | 'player_arrived' | 'player_left' | 'vigil_went' | 'vigil_came' | 'vigil_lifted' | 'vigil_restored' | 'room_chosen' | 'morale_low' | 'morale_back' | 'ark_left' | 'ark_arrived' | 'course_chosen' | 'course_dropped' | 'speed_set' | 'jump_prepared' | 'jump_called_off' | 'jump_began' | 'jump_ended' | 'works_ordered' | 'works_done' | 'work_taken' | 'recipe_set' | 'recipe_dropped' | 'printer_began' | 'printer_stopped' | 'carrying_taken' | 'departure_asked' | 'capsule_stopped' | 'capsule_freed' | 'capsule_back' | 'search_asked' | 'software_found' | 'study_set' | 'study_dropped' | 'goal_chosen' | 'goal_dropped' | 'technology_studied' | 'technologies_changed' | 'systems_changed'
@@ -423,6 +435,7 @@ export interface News {
   readonly stock: readonly SeenStock[] | null
   readonly lore: KnownLore | null
   readonly study: SeenStudy | null
+  readonly decisions: readonly SeenDecision[] | null
   readonly built: readonly Strip[]
   readonly things: readonly Thing[] | null
   readonly target: Deck | null

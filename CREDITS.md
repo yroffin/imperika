@@ -8,6 +8,11 @@ Works made by others that are part of the game, and what we changed.
 | [MakeHuman base body and system assets](https://static.makehumancommunity.org/) (pack `makehuman_system_assets`) | `system/` | MakeHuman community | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Bodies, skins, eyes, hair, eyebrows, eyelashes, shoes. Lightened, recoloured. |
 | [HYG Database v4.1](https://github.com/astronexus/HYG-Database) | `web/src/render/skies/` | David Nash (astronexus) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | The stars, a file for each system. Only those a naked eye would see from there, but for its own star, with their direction, brightness and tint computed from that place. All the files of this folder stay under the same licence. |
 
+## Made from the game
+
+The pictures of the reserve, of the printer and of the capsule on the cards of the builder, `web/src/screens/pictures/`, are images of our own game,
+made smaller. The icons are drawn for it. Nobody else's work is in them.
+
 ## Data
 
 The sizes, orbits and dates of the planets of HD 110067 and HD 136352, and the places of their stars, are measures, not works: no file of the
